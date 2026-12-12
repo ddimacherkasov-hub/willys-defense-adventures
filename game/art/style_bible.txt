@@ -1,0 +1,9 @@
+STYLE BIBLE (draft until the key art is chosen, then measured from it; verbatim on every call):
+Bright painted cel-shaded mobile game art, 2.5D three-quarter top-down view (camera tilted about 40 degrees),
+chunky readable shapes, slightly oversized heads and hands, soft rounded forms; two-tone cel shading with one
+soft terminator and a thin warm rim light; saturated but warm palette: sunny greens, warm ochre roads, teal shadows,
+cream highlights; zombies in muted sage-green and grey-violet; clean dark-brown outlines of medium weight, thinner inside forms;
+light painterly texture on large surfaces, detail only at focal points, big quiet shapes elsewhere.
+Light: late-afternoon sun from the upper left, warm key, cool teal fill, no cast shadows.
+Friendly and comic, not gory: no blood, no gore, zombies are goofy and slow.
+Strict 3/4 top-down projection. No text, no logos, no watermark, no glow, no light rays, no cast shadows, no UI.

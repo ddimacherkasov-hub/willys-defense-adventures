@@ -1,0 +1,3 @@
+[{"name":"keyart_a","prompt":"art/prompts/keyart_a.txt","size":"1080x1920","alpha":"none"},
+ {"name":"keyart_b","prompt":"art/prompts/keyart_b.txt","size":"1080x1920","alpha":"none"},
+ {"name":"keyart_c","prompt":"art/prompts/keyart_c.txt","size":"1080x1920","alpha":"none"}]

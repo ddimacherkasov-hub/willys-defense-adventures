@@ -1,0 +1,44 @@
+{
+ "generator": {
+  "provider": "gemini",
+  "model": "gemini-3.1-flash-image",
+  "size": "1024x1024",
+  "quality": "high",
+  "opaque": [
+   "bg_sky*",
+   "*_tex"
+  ],
+  "key": "ff00ff",
+  "jobs": 3,
+  "opts": {
+   "gemini": {
+    "budget_usd_month": 8,
+    "usd_per_image_est": 0.07
+   }
+  }
+ },
+ "style_bible": "art/style_bible.txt",
+ "style_ref": [],
+ "view": [
+  1080,
+  1920
+ ],
+ "prep": {
+  "src": "art/gen",
+  "dst": "live/assets",
+  "manifest": "live/assets.js",
+  "notrim": [
+   "bg_*",
+   "*_tex"
+  ],
+  "skip": [
+   "*_sheet",
+   "*_raw"
+  ],
+  "max": 2048,
+  "walk": {
+   "ground": 0.6,
+   "ledge*": 0.45
+  }
+ }
+}
