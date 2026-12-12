@@ -43,6 +43,7 @@ case "$GENRE" in side) GT="$SKILL/templates/live";; top) GT="$SKILL/templates/li
 for f in index.html tune.cjs; do cp_new "$SKILL/templates/live/$f" "$PROJ/live/$f"; done
 # stubs the page always loads: display sizes (written later from the art scale) and the sound module
 [ -e "$PROJ/live/sizes.js" ] || printf '// in-game sprite sizes in view px: { name: [w, h] } (engine.md §7 "Display size vs texture size")\nwindow.SIZES = window.SIZES || {};\n' > "$PROJ/live/sizes.js"
+[ -e "$PROJ/live/rigs.js" ] || printf '// live/rigs.js: cut-out rigs (rigcut.py / partrig.py write here)\nwindow.RIGS = window.RIGS || {};\n' > "$PROJ/live/rigs.js"
 [ -e "$PROJ/live/strings.js" ] || printf '// live/strings.js: every in-game string, per language (willy.md §4). T(key, vars).\nwindow.STR = window.STR || { en: {} }; window.LANG = window.LANG || "en";\nwindow.T = (k, v = {}) => String((STR[LANG] || {})[k] ?? STR.en[k] ?? k).replace(/\\{(\\w+)\\}/g, (_, n) => v[n] ?? "");\n' > "$PROJ/live/strings.js"
 [ -e "$PROJ/live/audio.js" ] || printf '// live/audio.js: sound driven by the sim event bus (S.ev). Stub until the game gets sound.\n' > "$PROJ/live/audio.js"
 [ "$GSET" = 1 ] && [ -e "$PROJ/live/sim.js" ] && echo "note: kept the existing live/sim.js and live/scene.js; to switch the base to --genre $GENRE, move them aside and re-run"
