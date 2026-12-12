@@ -98,7 +98,7 @@
 
     // ===== ground =====
     const on = (x, y, m = 300) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m * 1.6;
-    const base = (n, x, y, h, o = {}) => { const w = L.hsz(n, h); L.sprite(n, sx(x) - w / 2, sy(y) - h, Object.assign({ w, h }, o)); };
+    const base = (n, x, y, h, o = {}) => { const w = L.hsz(n, h); L.sprite(n, sx(x) - w / 2, sy(y) - h + Math.min(6, 2 + h * 0.012), Object.assign({ w, h }, o)); };   /* sunk a touch so the outline meets the ground */
     L.beginBG([0.45, 0.62, 0.25, 1]);
     { const T = 640; L.sprite('ground_tex', 0, 0, { w: W, h: H, src: [cx / T, cy / T, (cx + W) / T, (cy + H) / T] }); }
     for (const [x, y, k] of SIM.DIRT) if (on(x, y, 900)) { const w = 900 * k, h = L.hsz('dirt_patch', 1) ? w / L.hsz('dirt_patch', 1) : w * 0.6; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
@@ -115,12 +115,16 @@
 
     // ===== shadows, then the Y-sorted world =====
     const Y = [];
-    const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; L.shadow(sx(x) + sh * 0.35, sy(y) - 4, sh, sh * 0.3, 0.33); const w = L.hsz(n, h), hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
+    const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; const w = L.hsz(n, h);   /* contact shadow: centred under the footprint, a soft wide pool + a dark core where it touches */
+      const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
+      L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7);   /* light from the upper left: it peeks out lower right */
+      const hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
       Y.push([y, () => base(n, x, y, h, o)]); };
     { const b = SIM.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330); }
     SIM.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
-    SIM.TRACTOR.forEach(([x, y]) => prop('tractor', x, y, 230, 120));
+    SIM.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
+      L.shadow(sx(x) + w * 0.18, sy(y) - 230 * 0.14, w * 0.45, 40, 0.6); L.shadow(sx(x) + w * 0.38, sy(y) - 230 * 0.24, w * 0.22, 18, 0.75); L.shadow(sx(x) - w * 0.33, sy(y) - 230 * 0.2, w * 0.15, 13, 0.7); } prop('tractor', x, y, 230, 120); });
     SIM.ROCKS.forEach(([x, y, s]) => prop('boulder', x, y, 100 * s, 66 * s));
     for (const [n, x, y, k, f, flat] of SIM.DECOR) if (!flat) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f });
     SIM.TREES.forEach(([x, y, s], i) => { if (!on(x, y, 600)) return; const h = 420 * s, w = L.hsz('tree', h);
