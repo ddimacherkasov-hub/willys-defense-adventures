@@ -1,102 +1,190 @@
-// live/sim.js — deterministic TOP-DOWN (3/4 view) simulation, fixed 120 Hz. Same contract as the side-view template:
-// create / step / at / spawn / respawn / outOfPlay / scriptInput, events in S.ev, every reaction lives here.
-// Mover: 8-direction run with accel/decel + dash (act). Collision: circles (trunks, rocks) + world bounds.
-// Reactions: grass tufts lean away and flatten underfoot, critters notice → flee (hops) → return, wind gusts.
+// live/sim.js — Willy's Defense Adventures: a farm raid. Deterministic top-down (3/4) sim, fixed 120 Hz.
+// Contract (engine.md §6): create / step / at / spawn / respawn / outOfPlay / scriptInput, events in S.ev.
+// Design and numbers: .claude/skills/ref2game/references/willy.md (§4 controls, §5 dog, §6 zombies, §7a rules).
 (function (root) {
-  const DT = 1 / 120, L = 10.0;
-  const K = { RUN: 330, ACC: 2400, DEC: 2800, DASH: 900, DASH_T: 0.16, DASH_CD: 0.5, R: 26 };
-  const VIEW = { W: 1920, H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 2600, y1: 1500 };
+  const DT = 1 / 120, L = 16.0;
+  const VIEW = { W: 1920, H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 4200, y1: 2700 };
+  // hero / weapon / dog / zombie numbers (willy.md §6: the first zombies are weak, slow and soft-hitting)
+  const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
+    GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170 },
+    DOG: { run: 520, follow: 120, fetchR: 340, carry: 0.25 },
+    Z: { hp: 24, speed: 100, aggro: 460, reach: 66, windup: 0.6, strike: 0.15, recover: 0.9, dmg: 4, r: 24 },
+    GAS: { r: 230, dmg: 60, kb: 520 } };
+  // FIRE button (screen space, bottom right; willy.md §4): hold = auto-aimed shots at the nearest zombie
+  const FIRE_BTN = { x: VIEW.W - 220, y: VIEW.H - 210, r: 120, hit: 190 };
+  const HINT = (typeof T === 'function') ? T('hint') : 'WASD move, Space fire';
 
   // ---------------- the level, as data (y = ground contact point; draw order = y) ----------------
-  const TREES = [[420, 520, 1.0], [980, 360, 1.15], [1500, 760, 1.0], [2050, 420, 1.2], [700, 1150, 1.05], [1900, 1180, 0.95]];
-  const ROCKS = [[1240, 980, 1.0], [560, 820, 0.8], [2250, 900, 1.1]];
-  const SOLIDS = [...TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * s })), ...ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * s }))];
-  const TUFTS = []; for (let i = 0; i < 46; i++) { const h = (n) => { const v = Math.sin(n * 127.1 + i * 311.7) * 43758.5453; return v - Math.floor(v); };
-    TUFTS.push([220 + h(1) * 2200, 240 + h(2) * 1100, Math.floor(h(3) * 3), 54 + 40 * h(4)]); }
-  const COINS = [[640, 700], [705, 640], [880, 600], [1180, 560], [1320, 620], [1640, 980], [1780, 975], [1920, 1000]];
-  const CRITTERS = [[1100, 820], [1700, 600], [600, 1000]];          // homes
-  // attract route: [time, targetX, targetY] — the scripted input steers toward the current waypoint
-  const ROUTE = [[0, 640, 700], [1.2, 880, 600], [2.2, 1180, 560], [3.0, 1320, 620], [3.8, 1150, 870], [5.0, 1640, 980], [6.2, 1920, 1000], [8.0, 1500, 1060], [9.0, 1000, 900]];
-
+  const START = [700, 1500];
+  const BARN = { x: 520, y: 760, w: 640, h: 300 };                     // footprint rect (ground), drawn upward
+  const BALES = [[1250, 900], [1330, 960], [1900, 1700], [1980, 1640], [3100, 800], [2600, 2200], [3600, 1900]];
+  const TRACTOR = [[1700, 760]];
+  const ROCKS = [[2350, 1250, 1.0], [900, 2150, 0.9], [3350, 1350, 1.1], [3900, 700, 0.9]];
+  const TREES = [[300, 1900, 1.1], [1500, 2350, 1.0], [2900, 450, 1.2], [3950, 2400, 1.0], [2200, 500, 1.0]];
+  const GAS = [[1650, 1250], [2750, 1500], [3300, 2050], [2100, 2050]];
+  const SOLIDS = [
+    ...BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
+    ...ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * s })), ...TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * s })),
+    ...[0, 1, 2, 3, 4].map((i) => ({ x: BARN.x + 64 + i * 128, y: BARN.y - 40, r: 80 })) ];
+  // zombie zones: [cx, cy, radius, count]; zone 0 is the tutorial trickle (willy.md §7)
+  const ZONES = [[1350, 1450, 260, 4], [2300, 950, 320, 7], [2500, 1850, 340, 8], [3400, 1100, 360, 10], [3700, 2050, 340, 10]];
   const h1 = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-  const GUST = 14, GUST_V = 360;
-  const gusts = (t) => { const k = Math.floor(t / GUST), out = [];
-    for (const kk of [k - 1, k]) { const t0 = kk * GUST + 2 + 6 * h1(kk); if (t < t0) continue;
-      const front = -500 + GUST_V * (t - t0); if (front < WORLD.x1 + 1000) out.push({ k: kk, t0, front, amp: 0.8 + 0.7 * h1(kk + 0.5) }); }
-    return out; };
-  const gustAt = (t, x) => { let g = 0; for (const q of gusts(t)) { const d = x - q.front; g += q.amp * Math.exp(-((d / (d > 0 ? 140 : 420)) ** 2)); } return g; };
-  const windAt = (t, x) => 0.25 * Math.sin(0.6 * t + 0.013 * x) + 0.12 * Math.sin(1.7 * t + 0.031 * x + 1.3) + gustAt(t, x);
-  const ss = (e0, e1, x) => { const q = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
+  const ZS = []; ZONES.forEach(([cx, cy, r, n], zi) => { for (let i = 0; i < n; i++) { const a = h1(zi * 31 + i) * 6.283, d = r * Math.sqrt(h1(zi * 17 + i + 0.5));
+    ZS.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.8, zone: zi, kind: Math.floor(h1(zi * 7 + i * 3) * 5) }); } });
+  const TUFTS = []; for (let i = 0; i < 90; i++) TUFTS.push([150 + h1(i * 3 + 1) * 3900, 250 + h1(i * 3 + 2) * 2350, Math.floor(h1(i * 3 + 3) * 3), 50 + 40 * h1(i + 0.3)]);
+
+  const clampW = (o, m = 40) => { o.x = Math.max(WORLD.x0 + m, Math.min(WORLD.x1 - m, o.x)); o.y = Math.max(WORLD.y0 + 160, Math.min(WORLD.y1 - 40, o.y)); };
+  const collide = (o, r) => { for (const s of SOLIDS) { const dx = o.x - s.x, dy = (o.y - s.y) * 1.4, d = Math.hypot(dx, dy), rr = s.r + r;
+    if (d < rr && d > 0) { o.x = s.x + dx / d * rr; o.y = s.y + dy / d * rr / 1.4; } } };
 
   function create() {
-    return { t: 0, steps: 0, wt0: 0, x: 520, y: 760, vx: 0, vy: 0, faceX: 1, faceY: 1, dist: 0, dashT: -9, dashCD: 0, prevAct: 0,
-      landT: -9, hurtT: -9, hearts: 3, bank: 0, freeze: 0, ev: [], cam: [0, 0], camV: [0, 0],
-      got: COINS.map(() => -1), tf: TUFTS.map(() => [0, 0, -9, 0]),        // lean px, lean vel, last rustle, flatten 0..1
-      cr: CRITTERS.map(([x, y]) => ({ x, y, m: 'idle', t0: -9, hx: x, hy: y, n: -1, hop: null, face: 1 })) };
+    return { t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
+      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
+      ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
+      z: ZS.map((z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0,
+        kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 })),
+      b: [], loot: [], lid: 0, gas: GAS.map(() => -1), splats: [],
+      dog: { x: START[0] - 90, y: START[1] + 40, vx: 0, vy: 0, m: 'follow', tgt: -1, face: 1, dist: 0, barkT: -9 },
+      rules: {}, rule: null };
   }
   const spawn = (worldT) => Object.assign(create(), { wt0: worldT });
-  const respawn = (S, worldT) => { const bank = S.bank + S.got.filter((g) => g >= 0).length, all = !S.got.includes(-1);
-    return Object.assign(spawn(worldT), { bank, got: all ? S.got.map(() => -1) : S.got.map((g) => (g === -1 ? -1 : -2)) }); };
-  const outOfPlay = () => false;
+  const respawn = (S, worldT) => Object.assign(spawn(worldT), { bank: S.bank + Math.floor(S.coins * 0.5) });
+  const outOfPlay = (S) => S.hp <= 0 && S.t - S.downT > 2.2;
+  const alive = (z) => z.deadT < 0;
+  const showRule = (S, k, t, x, y) => { if (S.rules[k]) return; S.rules[k] = t; S.rule = { k, t, x, y }; S.ev.push({ k: 'rule', t, x, y, key: k }); };
+
+  function nearestZ(S, x, y, R) { let best = null, bd = R; for (const z of S.z) { if (!alive(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15); if (d < bd) { bd = d; best = z; } } return best; }
+  function hurtZ(S, z, dmg, dx, dy, kb, t) {
+    if (!alive(z)) return; z.hp -= dmg; z.hitT = t; const d = Math.hypot(dx, dy) || 1; z.kx += dx / d * kb; z.ky += dy / d * kb;
+    if (z.m === 'windup') { z.m = 'chase'; z.t0 = t; }                                   // a hit interrupts the swing
+    S.ev.push({ k: 'hit', t, x: z.x, y: z.y - 60, dx: dx / d, dy: dy / d });
+    if (z.hp <= 0) { z.deadT = t; S.kills++; S.ev.push({ k: 'zdie', t, x: z.x, y: z.y, dx: dx / d, dy: dy / d, i: z.i });
+      S.splats.push([z.x + dx / d * 20, z.y, t, z.i]); if (S.splats.length > 80) S.splats.shift();
+      const n = 1 + (h1(z.i * 5.1) > 0.6 ? 1 : 0);
+      for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 }); }
+      showRule(S, 'rule3', t, z.x, z.y + 40); }
+  }
+  function explode(S, gi, t) {
+    if (S.gas[gi] >= 0) return; S.gas[gi] = t; const [gx, gy] = GAS[gi];
+    S.ev.push({ k: 'boom', t, x: gx, y: gy }); S.freeze = Math.max(S.freeze, 0.06);
+    for (const z of S.z) { const d = Math.hypot(z.x - gx, z.y - gy); if (d < K.GAS.r) hurtZ(S, z, K.GAS.dmg, z.x - gx, z.y - gy, K.GAS.kb * (1 - d / K.GAS.r), t); }
+    GAS.forEach(([x, y], j) => { if (j !== gi && S.gas[j] < 0 && Math.hypot(x - gx, y - gy) < K.GAS.r) S.ev.push({ k: 'chain', t: t + 0.18, j }); });
+    if (Math.hypot(S.x - gx, S.y - gy) < K.GAS.r * 0.6) hurtHero(S, 10, t, gx, gy);
+  }
+  function hurtHero(S, dmg, t, fx, fy) {
+    if (S.hp <= 0 || t - S.hurtT < K.IFRAME) return; S.hp = Math.max(0, S.hp - dmg); S.hurtT = t;
+    const dx = S.x - fx, dy = S.y - fy, d = Math.hypot(dx, dy) || 1; S.vx += dx / d * 260; S.vy += dy / d * 260;
+    S.ev.push({ k: 'hurt', t, x: S.x, y: S.y - 60, dmg }); if (S.hp <= 0) { S.downT = t; S.ev.push({ k: 'down', t, x: S.x, y: S.y }); }
+  }
+  const firePressed = (inp) => !!(inp.fire || inp.jump || inp.act ||
+    (inp.press && Math.hypot((inp.px ?? -1e4) - FIRE_BTN.x, (inp.py ?? -1e4) - FIRE_BTN.y) < FIRE_BTN.hit));
 
   function step(S, inp) {
-    const t = S.t + DT, wt = S.wt0 + t;
-    // ---- grass: lean away from the hero (x only: tufts are drawn upright in 3/4 view) + flatten underfoot ----
-    TUFTS.forEach(([tx, ty, , th], i) => { const f = S.tf[i]; let tg = 10 * windAt(wt, tx) * th / 100, flat = 0;
-      const dx = tx - S.x, dy = (ty - S.y) * 1.6, d = Math.hypot(dx, dy);
-      if (d < 90) { const w = ss(90, 14, d); tg += Math.sign(dx || 1) * 0.32 * th * w + S.vx * 0.012 * w; flat = ss(40, 8, d);
-        if (w > 0.6 && Math.hypot(S.vx, S.vy) > 120 && t - f[2] > 0.5) { f[2] = t; S.ev.push({ k: 'rustle', t, x: tx, y: ty - th * 0.5, i, d: Math.sign(S.vx || 1) }); } }
-      f[1] += (355 * (tg - f[0]) - 11 * f[1]) * DT; f[0] += f[1] * DT; f[3] += (flat - f[3]) * Math.min(1, (flat > f[3] ? 14 : 2.5) * DT); });
-    // ---- critters: idle (small hops near home) → notice (0.15 s crouch) → flee hops → return home when the hero is far ----
-    S.cr.forEach((c, i) => { const d = Math.hypot(c.x - S.x, c.y - S.y);
-      if (c.hop) { const u = (t - c.hop.t0) / c.hop.dur; if (u >= 1) { c.x = c.hop.x1; c.y = c.hop.y1; c.hop = null; S.ev.push({ k: 'hopland', t, x: c.x, y: c.y }); } return; }
-      const hop = (x1, y1, dur, ht) => { x1 = Math.max(WORLD.x0 + 40, Math.min(WORLD.x1 - 40, x1)); y1 = Math.max(WORLD.y0 + 80, Math.min(WORLD.y1 - 40, y1));
-        c.hop = { t0: t, x0: c.x, y0: c.y, x1, y1, dur, ht }; c.face = Math.sign(x1 - c.x) || c.face; };
-      if (d < 170) { if (c.n < 0) c.n = t; if (t - c.n > 0.15) { const ax = (c.x - S.x) / (d || 1), ay = (c.y - S.y) / (d || 1); c.m = 'flee'; c.t0 = t;
-          hop(c.x + ax * 110 + 30 * (h1(t * 7 + i) - 0.5), c.y + ay * 110, 0.3, 34); S.ev.push({ k: 'flee', t, x: c.x, y: c.y }); } }
-      else { c.n = -1;
-        if (c.m === 'flee' && d > 360 && t - c.t0 > 1.5) c.m = 'return';
-        if (c.m === 'return') { const hx = c.hx - c.x, hy = c.hy - c.y, hd = Math.hypot(hx, hy); if (hd < 8) c.m = 'idle'; else hop(c.x + hx / hd * Math.min(90, hd), c.y + hy / hd * Math.min(90, hd), 0.32, 26); }
-        else if (c.m === 'idle' && h1(Math.floor(t * 0.7) + i * 13) > 0.8 && Math.abs((t * 0.7) % 1) < DT * 0.7) hop(c.hx + 40 * (h1(t + i) - 0.5), c.hy + 30 * (h1(t + i + 3) - 0.5), 0.26, 18); } });
+    const t = S.t + DT;
+    // delayed chain explosions
+    for (const e of S.ev) if (e.k === 'chain' && !e.done && t >= e.t) { e.done = 1; explode(S, e.j, t); }
     if (S.freeze > 0) { S.freeze -= DT; S.t = t; S.steps++; return S; }
-    // ---- input: 8-direction run with accel / decel, dash on action ----
-    const ix = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), iy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0), il = Math.hypot(ix, iy) || 1;
-    const tx = ix / il * K.RUN, ty = iy / il * K.RUN;
+    const down = S.hp <= 0;
+    // ---- hero: analog stick (or keys at full deflection), slower while firing ----
+    let jx = inp.jx, jy = inp.jy;
+    if (jx === undefined) { jx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); jy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0); }
+    let jl = Math.hypot(jx, jy); if (jl > 1) { jx /= jl; jy /= jl; jl = 1; } if (jl < 0.15 || down) { jx = jy = 0; jl = 0; }
+    const fire = !down && firePressed(inp); S.firing = fire ? 1 : 0;
+    const sp = K.RUN * (fire ? K.FIRE_SLOW : 1), tx = jx * sp, ty = jy * sp;
     const app = (v, tgt) => { const a = (Math.abs(tgt) > Math.abs(v) ? K.ACC : K.DEC) * DT; return v < tgt ? Math.min(tgt, v + a) : Math.max(tgt, v - a); };
     S.vx = app(S.vx, tx); S.vy = app(S.vy, ty);
-    if (ix) S.faceX = ix; if (ix || iy) S.faceY = iy || S.faceY;
-    const actEdge = (inp.act || inp.jump) && !S.prevAct; S.prevAct = inp.act || inp.jump; S.dashCD = Math.max(0, S.dashCD - DT);
-    if (actEdge && S.dashCD <= 0 && (ix || iy)) { S.dashT = t; S.dashCD = K.DASH_CD; S.ev.push({ k: 'dash', t, x: S.x, y: S.y, dx: ix / il, dy: iy / il }); }
-    const dashing = t - S.dashT < K.DASH_T, sp = Math.hypot(S.vx, S.vy) || 1;
-    const mvx = dashing ? S.vx / sp * K.DASH : S.vx, mvy = dashing ? S.vy / sp * K.DASH : S.vy;
-    S.x += mvx * DT; S.y += mvy * DT;
-    for (const o of SOLIDS) { const dx = S.x - o.x, dy = (S.y - o.y) * 1.4, d = Math.hypot(dx, dy), r = o.r + K.R;     // ellipse-ish ground footprint
-      if (d < r && d > 0) { S.x = o.x + dx / d * r; S.y = o.y + dy / d * r / 1.4; } }
-    S.x = Math.max(WORLD.x0 + 40, Math.min(WORLD.x1 - 40, S.x)); S.y = Math.max(WORLD.y0 + 120, Math.min(WORLD.y1 - 30, S.y));
-    const moved = Math.hypot(mvx, mvy) * DT;
+    S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R); clampW(S);
+    const moved = Math.hypot(S.vx, S.vy) * DT;
     if (moved > 0.05) { const b = Math.floor(S.dist / 70); S.dist += moved; if (Math.floor(S.dist / 70) !== b) S.ev.push({ k: 'step', t, x: S.x, y: S.y }); }
-    S.got.forEach((g, i) => { if (g !== -1) return; const [cx, cy] = COINS[i]; if (Math.hypot(cx - S.x, cy - (S.y - 30)) < 56) { S.got[i] = t; S.ev.push({ k: 'collect', t, x: cx, y: cy, i }); } });
-    // ---- camera: follow with look-ahead in the move direction, clamped to the world ----
+    // ---- shooting: only while FIRE is held; auto-aim the nearest zombie in range ----
+    S.fireCD = Math.max(0, S.fireCD - DT);
+    const tgt = fire ? nearestZ(S, S.x, S.y - 50, K.GUN.range) : null;
+    if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
+    else if (Math.abs(S.vx) > 30) S.faceX = Math.sign(S.vx);
+    if (fire && S.fireCD <= 0) {
+      const a = tgt ? S.aim : (S.faceX > 0 ? 0 : Math.PI); S.aim = a; S.fireCD = 1 / K.GUN.rate; S.shotT = t;
+      const mx = S.x + Math.cos(a) * 58, my = S.y - 62 + Math.sin(a) * 30;
+      S.b.push({ x: mx, y: my, vx: Math.cos(a) * K.GUN.speed, vy: Math.sin(a) * K.GUN.speed, t0: t, x0: mx, y0: my });
+      S.ev.push({ k: 'shot', t, x: mx, y: my, a });
+    }
+    // ---- bullets: travel, hit the first zombie or gas can on the way ----
+    S.b = S.b.filter((b) => {
+      const n = 3; for (let s = 0; s < n; s++) {
+        b.x += b.vx * DT / n; b.y += b.vy * DT / n;
+        for (const z of S.z) if (alive(z) && Math.hypot(z.x - b.x, (z.y - 55) - b.y) < 38) { hurtZ(S, z, K.GUN.dmg, b.vx, b.vy, K.GUN.kb, t); return false; }
+        for (let g = 0; g < GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(GAS[g][0] - b.x, GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; } }
+      return Math.hypot(b.x - b.x0, b.y - b.y0) < K.GUN.range + 80; });
+    // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover ----
+    for (const z of S.z) {
+      if (!alive(z)) continue;
+      z.x += z.kx * DT; z.y += z.ky * DT; z.kx *= Math.exp(-9 * DT); z.ky *= Math.exp(-9 * DT);
+      const dx = S.x - z.x, dy = S.y - z.y, d = Math.hypot(dx, dy * 1.15);
+      let vx = 0, vy = 0;
+      if (z.m === 'idle') { const w = t * 0.4 + z.i * 1.7; vx = Math.cos(w) * 18; vy = Math.sin(w * 1.3) * 12;
+        if (!down && d < K.Z.aggro) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 90, i: z.i }); } }
+      else if (z.m === 'chase') { const s = K.Z.speed * (0.85 + 0.3 * h1(z.i)); vx = dx / (d || 1) * s; vy = dy / (d || 1) * s;
+        if (down || d > K.Z.aggro * 1.8) z.m = 'idle';
+        else if (d < K.Z.reach + 10) { z.m = 'windup'; z.t0 = t; showRule(S, 'rule1', t, S.x, S.y + 170); } }
+      else if (z.m === 'windup' && t - z.t0 > K.Z.windup) { z.m = 'strike'; z.t0 = t;
+        if (d < K.Z.reach + 24) hurtHero(S, K.Z.dmg, t, z.x, z.y); S.ev.push({ k: 'swipe', t, x: z.x, y: z.y - 60, f: Math.sign(dx) || 1 }); }
+      else if (z.m === 'strike' && t - z.t0 > K.Z.strike) { z.m = 'recover'; z.t0 = t; }
+      else if (z.m === 'recover' && t - z.t0 > K.Z.recover) { z.m = 'chase'; z.t0 = t; }
+      if (z.m === 'windup' || z.m === 'chase') z.face = Math.sign(dx) || z.face;
+      // zombies push each other apart so the horde stays readable
+      z.x += vx * DT; z.y += vy * DT; z.dist += Math.hypot(vx, vy) * DT;
+      collide(z, K.Z.r); clampW(z);
+    }
+    for (let i = 0; i < S.z.length; i++) { const a = S.z[i]; if (!alive(a)) continue;
+      for (let j = i + 1; j < S.z.length; j++) { const b = S.z[j]; if (!alive(b)) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = 46;
+        if (d < m && d > 0) { const p = (m - d) / 2; a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; } } }
+    // ---- loot: pops out in an arc, then the dog fetches it or the hero walks over it ----
+    const D = S.dog;
+    for (const l of S.loot) { if (l.got >= 0 || t - l.t0 < 0.45) continue;
+      if (Math.hypot(l.x1 - S.x, l.y1 - S.y) < 70) { l.got = t; l.by = 0; S.coins++; S.ev.push({ k: 'collect', t, x: l.x1, y: l.y1 - 20 }); } }
+    // ---- dog: follows on a spring, fetches loot near the hero, barks at close zombies ----
+    { let gx, gy, spd = K.DOG.run;
+      if (D.m === 'follow') { const back = S.faceX > 0 ? -1 : 1; gx = S.x + back * K.DOG.follow; gy = S.y + 40;
+        const cand = S.loot.find((l) => l.got < 0 && t - l.t0 > 0.45 && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR);
+        if (cand && !down) { D.m = 'fetch'; D.tgt = cand.id; } }
+      if (D.m === 'fetch') { const l = S.loot.find((q) => q.id === D.tgt);
+        if (!l || l.got >= 0) D.m = 'follow'; else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
+      if (D.m === 'carry') { gx = S.x - S.faceX * 50; gy = S.y + 20;
+        if (Math.hypot(D.x - gx, D.y - gy) < 60) { const l = S.loot.find((q) => q.id === D.tgt); if (l) { l.got = t; l.by = 1; S.coins++; }
+          S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1 }); showRule(S, 'rule2', t, S.x, S.y + 170); D.m = 'follow'; } }
+      if (D.m === 'follow') { const near = nearestZ(S, D.x, D.y, 260); if (near && t - D.barkT > 1.4) { D.barkT = t; S.ev.push({ k: 'bark', t, x: D.x, y: D.y - 60 }); } }
+      const dx = gx - D.x, dy = gy - D.y, d = Math.hypot(dx, dy);
+      const want = D.m === 'follow' ? Math.min(spd, Math.max(0, d - 20) * 4) : spd;
+      const tvx = d > 1 ? dx / d * want : 0, tvy = d > 1 ? dy / d * want : 0;
+      D.vx += (tvx - D.vx) * Math.min(1, 10 * DT); D.vy += (tvy - D.vy) * Math.min(1, 10 * DT);
+      D.x += D.vx * DT; D.y += D.vy * DT; D.dist += Math.hypot(D.vx, D.vy) * DT; collide(D, 18); clampW(D);
+      if (Math.abs(D.vx) > 20) D.face = Math.sign(D.vx); }
+    // ---- camera: follow with look-ahead, clamped to the world ----
     const tgx = Math.max(WORLD.x0, Math.min(WORLD.x1 - VIEW.W, S.x - VIEW.W / 2 + S.vx * 0.35));
     const tgy = Math.max(WORLD.y0, Math.min(WORLD.y1 - VIEW.H, S.y - VIEW.H / 2 + S.vy * 0.3));
     S.camV[0] += (30 * (tgx - S.cam[0]) - 11 * S.camV[0]) * DT; S.cam[0] += S.camV[0] * DT;
     S.camV[1] += (30 * (tgy - S.cam[1]) - 11 * S.camV[1]) * DT; S.cam[1] += S.camV[1] * DT;
-    if (S.ev.length > 64) S.ev.splice(0, S.ev.length - 64);
+    if (S.loot.length > 120) S.loot = S.loot.filter((l) => l.got < 0 || t - l.got < 1);
+    if (S.ev.length > 96) S.ev.splice(0, S.ev.length - 96);
     S.t = t; S.steps++; return S;
   }
 
-  // attract input: steer toward the waypoint of the current time window (depends on the state → deterministic replay)
+  // attract: walk toward zone 0 then 1 while holding FIRE; kite back a little when a zombie gets close
+  const ROUTE = [[0, 1150, 1450], [3.5, 1500, 1250], [6.5, 1900, 1150], [9.5, 2150, 1300], [12.5, 1500, 1500]];
   const scriptInput = (t, S) => { let w = ROUTE[0]; for (const r of ROUTE) if (r[0] <= t + 1e-9) w = r;
-    const dx = w[1] - S.x, dy = w[2] - S.y, inp = { left: 0, right: 0, up: 0, down: 0, jump: 0, act: 0 };
-    if (Math.hypot(dx, dy) > 24) { if (Math.abs(dx) > 14) inp[dx > 0 ? 'right' : 'left'] = 1; if (Math.abs(dy) > 14) inp[dy > 0 ? 'down' : 'up'] = 1; }
-    return inp; };
+    let dx = w[1] - S.x, dy = w[2] - S.y; const d = Math.hypot(dx, dy);
+    const z = nearestZ(S, S.x, S.y, 150); if (z) { dx = S.x - z.x; dy = S.y - z.y; }
+    const n = Math.hypot(dx, dy) || 1, go = z || d > 30;
+    return { jx: go ? dx / n : 0, jy: go ? dy / n : 0, fire: 1 }; };
   let cache = null;
   function at(t) {
     const loop = Math.floor(t / L), q = t - loop * L, n = Math.round(q / DT);
-    if (!cache || cache.loop !== loop || cache.S.steps > n) { const S0 = Object.assign(create(), { wt0: loop * L }); S0.cam = [Math.max(0, S0.x - VIEW.W / 2), Math.max(0, S0.y - VIEW.H / 2)]; cache = { loop, S: S0 }; }
+    if (!cache || cache.loop !== loop || cache.S.steps > n) cache = { loop, S: Object.assign(create(), { wt0: loop * L }) };
     const S = cache.S; while (S.steps < n) step(S, scriptInput(S.t, S));
     return Object.assign({}, S, { loop, q });
   }
-  root.SIM = { DT, L, K, VIEW, WORLD, TREES, ROCKS, SOLIDS, TUFTS, COINS, CRITTERS, gusts, gustAt, windAt, create, spawn, respawn, outOfPlay, step, at, scriptInput };
+  const demoCheck = (S) => S.kills >= 3;
+  const selfCheck = () => { const f = []; for (const z of ZS) for (const s of SOLIDS) if (Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
+  root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, ZONES, ZS, TUFTS,
+    create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

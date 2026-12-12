@@ -18,7 +18,9 @@
   }
  },
  "style_bible": "art/style_bible.txt",
- "style_ref": [],
+ "style_ref": [
+  "ref.png"
+ ],
  "view": [
   1080,
   1920

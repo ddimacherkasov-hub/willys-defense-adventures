@@ -17,8 +17,8 @@ This folder is self-contained: scripts, engine templates, references and Playwri
 
 This copy of ref2game is tuned for one game. **Read `references/willy.md` before anything else**; where it disagrees
 with the general references, it wins.
-- **The game:** a mobile web game (PWA on the phone's home screen). Archero-style movement (move = dodge, stand still =
-  auto-attack the nearest zombie), a pet companion beside the hero, big locations cleared of zombies, loot that upgrades
+- **The game:** a mobile web game (PWA on the phone's home screen). Archero-style movement (left stick, dodge telegraphed attacks) and a
+  FIRE button on the right (hold = auto-aimed shots at the nearest zombie; no auto-fire ever), a pet companion beside the hero, big locations cleared of zombies, loot that upgrades
   the base, gear and weapons, plus passive income. The first zombies are weak, slow and hit softly.
 - **Look:** 2.5D: a 3/4 top-down camera, upright sprites sorted by ground y, a height `z`, code-drawn soft shadows.
 - **Project folder:** `game/` at the repository root. Setup: `bash .claude/skills/ref2game/scripts/setup.sh game --genre top [--ref <key art>]`
