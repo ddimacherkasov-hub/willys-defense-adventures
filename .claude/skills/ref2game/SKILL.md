@@ -22,13 +22,15 @@ with the general references, it wins.
   the base, gear and weapons, plus passive income. The first zombies are weak, slow and hit softly.
 - **Look:** 2.5D: a 3/4 top-down camera, upright sprites sorted by ground y, a height `z`, code-drawn soft shadows.
 - **Project folder:** `game/` at the repository root. Setup: `bash .claude/skills/ref2game/scripts/setup.sh game --genre top [--ref <key art>]`
-  (top is this edition's default genre). Portrait view: `SIM.VIEW = { W: 1080, H: 1920 }`.
-- **Input:** the live page has a floating touch joystick (`inp.jx`, `inp.jy` in −1..1 plus the arrow booleans) and
-  treats a short tap as `inp.click`. Sims read `jx/jy` for analog speed. Test on a phone profile too (`willy.md` §12).
+  (top is this edition's default genre). **Landscape** view: `SIM.VIEW = { W: 1920, H: 1080 }`.
+- **Input:** the live page has a floating touch joystick on the left half (`inp.jx`, `inp.jy` in −1..1 plus the arrow
+  booleans), multitouch, a short tap anywhere is `inp.click` (ability buttons on the right half are sim/scene hit-tests). Sims read `jx/jy` for analog speed. Test on a phone profile too (`willy.md` §12).
 - **No reference given?** Generate our own key art from `willy.md` §3, let the user pick, and use it as `ref.png`.
 - **PWA:** `live/manifest.webmanifest` and `live/icons/` (from `scripts/pwa.py`) come with setup; `pack.py` adds the
   icons, manifest and an offline service worker to the build. Deploy `dist/<name>/game/` over HTTPS (GitHub Pages).
-- **Language:** talk to the user in Ukrainian; all in-game text is Ukrainian (a Cyrillic font bundled in `live/fonts/`).
+- **Language:** talk to the user in Ukrainian. In-game text is **English first**, always through `live/strings.js`
+  keys (translations later); bundle a font with Cyrillic in `live/fonts/`.
+- **Blood:** cartoon red by default, a Green slime toggle; blood is code (particles, decals), never painted into art.
 - **Phase 0 questions for this game** (one `AskUserQuestion` round, alongside the generator): which pet; the drawing
   style within 2.5D (recommend bright painted cel-shading); whether the user has key art or we generate it.
 

@@ -1,0 +1,2 @@
+[{"name":"keyart_farm_day","prompt":"art/prompts/keyart_farm_day.txt","size":"1920x1080","alpha":"none","ref":["art/gen/keyart_b.png=Image 2 = the approved look: same art style, palette, outlines and the same Willy and dog designs; do not copy its composition"]},
+ {"name":"keyart_farm_dusk","prompt":"art/prompts/keyart_farm_dusk.txt","size":"1920x1080","alpha":"none","ref":["art/gen/keyart_b.png=Image 2 = the approved look: same art style, palette, outlines and the same Willy and dog designs; do not copy its composition"]}]

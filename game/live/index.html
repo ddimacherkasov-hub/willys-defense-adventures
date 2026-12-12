@@ -11,6 +11,8 @@
 html,body{margin:0;background:#000;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 #joy,#knob{position:absolute;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .15s;transform:translate(-50%,-50%)}
 #joy{width:130px;height:130px;background:#fff1;border:3px solid #fff5}
+#rot{display:none;position:absolute;inset:0;background:#1b1f17;color:#f2e6c0;font:700 22px -apple-system,sans-serif;align-items:center;justify-content:center;text-align:center;z-index:9}
+@media (orientation:portrait) and (pointer:coarse){#rot{display:flex}}
 #knob{width:58px;height:58px;background:#fff8;border:2px solid #fffa}
 canvas{display:block;width:min(100vw,calc(100vh*var(--ar)));height:auto;aspect-ratio:var(--ar);margin:auto;position:absolute;inset:0}
 #hint{pointer-events:none;position:absolute;left:0;right:0;bottom:3vh;text-align:center;font:600 18px -apple-system,sans-serif;color:#fff;text-shadow:0 2px 6px #000;transition:opacity .4s}
@@ -20,7 +22,7 @@ canvas{display:block;width:min(100vw,calc(100vh*var(--ar)));height:auto;aspect-r
 </style>
 </head><body><canvas id="c"></canvas>
 <div id="hint">press any key or click to play — arrows / WASD move, Space jump, X action, R restart</div>
-<div id="joy"></div><div id="knob"></div><div id="dev"></div><div id="flash">reloaded</div>
+<div id="rot">⟳<br>Rotate your phone</div><div id="joy"></div><div id="knob"></div><div id="dev"></div><div id="flash">reloaded</div>
 <script>
 // LIVE PREVIEW. Scripts and images load with a cache-buster; the page polls its sources and reloads itself when any of
 // them changes, keeping the play state (sessionStorage). Attract demo until a key or click, then play (keyboard + pointer).
@@ -79,17 +81,20 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     toView(e); });
   addEventListener('pointerdown', (e) => {
     if (!play) { play = SIM.spawn(simT); hint.style.opacity = 0; }
-    if (e.pointerType === 'touch' && joy.id === null) { joy.id = e.pointerId; joy.x0 = e.clientX; joy.y0 = e.clientY; joy.jx = joy.jy = 0; joy.t0 = performance.now(); joy.far = 0;
+    if (e.pointerType === 'touch' && joy.id === null && e.clientX < innerWidth * 0.5) {   // left half: stick; right half: buttons (taps)
+      joy.id = e.pointerId; joy.x0 = e.clientX; joy.y0 = e.clientY; joy.jx = joy.jy = 0; joy.t0 = performance.now(); joy.far = 0;
       jPlace(jEl, e.clientX, e.clientY); jPlace(kEl, e.clientX, e.clientY); jShow(1); toView(e); return; }
     toView(e); ptr.down = 1; ptr.click = 1; });
   const jEnd = (e) => { if (e.pointerId === joy.id) { if (!joy.far && performance.now() - joy.t0 < 250) ptr.click = 1;   // a tap
       joy.id = null; joy.jx = joy.jy = 0; jShow(0); return; } ptr.down = 0; };
   addEventListener('pointerup', jEnd); addEventListener('pointercancel', jEnd);
+  const rotQ = matchMedia('(orientation: portrait) and (pointer: coarse)');
   let last = performance.now(), fpsAcc = 0, fpsN = 0;
   const loop = () => {
     const now = performance.now(), wall = Math.min(0.1, (now - last) / 1000); last = now;
     fpsAcc += wall; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-    const dt = paused ? (stepOnce ? 1 / 60 : 0) : wall * speed; stepOnce = false;
+    const held = rotQ.matches || document.hidden;               // phone held upright, or the tab is hidden: freeze the game
+    const dt = (paused || held) ? (stepOnce ? 1 / 60 : 0) : wall * speed; stepOnce = false;
     simT += dt;
     if (play) {
       acc += dt;
