@@ -1,2 +1,21 @@
-# willys-defense-adventures
-Zombie defense game for mobile
+# Willy's Defense Adventures
+
+Zombie defense game for mobile — мобільна 2.5D веб-гра: Віллі з тваринкою-компаньйоном зачищає великі локації від
+зомбі (керування як в Archero), збирає лут, покращує базу, екіп і зброю, а база приносить пасивний дохід.
+
+## Як ми її робимо
+
+Гра генерується скілом [ref2game](https://github.com/studioigor/ref2game) (MIT), встановленим у
+`.claude/skills/ref2game/` і підлаштованим під нас:
+
+- `references/willy.md` — дизайн-документ гри (баланс зомбі, локації, лут, база, збереження, вимоги до телефона);
+- портретний екран, плаваючий сенсорний джойстик і тап у шаблоні сторінки;
+- PWA: manifest, іконки (`scripts/pwa.py`), офлайн service worker у збірці (`pack.py`);
+- використання вже встановленого Playwright у хмарних сесіях Claude Code.
+
+У Claude Code: `/ref2game` (можна прикріпити свій арт-референс; без нього скіл згенерує key art сам).
+
+## Поставити на телефон
+
+Після публікації зібраної `game/` на HTTPS (наприклад, GitHub Pages):
+Android Chrome → «Встановити додаток»; iPhone Safari → «Поділитися» → «На початковий екран».
