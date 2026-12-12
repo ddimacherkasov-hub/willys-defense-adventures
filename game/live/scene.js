@@ -145,7 +145,7 @@
         const n = ZN[z.kind], x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : (z.m === 'idle' ? 0.35 : 0);
         const wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / SIM.K.Z.windup) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / SIM.K.Z.strike : 0;
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 0, hit = GT - z.hitT < 0.1;
-        L.shadow(x, y, 32, 10, 0.4 * (1 - sink));
+        L.shadow(x + 4, y + 1, 40, 13, 0.58 * (1 - sink)); L.shadow(x + 2, y + 1, 24, 7, 0.55 * (1 - sink));
         const lurch = 0.06 * Math.sin(z.dist / 60 * Math.PI) * walk;
         L.inked(() => rig(n, x, y + 30 * sink, 132, z.face, { p: z.dist / cycOf(n, ZCYC), run: walk, cyc: cycOf(n, ZCYC), lift: 0.035,
           lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch, fall: dead ? z.face * -1.35 * fall : 0,
@@ -155,13 +155,13 @@
       }]); }
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
     { const D = ST.dog; Y.push([D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
-      L.shadow(x, y, 32, 9, 0.4); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
+      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
       if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }]); }
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
     Y.push([ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
       const hurt = GT - ST.hurtT < 0.35, down = ST.hp <= 0, aiming = ST.firing || GT - ST.shotT < 0.4;
-      L.shadow(hx, hy, 36, 11, 0.45);
+      L.shadow(hx + 5, hy + 1, 44, 14, 0.6); L.shadow(hx + 2, hy + 1, 26, 8, 0.6);
       const ra = aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
         fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: 'pistol',

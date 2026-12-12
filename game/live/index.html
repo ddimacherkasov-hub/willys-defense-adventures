@@ -113,7 +113,9 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   };
   loop();
   if (STATIC) { dev.style.display = 'none';                  // packed build: offline cache, keep the screen awake while playing
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller;   /* a new version took over: reload once so the player sees it now */
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !window.__swReload) { window.__swReload = 1; location.reload(); } });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { r.update(); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update(); }); }).catch(() => {}); }
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
     return; }
   const WATCH = ['index.html', 'rigs.js', 'strings.js', 'scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'sizes.js', 'audio.js'], stamp = {};
