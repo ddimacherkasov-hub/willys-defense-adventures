@@ -1,7 +1,7 @@
 {
   "name": "Willy's Defense Adventures",
   "short_name": "Willy's Defense",
-  "lang": "uk",
+  "lang": "en",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
