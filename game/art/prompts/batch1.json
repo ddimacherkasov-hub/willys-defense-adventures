@@ -1,0 +1,63 @@
+[
+ {
+  "name": "ground_tex",
+  "prompt": "art/prompts/ground_tex.txt",
+  "size": "1024x1024",
+  "alpha": "none"
+ },
+ {
+  "name": "dirt_patch",
+  "prompt": "art/prompts/dirt_patch.txt",
+  "size": "1536x1024"
+ },
+ {
+  "name": "barn",
+  "prompt": "art/prompts/barn.txt",
+  "size": "1536x1024"
+ },
+ {
+  "name": "tractor",
+  "prompt": "art/prompts/tractor.txt",
+  "size": "1024x1024"
+ },
+ {
+  "name": "tree",
+  "prompt": "art/prompts/tree.txt",
+  "size": "1024x1024"
+ },
+ {
+  "name": "props_farm_sheet",
+  "prompt": "art/prompts/props_farm_sheet.txt",
+  "size": "1536x1024"
+ },
+ {
+  "name": "fence_sheet",
+  "prompt": "art/prompts/fence_sheet.txt",
+  "size": "1536x1024"
+ },
+ {
+  "name": "junk_sheet",
+  "prompt": "art/prompts/junk_sheet.txt",
+  "size": "1536x1024"
+ },
+ {
+  "name": "pickups_sheet",
+  "prompt": "art/prompts/pickups_sheet.txt",
+  "size": "1536x1024"
+ },
+ {
+  "name": "willy_anchor",
+  "prompt": "art/prompts/willy_anchor.txt",
+  "size": "1024x1536"
+ },
+ {
+  "name": "dog_anchor",
+  "prompt": "art/prompts/dog_anchor.txt",
+  "size": "1024x1024"
+ },
+ {
+  "name": "zombies_sheet",
+  "prompt": "art/prompts/zombies_sheet.txt",
+  "size": "1920x1080"
+ }
+]

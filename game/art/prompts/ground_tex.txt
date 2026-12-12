@@ -1,0 +1,1 @@
+Seamless tileable ground texture for a top-down game, square: sunny farm grass with short painted grass strokes, a few tiny clover patches and small dirt specks, evenly lit, no objects, no paths, no shadows, flat even light, matches the grass colour and brushwork of Image 1. Tiles on all four edges with no visible seam.

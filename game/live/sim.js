@@ -31,7 +31,19 @@
   const h1 = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
   const ZS = []; ZONES.forEach(([cx, cy, r, n], zi) => { for (let i = 0; i < n; i++) { const a = h1(zi * 31 + i) * 6.283, d = r * Math.sqrt(h1(zi * 17 + i + 0.5));
     ZS.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.8, zone: zi, kind: Math.floor(h1(zi * 7 + i * 3) * 5) }); } });
-  const TUFTS = []; for (let i = 0; i < 90; i++) TUFTS.push([150 + h1(i * 3 + 1) * 3900, 250 + h1(i * 3 + 2) * 2350, Math.floor(h1(i * 3 + 3) * 3), 50 + 40 * h1(i + 0.3)]);
+  // decor (no collision): dirt yards, fences, flowers, litter. [name, x, y, scale, flip]
+  const DIRT = [[700, 1350, 1.1], [1850, 1200, 1.0], [2750, 1750, 1.05], [3550, 1450, 0.95], [1250, 2050, 0.8]];
+  const DECOR = [];
+  for (let i = 0; i < 14; i++) DECOR.push([i % 3 === 2 ? 'fence_broken' : (i % 2 ? 'fence2' : 'fence'), 150 + i * 150, 560, 0.42, 0]);   // the yard fence by the barn
+  for (let i = 0; i < 10; i++) DECOR.push([i % 4 === 1 ? 'fence_broken' : 'fence', 2500 + i * 150, 2520, 0.42, 0]);
+  [[1100, 600], [2050, 620], [3800, 980], [250, 2450], [3550, 2550]].forEach(([x, y]) => DECOR.push(['sunflowers', x, y, 0.45, 0]));
+  [[1050, 1050], [2950, 1250], [3750, 2300]].forEach(([x, y]) => DECOR.push(['pumpkins', x, y, 0.5, 0]));
+  [[450, 1150], [2500, 600], [1250, 2500], [3950, 1650], [2050, 2450]].forEach(([x, y], i) => DECOR.push([i % 2 ? 'bush2' : 'bush', x, y, 0.42, i % 2]));
+  [[1550, 1100], [2600, 1350], [3300, 1700]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
+  [[1200, 1200], [1700, 1000], [2900, 2100], [600, 1800], [3500, 800]].forEach(([x, y], i) => DECOR.push([['crate', 'bucket', 'feed_sack', 'crate', 'bucket'][i], x, y, 0.32, i % 2]));
+  const JUNK = ['j_can', 'j_can2', 'j_plank', 'j_planks', 'j_wrench', 'j_fork', 'j_straw', 'j_feather', 'j_shoe', 'j_scrap', 'j_tyre', 'j_bag'];
+  for (let i = 0; i < 160; i++) DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.1) * JUNK.length)], 200 + h1(i * 5 + 1) * 3800, 300 + h1(i * 5 + 2) * 2300, 0.16 + 0.08 * h1(i * 5 + 3), h1(i * 5 + 4) > 0.5 ? 1 : 0, 1]);
+  const TUFTS = []; for (let i = 0; i < 0; i++) TUFTS.push([150 + h1(i * 3 + 1) * 3900, 250 + h1(i * 3 + 2) * 2350, Math.floor(h1(i * 3 + 3) * 3), 50 + 40 * h1(i + 0.3)]);
 
   const clampW = (o, m = 40) => { o.x = Math.max(WORLD.x0 + m, Math.min(WORLD.x1 - m, o.x)); o.y = Math.max(WORLD.y0 + 160, Math.min(WORLD.y1 - 40, o.y)); };
   const collide = (o, r) => { for (const s of SOLIDS) { const dx = o.x - s.x, dy = (o.y - s.y) * 1.4, d = Math.hypot(dx, dy), rr = s.r + r;
@@ -184,7 +196,7 @@
   }
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const z of ZS) for (const s of SOLIDS) if (Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
-  root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, ZONES, ZS, TUFTS,
+  root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
     create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
