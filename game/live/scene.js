@@ -92,6 +92,7 @@
   }
 
   const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
+  const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
   // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
@@ -203,36 +204,65 @@
           u: { tint: hit ? [1, 1, 1, 0.75] : [1, 1, 1, 0], alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
       }]); }
-    // the base fence (willy.md §13m): posts and rails cut from fence.png, laid along each section; ghosts where none stands yet
-    if (FARM && V.FENCE && ST.clearT >= 0) { const PH = 112, PW = PH * ASSETS.fence_post.w / ASSETS.fence_post.h, RH = 22;
-      const post = (x, y, tilt, al) => { L.shadow(sx(x) + 6, sy(y) + 2, 22, 8, 0.45 * al); L.sprite('fence_post', 0, 0, { m: M.of(M.t(sx(x), sy(y) + 4), M.r(tilt)), w: PW, h: PH, pivot: [PW / 2, PH], u: { alpha: al } }); };
-      const rail = (ax, ay, bx, by, k, al) => { const x0 = sx(ax), y0 = sy(ay) - PH * k, x1 = sx(bx), y1 = sy(by) - PH * k, len = Math.hypot(x1 - x0, y1 - y0) + 6, ang = Math.atan2(y1 - y0, x1 - x0);
-        L.sprite('fence_rail', 0, 0, { m: M.of(M.t((x0 + x1) / 2, (y0 + y1) / 2), [Math.cos(ang), Math.sin(ang), 0, 1, 0, 0]), w: len, h: RH, pivot: [len / 2, RH / 2], u: { alpha: al } }); };
-      /* the barricade (wall_h / wall_broken art): its painted base line (asset px) is stretched along the section, the planks stay upright */
-      const WB = [65, 843, 778, 628], WH = 138 / 660;
-      const wall = (spr, f, al, hk = 1) => { let [ax, ay] = f.a, [bx, by] = f.b; if (bx < ax) [ax, ay, bx, by] = [bx, by, ax, ay];
-        const A0 = ASSETS[spr], dx = sx(bx) - sx(ax), dy = sy(by) - sy(ay), ux = WB[2] - WB[0], uy = WB[3] - WB[1];
-        const wh = WH * hk, Ax = dx / ux, Ay = (dy - uy * wh) / ux;   /* ux·A + uy·B = D, with B = (0, WH) upright */
-        L.shadow(sx(f.x) + 8, sy(f.y) + 4, Math.abs(dx) / 2 + 30, Math.abs(dy) / 2 + 14, 0.5 * al);
-        L.sprite(spr, 0, 0, { m: M.of(M.t(sx(ax), sy(ay) + 6), [Ax, Ay, 0, wh, 0, 0]), w: A0.w, h: A0.h, pivot: [WB[0], WB[1]], u: { alpha: al } }); };
-      /* a steep section (going into the screen) would be a sliver: lay it as short face-on pieces stepping down the line */
-      const wallAt = (spr, f, al, hk) => { const [ax, ay] = f.a, [bx, by] = f.b, dx = bx - ax, dy = by - ay;
-        if (Math.abs(dy) <= Math.abs(dx) * 0.8) { Y.push([wallKey(f), () => wall(spr, f, al, hk)]); return; }
-        const n = Math.max(2, Math.round(Math.hypot(dx, dy) / 62)), hw = 46;
-        for (let j = 0; j < n; j++) { const q = (j + 0.5) / n, cx = ax + dx * q, cy = ay + dy * q, g = { a: [cx - hw, cy + 0.15 * hw], b: [cx + hw, cy - 0.15 * hw], x: cx, y: cy };
-          Y.push([wallKey(f, cy), () => wall(spr, g, al, hk)]); } };
-      const wallKey = (f, yy) => { const [ax, ay] = f.a, [bx, by] = f.b, ex = bx - ax, ey = by - ay, u = ((ST.x - ax) * ex + (ST.y - ay) * ey) / (ex * ex + ey * ey), y1 = yy != null ? yy : Math.max(ay, by);
-        if (u < -0.05 || u > 1.05 || SIM.segDist(f, ST.x, ST.y) > 220) return y1;
-        const sgn = (ex >= 0 ? 1 : -1) * (ex * (ST.y - ay) - ey * (ST.x - ax));   /* > 0: the hero is on the inner / south side → in front */
-        return yy != null ? (sgn > 0 ? (ST.y > yy - 60 ? Math.min(y1, ST.y - 1) : y1) : Math.max(y1, ST.y + 1)) : sgn > 0 ? Math.min(y1, ST.y - 1) : Math.max(y1, ST.y + 1); };
-      for (const f of V.FENCE) { if (!on(f.x, f.y, 500)) continue; const sec = (ST.fence || [])[f.i], [ax, ay] = f.a, [bx, by] = f.b, len = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(len / 95) + 1);
-        const P = []; for (let j = 0; j < n; j++) { const q = j / (n - 1); P.push([ax + (bx - ax) * q, ay + (by - ay) * q]); }
+    /* construction (fence sections, buildings, upgrades): a hammer knocks with sparks, a saw cuts with sawdust (willy.md §13m) */
+    const GATE = SCENE_GATE;
+    const toolsFx = (x, y, sd) => { const ph = (GT * 2.6 + sd) % 1, hit = ph < 0.18, sw = hit ? 1 - ph / 0.18 : (ph - 0.18) / 0.82;
+      const HA = ASSETS.hammer, hh = 104, hw = hh * HA.w / HA.h, ang = -0.25 - 1.05 * Math.pow(sw, 0.7);   /* lifted slowly, struck fast */
+      L.shadow(x + 10, y + 150, 46, 10, 0.25); L.sprite('hammer', 0, 0, { m: M.of(M.t(x - 40, y + 10), M.r(ang)), w: hw, h: hh, pivot: [hw * 0.12, hh * 0.88] });
+      if (ph < 0.08) { for (let j = 0; j < 4; j++) L.star(x + 34 + 26 * Math.cos(j * 1.6 + sd), y - 20 + 16 * Math.sin(j * 1.6 + sd), 16, [1, 0.92, 0.6], 1 - ph / 0.08); }
+      const SA = ASSETS.saw, sh = 78, sw2 = sh * SA.w / SA.h, o = 16 * Math.sin(GT * 11 + sd);
+      L.sprite('saw', 0, 0, { m: M.of(M.t(x + 110 + o * 0.85, y + 70 - o * 0.5), M.r(-0.35)), w: sw2, h: sh, pivot: [sw2 / 2, sh / 2] });
+      for (let j = 0; j < 5; j++) { const a = (GT * 1.7 + j / 5 + sd) % 1; L.solid(x + 96 + 12 * Math.sin(j * 7 + sd), y + 100 + 50 * a, 6, 5, [0.95, 0.82, 0.55], 0, 0, 0, 1 - a); } };
+    // the base fence (willy.md §13m): front pieces along the level sides, single planks stepping along the steep side, thick posts at corners and gate ends
+    if (FARM && V.FENCE && ST.clearT >= 0) { const FH = 128, FA = ASSETS.fence_front, PA = ASSETS.fence_plank, BA = ASSETS.fence_beam, PH = FH;
+      const steep = (f) => Math.abs(f.b[1] - f.a[1]) > Math.abs(f.b[0] - f.a[0]) * 0.8;
+      const key = (f, yy) => { const [ax, ay] = f.a, [bx, by] = f.b, ex = bx - ax, ey = by - ay, u = ((ST.x - ax) * ex + (ST.y - ay) * ey) / (ex * ex + ey * ey);
+        if (u < -0.05 || u > 1.05 || SIM.segDist(f, ST.x, ST.y) > 200) return yy;
+        const front = (ex >= 0 ? 1 : -1) * (ex * (ST.y - ay) - ey * (ST.x - ax)) > 0;   /* the hero on the inner / south side stands in front */
+        return front ? Math.min(yy, ST.y - 1) : Math.max(yy, ST.y + 1); };
+      /* one front piece from p to q (world), upright, height k·FH; flip mirrors it */
+      const piece = (spr, p, q, k, flip, al) => { const x0 = sx(flip ? q[0] : p[0]), y0 = sy(flip ? q[1] : p[1]), x1 = sx(flip ? p[0] : q[0]), y1 = sy(flip ? p[1] : q[1]), A = ASSETS[spr];
+        L.sprite(spr, 0, 0, { m: M.of(M.t(x0, y0 + 5), [(x1 - x0) / A.w, (y1 - y0) / A.w, 0, FH * k / A.h, 0, 0]), w: A.w, h: A.h, pivot: [0, A.h], u: { alpha: al } }); };
+      const plank = (x, y, k, tilt, al) => { const h = FH * k * 1.02, w = FH * PA.w / PA.h * 1.35;
+        L.sprite('fence_plank', 0, 0, { m: M.of(M.t(sx(x), sy(y) + 5), M.r(tilt)), w, h, pivot: [w / 2, h], u: { alpha: al }, src: [0, Math.max(0, 1 - k), 1, 1] }); };
+      const beam = (p, q, z) => { const x0 = sx(p[0]), y0 = sy(p[1]) - FH * z, x1 = sx(q[0]), y1 = sy(q[1]) - FH * z, bh = FH * BA.h / FA.h;
+        L.sprite('fence_beam', 0, 0, { m: M.of(M.t(x0, y0), [(x1 - x0) / BA.w, (y1 - y0) / BA.w, 0, bh / BA.h, 0, 0]), w: BA.w, h: BA.h, pivot: [0, BA.h / 2] }); };
+      /* a section at progress q (0..1 built), state: 0 intact, 1 damaged, 2 smashed */
+      /* a gate swings on its hinge: open while the hero or the dog is near (zombies never get through: sim) */
+      const drawGate = (f, q) => { const near = [ST, ST.dog].some((o) => o && Math.hypot(o.x - f.x, o.y - f.y) < 190), g = GATE[f.i] = GATE[f.i] || { o: 0, t: GT };
+        g.o += ((near && q >= 1 ? 1 : 0) - g.o) * Math.min(1, (GT - g.t) * 7); g.t = GT;
+        const H = f.i === 16 ? f.b : f.a, T0 = f.i === 16 ? f.a : f.b, len = Math.hypot(T0[0] - H[0], T0[1] - H[1]), a0 = Math.atan2(T0[1] - H[1], T0[0] - H[0]), ang = a0 + 1.25 * g.o * q;
+        const E = [H[0] + len * Math.cos(ang), H[1] + len * Math.sin(ang)], g2 = { a: H, b: E, i: f.i, x: (H[0] + E[0]) / 2, y: (H[1] + E[1]) / 2 };
+        if (!steep(g2)) { const lo = Math.max(H[1], E[1]); Y.push([key(f, lo), () => { L.shadow(sx(g2.x) + 6, sy(lo) + 4, Math.abs(sx(E[0]) - sx(H[0])) / 2 + 8, 12, 0.5); piece('gate_front', H, E, 0.25 + 0.75 * Math.min(1, q), false, 1); }]); }
+        else drawSec(Object.assign({}, g2, { gate: 0 }), q, 0); };
+      const drawSec = (f, q, state) => { if (f.gate && state < 2) { drawGate(f, q); return; } const [ax, ay] = f.a, [bx, by] = f.b, len = Math.hypot(bx - ax, by - ay), at = (u) => [ax + (bx - ax) * u, ay + (by - ay) * u];
+        if (!steep(f)) { const n = Math.max(1, Math.round(len / 160));
+          for (let j = 0; j < n; j++) { const u0 = j / n, u1 = (j + 1) / n, grow = Math.max(0, Math.min(1, q * n - j)); if (grow <= 0) break;
+            const r = h1s(f.i * 7.3 + j), spr = state === 0 ? 'fence_front' : state === 1 ? (r < 0.6 ? 'fence_front_broken' : 'fence_front') : 'fence_front_broken';
+            const k = state === 2 ? 0.34 + 0.12 * r : 0.25 + 0.75 * grow, p = at(u0 - 0.012), qq = at(u1 + 0.012), my = Math.max(p[1], qq[1]);
+            Y.push([key(f, my), () => { L.shadow(sx((p[0] + qq[0]) / 2) + 6, sy(my) + 4, Math.abs(sx(qq[0]) - sx(p[0])) / 2 + 8, 12, 0.5); piece(spr, p, qq, k, (f.i + j) % 2 === 1, 1); }]); } }
+        else { const n = Math.max(3, Math.round(len / 21)), P = [];
+          for (let j = 0; j <= n; j++) P.push(at(j / n));
+          P.forEach(([x, y], j) => { const grow = Math.max(0, Math.min(1, q * (n + 1) - j)); if (grow <= 0) return; const r = h1s(f.i * 5.1 + j * 1.7);
+            let k = 0.92 + 0.08 * r, tilt = 0; if (state === 1 && r < 0.35) { k = 0.45 + 0.2 * r; tilt = (r - 0.17) * 1.2; } if (state === 2) { if (j % 2) return; k = 0.25 + 0.2 * r; tilt = (r - 0.5) * 0.6; }
+            k *= 0.25 + 0.75 * grow;
+            Y.push([key(f, y), () => { L.shadow(sx(x) + 5, sy(y) + 3, 16, 7, 0.45); plank(x, y, k, tilt, 1);
+              if (state < 2 && j < n && q >= 1) { const Q = P[j + 1]; beam([x, y], Q, 0.3); if (!(state === 1 && r < 0.5)) beam([x, y], Q, 0.72); } }]); }); } };
+      /* thick posts where the fence turns or ends (corners, gates, the world edge): the pieces butt into them */
+      const ends = []; for (const f of V.FENCE) for (const p of [f.a, f.b]) { let e = ends.find((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 3); if (!e) ends.push(e = { p, fs: [] }); e.fs.push(f); }
+      for (const e of ends) { const dirs = e.fs.map((f) => Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0])), turn = e.fs.length < 2 || e.fs.some((f) => f.gate) || Math.abs(Math.sin(dirs[0] - dirs[1])) > 0.2;
+        if (!turn || !on(e.p[0], e.p[1], 400)) continue; const up = e.fs.some((f) => { const s = (ST.fence || [])[f.i]; return s && s.hp > 0; }); if (!up) continue;
+        const [x, y] = e.p; Y.push([y + 2, () => { L.shadow(sx(x) + 6, sy(y) + 3, 30, 11, 0.55); const w = 30, h = FH * 1.18, PA2 = ASSETS.fence_post;
+          const pw = Math.max(w, h * PA2.w / PA2.h * 1.5); L.sprite('fence_post', sx(x) - pw / 2, sy(y) + 6 - h, { w: pw, h }); }]); }
+      for (const f of V.FENCE) { if (!on(f.x, f.y, 500)) continue; const sec = (ST.fence || [])[f.i], [ax, ay] = f.a, [bx, by] = f.b;
         const job = [].concat(ST.buildT || []).find((b) => b.fence === f.i);
-        if (!sec) { Y.push([f.y - 200, () => { for (let j = 0; j < 14; j++) { const q = (j + 0.5) / 14; L.solid(sx(ax + (bx - ax) * q) - 9, sy(ay + (by - ay) * q) - 3, 18, 6, [1, 0.95, 0.8], 0, 0, 0, job ? 0.7 : 0.35); }
-          if (job) { const q = Math.min(1, (GT - job.t0) / job.dur); L.puff(sx(f.x) + 50 * Math.sin(GT * 9), sy(f.y) - 20, 40, DUST, 0.5, GT); } }]); if (job) wallAt('wall_h', f, 0.25 + 0.75 * Math.min(1, (GT - job.t0) / job.dur)); continue; }
-        if (sec.hp <= 0) { wallAt('wall_broken', f, 1, 0.42);   /* smashed: low splintered remains + planks on the ground */
-          Y.push([f.y - 1, () => ['j_planks', 'j_plank'].forEach((d, j) => base(d, f.x + (j - 0.5) * 80, f.y + 10, ASSETS[d].h * 0.2, { flip: j === 1 }))]); }
-        else { const weak = sec.hp < SIM.K.FENCE.hp * 0.5; wallAt(weak ? 'wall_broken' : 'wall_h', f, 1); }
+        if (!sec) { Y.push([f.y - 200, () => { for (let j = 0; j < 14; j++) { const q = (j + 0.5) / 14; L.solid(sx(ax + (bx - ax) * q) - 9, sy(ay + (by - ay) * q) - 3, 18, 6, [1, 0.95, 0.8], 0, 0, 0, job ? 0.5 : 0.35); } }]);
+          if (job) { const q = Math.min(1, (GT - job.t0) / job.dur), cx = ax + (bx - ax) * q, cy = ay + (by - ay) * q; drawSec(f, q, 0);
+            Y.push([Math.max(ay, by) + 30, () => { L.puff(sx(cx), sy(cy) - 10, 36, DUST, 0.45, GT); toolsFx(sx(cx), sy(cy) - FH * 0.85, f.i); }]); }
+          continue; }
+        if (sec.hp <= 0) { drawSec(f, 1, 2); Y.push([f.y + 12, () => ['j_planks', 'j_plank'].forEach((d, j) => base(d, f.x + (j - 0.5) * 80, f.y + 22, ASSETS[d].h * 0.2, { flip: j === 1 }))]); }
+        else drawSec(f, 1, sec.hp < SIM.K.FENCE.hp * 0.5 ? 1 : 0);
+        if (job && sec.hp > 0) Y.push([Math.max(ay, by) + 30, () => toolsFx(sx(f.x), sy(f.y) - FH * 0.85, f.i)]);
         if (sec && sec.hp > 0 && (job || (sec.hp < SIM.K.FENCE.hp && Math.hypot(ST.x - f.x, ST.y - f.y) < 520))) Y.push([f.y + 5, () => { const bx2 = sx(f.x) - 70, by2 = sy(f.y) - PH - 40;
           const q = job ? Math.min(1, (GT - job.t0) / job.dur) : sec.hp / SIM.K.FENCE.hp, c = job ? [0.55, 0.8, 1] : q > 0.5 ? [0.45, 0.85, 0.35] : [0.95, 0.35, 0.25];
           L.rrect(bx2, by2, 140, 16, 8, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx2 + 3, by2 + 3, 134 * q, 10, 5, c, c.map((v) => v * 0.75), 1); }]); } }
@@ -243,14 +273,17 @@
         { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
           const job = ub ? [(GT - ub.t0) / ub.dur, [1, 0.85, 0.4]] : p.id === 'workshop' && ST.fixJob ? [(GT - ST.fixJob.t0) / ST.fixJob.dur, [0.55, 0.8, 1]] : p.id === 'hospital' && ST.healJob ? [ST.healJob.p / ST.healJob.dur, [0.5, 0.95, 0.5]] : null;
           Y.push([p.y + 60, () => { const bx = sx(p.x) - 80, by = sy(p.y) + 42;   /* at the building's feet, clear of the HUD */
-            if (job) { const q = Math.max(0, Math.min(1, job[0])); if (ub) L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT);
+            if (job) { const q = Math.max(0, Math.min(1, job[0])); if (ub) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); toolsFx(sx(p.x) - 20, sy(p.y) - 150, 5.1); }
               L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * q, 12, 6, job[1], job[1].map((v) => v * 0.75), 1); }
             if (lv >= 2) { L.rrect(sx(p.x) - 34, by + 24, 68, 34, 17, [1, 0.88, 0.45], [0.85, 0.6, 0.25], 0.95); L.label('lv' + p.id, T('lv_s') + lv, sx(p.x), by + 41, { size: 22, al: 0.5, col: '#3a2418', out: '#fff4d8' }); } }]); }
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
-        Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h });
-          if (bt > 0) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
+        Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);
+        if (bt > 0) Y.push([p.y + 30, () => { const hh = BH[p.id] || 300, bw = L.hsz(p.id, hh), rise = Math.min(1, bt * 1.08), hb = hh * rise;   /* the building rises out of the ground, bottom first */
+          L.sprite(p.id, sx(p.x) - bw / 2, sy(p.y + 30) - hb + 5, { w: bw, h: hb, src: [0, 1 - rise, 1, 1], u: { alpha: 0.95 } }); }]);
+        Y.push([p.y + 31, () => {
+          if (bt > 0) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); toolsFx(sx(p.x) - 20, sy(p.y) - 120, 3.3); L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
             L.rrect(sx(p.x) - 77, sy(p.y) - 147, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
     // the shotgun waiting on the ground (willy.md §13g)
     if (FARM && ST.sgItem && on(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const [x0, y0] = SIM.SG_SPOT; Y.push([y0, () => { const x = sx(x0), y = sy(y0), A = ASSETS.shotgun, w = 120, h = w * A.h / A.w, b = 4 + 4 * Math.sin(t * 3);
@@ -477,7 +510,9 @@
       if (c.k === 'hosp') { big(b1, c.hleft > 0 ? Math.ceil(c.hleft) + ' ' + T('sec') : T('heal'), c.hleft > 0 ? T('healing') : c.heal ? T('free') + ' · ' + Math.ceil(c.hdur) + ' ' + T('sec') : T('full_hp'), c.heal, 'medkit');
         title('hospital'); upB(B.act3, 'hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
       if (c.k === 'bup') { upB(b1, c.id); title(c.id); }
-      if (c.k === 'fence') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
+      if (c.k === 'fence' && c.gate) { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
+        L.label('ctx', T('n_gate'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      else if (c.k === 'fence') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
         L.label('ctx', T('n_fence'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'clean') { big(b1, T('clear_b'), c.give ? '+1 ' + T('m_' + c.give) : T('tidy'), true, null);
         L.ring(sx(c.x), sy(c.y) - 6, c.n[0] === 'j' ? 46 : 80, c.n[0] === 'j' ? 18 : 30, [1, 0.9, 0.5], 0.6 + 0.25 * Math.sin(GT * 6), 0.12); }

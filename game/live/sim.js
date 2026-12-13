@@ -13,7 +13,7 @@
     BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 2, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
-    FENCE: { hp: 100, cost: { plank: 2, nail: 1 }, time: 5, fixPer: 50, fixSec: 6 },   // the base fence (willy.md §13m)
+    FENCE: { hp: 100, cost: { plank: 2, nail: 1 }, gate: { plank: 3, nail: 2 }, time: 5, fixPer: 50, fixSec: 6 },   // the base fence (willy.md §13m)
     HERO: { xpZ: 10, xpCont: 3, xpClear: 100, base: 250, pow: 1.35, maxLv: 100, cap: 50, ptsPer: 3, ver: 2,   // hero levels (willy.md §13m): XP, the curve, effects per point
       per: { health: 5, agility: 0.01, accuracy: 0.005, headshot: 0.005, luck: 0.01, luckMat: 0.01, tough: 0.005, regen: 0.1, regenAfter: 2, evasion: 0.005, lead: 0.01 } },
     UPG: { workshop: { plank: 6, scrap: 4, nail: 3 }, hospital: { plank: 4, nail: 2, cloth: 4 }, garden: { plank: 4, nail: 2 }, time: 10, maxLv: 2,   // building level 2 (willy.md §13k)
@@ -94,6 +94,7 @@
   const FENCE = (() => { const out = [], run = (ax, ay, bx, by, n) => { for (let i = 0; i < n; i++) out.push({ a: [ax + (bx - ax) * i / n, ay + (by - ay) * i / n], b: [ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n] }); };
     const ex = (y) => 1800 + 300 * (y - 555) / (1640 - 555);   // the east side leans out to the south-east (a straight vertical line reads as a pole)
     run(40, 575, 1800, 555, 6); run(1800, 555, ex(1050), 1050, 2); run(ex(1210), 1210, 2100, 1640, 2); run(2100, 1640, 720, 1640, 4); run(560, 1640, 40, 1640, 2);
+    out.push({ a: [720, 1640], b: [560, 1640], gate: 1 }, { a: [ex(1050), 1050], b: [ex(1210), 1210], gate: 1 });   // the two gates (16, 17): open for us, a wall for zombies
     return out.map((f, i) => Object.assign(f, { i, x: (f.a[0] + f.b[0]) / 2, y: (f.a[1] + f.b[1]) / 2 })); })();
   const CLEANABLE = /^(bush|bush2|crate|bucket|feed_sack|pumpkins|sunflowers|j_\w+)$/, inBase = (x, y) => x > 20 && y > 560 && y < 1640 && x < 1800 + 300 * (y - 555) / 1085;
   const CLEAN_GIVES = { j_plank: 'plank', j_planks: 'plank', j_scrap: 'scrap', j_wrench: 'scrap', j_bag: 'cloth' };
@@ -101,7 +102,7 @@
   const fencePoly = (f, th = 16) => { const [ax, ay] = f.a, [bx, by] = f.b, L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L * th, ny = (bx - ax) / L * th;
     let P = [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]];
     const cx = (ax + bx) / 2, cy = (ay + by) / 2, [p0, p1] = P, ex = p1[0] - p0[0], ey = p1[1] - p0[1];
-    if (ex * (cy - p0[1]) - ey * (cx - p0[0]) > 0) P = P.reverse(); return { poly: P, fence: f.i }; };   // interior on the side collide() expects
+    if (ex * (cy - p0[1]) - ey * (cx - p0[0]) > 0) P = P.reverse(); return { poly: P, fence: f.i, gate: f.gate ? 1 : 0 }; };   // interior on the side collide() expects
   const segHit = (ax, ay, bx, by, cx, cy, dx, dy) => { const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx); if (!d) return false;
     const u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d, v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d; return u >= 0 && u <= 1 && v >= 0 && v <= 1; };
   const segDist = (f, x, y) => { const [ax, ay] = f.a, [bx, by] = f.b, ex = bx - ax, ey = by - ay, u = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey))); return Math.hypot(x - ax - ex * u, y - ay - ey * u); };
@@ -119,7 +120,7 @@
   let LV = FARM, EXTRA = [], GONE = null;   // GONE: the farm decor cleared away (S.clean)   // the level this step runs in, and solids that come from the save (built buildings)
   const MATS = ['plank', 'scrap', 'nail', 'cloth'];
   const clampW = (o, m = 40) => { const W = LV.WORLD; o.x = Math.max(W.x0 + m, Math.min(W.x1 - m, o.x)); o.y = Math.max(W.y0 + 160, Math.min(W.y1 - 40, o.y)); };
-  const collide = (o, r) => { for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue;
+  const collide = (o, r, ally) => { for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue;   // gates open for the hero and the dog
     if (s.poly) { const P = s.poly, n = P.length; let inside = true, best = null;   // convex polygon: push out to the nearest edge (+ r)
       for (let i = 0; i < n; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % n], ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
         const u = Math.max(0, Math.min(1, ((o.x - ax) * ex + (o.y - ay) * ey) / L2)), qx = ax + ex * u, qy = ay + ey * u, d = Math.hypot(o.x - qx, o.y - qy);
@@ -399,7 +400,7 @@
     const sp = K.RUN * (1 + K.HERO.per.agility * stat(S, 'agility')) * (fire ? K.FIRE_SLOW : 1) * (t < S.buffT ? K.FOOD.run : 1), tx = jx * sp, ty = jy * sp;
     const app = (v, tgt) => { const a = (Math.abs(tgt) > Math.abs(v) ? K.ACC : K.DEC) * DT; return v < tgt ? Math.min(tgt, v + a) : Math.max(tgt, v - a); };
     S.vx = app(S.vx, tx); S.vy = app(S.vy, ty);
-    S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R); clampW(S);
+    S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R, 1); clampW(S);
     const moved = Math.hypot(S.vx, S.vy) * DT;
     if (moved > 0.05) { const b = Math.floor(S.dist / 70); S.dist += moved; if (Math.floor(S.dist / 70) !== b) S.ev.push({ k: 'step', t, x: S.x, y: S.y }); }
     /* weapon swap: SWAP button or key 4 (willy.md §8a) */
@@ -522,8 +523,9 @@
       if (!S.ctx && S.loc === 'farm' && S.clearT >= 0 && V.FENCE) { if (!S.fence) S.fence = [];   // fence sections: BUILD a missing / smashed one, REPAIR a damaged one
         let best = null; for (const f of V.FENCE) { const d = segDist(f, S.x, S.y); if (d < 150 && (!best || d < best.d)) best = { f, d }; }
         if (best) { const f = best.f, sec = S.fence[f.i], busy = S.buildT.some((b) => b.fence === f.i), other = !busy && S.buildT.length > 0;
-          if (!sec || sec.hp <= 0) { S.ctx = { k: 'fence', i: f.i, ok: canPay(S.store, K.FENCE.cost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0, cost: K.FENCE.cost };
-            if (act1 && !busy) { if (S.ctx.ok) { pay(S.store, K.FENCE.cost); S.buildT.push({ id: 'f' + f.i, fence: f.i, t0: t, x: f.x, y: f.y, dur: K.FENCE.time }); S.ev.push({ k: 'build', t, x: f.x, y: f.y }); }
+          const fcost = f.gate ? K.FENCE.gate : K.FENCE.cost;
+          if (!sec || sec.hp <= 0) { S.ctx = { k: 'fence', i: f.i, gate: f.gate ? 1 : 0, ok: canPay(S.store, fcost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0, cost: fcost };
+            if (act1 && !busy) { if (S.ctx.ok) { pay(S.store, fcost); S.buildT.push({ id: 'f' + f.i, fence: f.i, t0: t, x: f.x, y: f.y, dur: K.FENCE.time }); S.ev.push({ k: 'build', t, x: f.x, y: f.y }); }
               else S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); } }
           else if (sec.hp < K.FENCE.hp) { const miss = 1 - sec.hp / K.FENCE.hp, cost = { plank: Math.max(1, Math.ceil(miss * K.FENCE.hp / K.FENCE.fixPer)) }, dur = Math.max(1, miss * K.FENCE.fixSec);
             S.ctx = { k: 'frep', i: f.i, ok: canPay(S.store, cost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0, cost, dur, hp: sec.hp };
@@ -596,7 +598,7 @@
       const want = D.m === 'follow' ? Math.min(spd, Math.max(0, d - 20) * 4) : spd;
       const tvx = d > 1 ? dx / d * want : 0, tvy = d > 1 ? dy / d * want : 0;
       D.vx += (tvx - D.vx) * Math.min(1, 10 * DT); D.vy += (tvy - D.vy) * Math.min(1, 10 * DT);
-      D.x += D.vx * DT; D.y += D.vy * DT; D.dist += Math.hypot(D.vx, D.vy) * DT; collide(D, 18); clampW(D);
+      D.x += D.vx * DT; D.y += D.vy * DT; D.dist += Math.hypot(D.vx, D.vy) * DT; collide(D, 18, 1); clampW(D);
       if (Math.abs(D.vx) > 20) D.face = Math.sign(D.vx); }
     // ---- camera: follow with look-ahead, clamped to the world ----
     const WW = LV.WORLD, tgx = Math.max(WW.x0, Math.min(WW.x1 - VIEW.W, S.x - VIEW.W / 2 + S.vx * 0.35));

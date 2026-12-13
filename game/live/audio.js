@@ -2,7 +2,7 @@
 // willy.md §13c, §13l. AUDIO.unlock() on the first touch/key (iOS); AUDIO.update(S) once per frame after the sim steps.
 (function (root) {
   let ctx = null, master = null, sfx = null, mus = null, amb = null, noiseBuf = null, seen = new WeakSet(), lastS = null;
-  const st = { menu: null, swingT: -9, hammer: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
+  const st = { menu: null, swingT: -9, hammer: 0, saw: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
   const rnd = (() => { let x = 12345; return () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
 
   function unlock() {
@@ -131,7 +131,9 @@
       if (vol > 0.02) f(out(vol, dx / 1100), e, S); }
     // the hammer while a building goes up, birds on the farm
     if (S.loc === 'farm' && S.buildT && S.buildT.length && !S.menu && S.t >= st.hammer) { const b = S.buildT[0], d = Math.hypot(b.x - S.x, (b.y - S.y) * 1.3);
-      st.hammer = S.t + 0.42 + 0.1 * rnd(); if (d < 1500) SND.knock(out(0.7 * (1 - d / 1500), (b.x - S.x) / 1100)); }
+      st.hammer = S.t + 0.42 + 0.1 * rnd(); if (d < 1500) SND.knock(out(0.7 * (1 - d / 1500), (b.x - S.x) / 1100));
+      if (S.t >= st.saw) { st.saw = S.t + 1.6 + 0.8 * rnd(); if (d < 1500) { const o = out(0.55 * (1 - d / 1500), (b.x - S.x) / 1100);   /* the saw: three strokes, push and pull */
+        for (let i = 0; i < 3; i++) noise(o, { t: 0.08 + i * 0.22, dur: 0.18, vol: 0.32, f0: i % 2 ? 2200 : 1500, f1: i % 2 ? 1500 : 2400, q: 4, a: 0.03 }); } } }
     if (S.loc === 'farm' && !S.menu && S.t >= st.bird) { st.bird = S.t + 3 + 5 * rnd(); const p = (rnd() - 0.5) * 1.6, b = 2600 + 900 * rnd(), n = 2 + Math.floor(3 * rnd());
       for (let i = 0; i < n; i++) tone(out(0.5, p), { f0: b, f1: b * 1.25, t: i * 0.11, dur: 0.07, vol: 0.05, a: 0.01 }); }
   }

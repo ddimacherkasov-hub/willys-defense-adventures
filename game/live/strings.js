@@ -22,7 +22,7 @@ STR.en = {
   q_base2: 'Upgrade the base', qi_base2: 'Stand by the barn door and tap UPGRADE BASE.',
   q_house: 'Build the house', qi_house: 'A home for the survivors you\'ll rescue. The plot south of the garden.',
   q_upg: 'Upgrade a building', qi_upg: 'Walk to the workshop, hospital or garden and tap UPGRADE.',
-  q_fence: 'Finish the fence', qi_fence: 'Close every dashed gap around the base. Nights are coming.', n_fence: 'FENCE', fence_up: 'FENCE UP!', fence_down: 'FENCE DOWN!', crit: 'HEADSHOT!', miss: 'MISS', lvl_up: 'LEVEL UP!', tap_lv: 'TAP LV TO SPEND SKILL POINTS',
+  q_fence: 'Finish the fence', qi_fence: 'Close every dashed gap around the base. Nights are coming.', n_fence: 'FENCE', n_gate: 'GATE', fence_up: 'FENCE UP!', fence_down: 'FENCE DOWN!', crit: 'HEADSHOT!', miss: 'MISS', lvl_up: 'LEVEL UP!', tap_lv: 'TAP LV TO SPEND SKILL POINTS',
   hero: 'HERO', points: 'POINTS', per_pt: 'per point', s_health: 'HEALTH', s_agility: 'AGILITY', s_accuracy: 'ACCURACY', s_luck: 'LUCK', s_toughness: 'TOUGHNESS', s_evasion: 'EVASION', s_leadership: 'LEADERSHIP', s_regen: 'REGEN', s_headshot: 'HEADSHOT', e_hs: 'headshot chance (x2 damage)', e_hps: 'HP/s after 2 s without hits or shots',
   e_speed: 'run speed', e_dmg: 'damage', e_crit: 'crit chance', e_coins: 'coins', e_mats: 'materials', e_hurt: 'damage taken', e_regen: 'slow regen', e_dodge: 'dodge chance', e_npc: 'NPC work speed', sec: 's', lv_s: 'LV', n_workshop: 'WORKSHOP', n_hospital: 'HOSPITAL', n_garden: 'GARDEN', heal: 'HEAL', healing: 'HEALING...', healed: 'ALL PATCHED UP!',
   full_hp: 'YOU ARE FINE', repairing: 'MAC IS ON IT', m_med: 'MEDKIT', up_workshop: 'Cheaper shells (1 scrap → 8), cheaper and faster repairs',
