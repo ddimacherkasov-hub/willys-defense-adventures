@@ -812,12 +812,12 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       /* building level 2 (willy.md §13k): an UPGRADE button above the others, the level in the title */
       const upB = (b, id) => { if (!c.up) return; big(b, c.ubusy ? '...' : c.uother ? T('busy_b') : T('upgrade'), c.uother ? T('onebuild') : cost(c.ucost), c.uok, null);
         L.label('ctx2', T('up_' + id), W / 2, H / 2 - 300, { size: 26, al: 0.5 }); };
-      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up ? 350 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
+      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up && c.k === 'bup' ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up && c.k === 'bup' ? 350 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
       if (c.k === 'work' || c.k === 'mac') { big(b1, T('mac_b'), c.fleft > 0 ? T('repairing') + ' ' + Math.ceil(c.fleft) + ' ' + T('sec') : T('mac_sub'), true, 'shotgun');   // MAC: the workshop window (willy.md §13v)
-        if (c.k === 'work') { title('workshop'); upB(B.act3, 'workshop'); } }
+        if (c.k === 'work') { title('workshop'); } }
       if (c.k === 'doc') big(b1, T('doc_b'), T('doc_sub'), true, 'medkit');
       if (c.k === 'hosp') { big(b1, T('doc_b'), c.hleft > 0 ? T('healing') + ' ' + Math.ceil(c.hleft) + ' ' + T('sec') : T('doc_sub'), true, 'medkit');   // DOC: the hospital window
-        title('hospital'); upB(B.act3, 'hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
+        title('hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
       if (c.k === 'bup') { upB(b1, c.id); title(c.id); }
       if (c.k === 'fence' && c.gate) { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
         L.label('ctx', T('n_gate'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
@@ -961,21 +961,21 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
           L.label('hb' + b.id, '+', b.x, b.y - 2, { size: 56, al: 0.5, a: can ? 1 : 0.5 }); }
         rb(SIM.HERO_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'shop') { const mac = ST.shop === 'mac', P = SIM.SHOP_PANEL, rows = SIM.SHOP_ROWS(ST), cost = (o) => Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ');   /* Mac's / Doc's window (willy.md §13v) */
-        L.label('shtitle', T(mac ? 'shop_mac' : 'shop_doc'), W / 2, 110, { size: 64, al: 0.5, col: '#ffe27a' });
+        L.label('shtitle', T(mac ? 'shop_mac' : 'shop_doc'), W / 2, 100, { size: 64, al: 0.5, col: '#ffe27a' });
         { const rg = ASSETS[mac ? 'npc_mechanic' : 'npc_doctor']; if (rg) { const ih = 150, iw = ih * rg.w / rg.h; L.sprite(mac ? 'npc_mechanic' : 'npc_doctor', W / 2 - 600 - iw / 2, 70, { w: iw, h: ih }); } }
-        L.label('shsub', mac ? T('in_barn') + ': ' + SIM.MATS.map((k) => ST.store[k] + ' ' + T('m_' + k)).join(' · ') : T('coins_s') + ': ' + ST.coins + '   ·   ' + T('medkit_n') + ' ' + ST.med + '   ·   ' + T('bandage_n') + ' ' + (ST.band || 0), W / 2, 176, { size: 28, al: 0.5, col: '#d8c8a8' });
-        const names = mac ? ['repair', 'ammo', 'craft_sg', 'wup'] : ['heal', 'medup', 'buy_band', 'buy_med'], icons = mac ? ['mat_nails', 'shotgun', 'shotgun', 'pistol'] : ['medkit', 'medkit', 'bandage', 'medkit'];
-        names.forEach((id, i) => { const y = H / 2 - 230 + i * 132, x0 = W / 2 - 550;
-          L.rrect(x0, y - 58, 1100, 116, 24, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
+        L.label('shsub', mac ? T('in_barn') + ': ' + SIM.MATS.map((k) => ST.store[k] + ' ' + T('m_' + k)).join(' · ') : T('coins_s') + ': ' + ST.coins + '   ·   ' + T('medkit_n') + ' ' + ST.med + '   ·   ' + T('bandage_n') + ' ' + (ST.band || 0), W / 2, 162, { size: 28, al: 0.5, col: '#d8c8a8' });
+        const bid = mac ? 'workshop' : 'hospital', bl = rows.find((q) => q.id === 'bup'), names = mac ? ['repair', 'ammo', 'craft_sg', 'wup', 'bup'] : ['heal', 'medup', 'buy_band', 'buy_med', 'bup'], icons = mac ? ['mat_nails', 'shotgun', 'shotgun', 'pistol', bid] : ['medkit', 'medkit', 'bandage', 'medkit', bid];
+        names.forEach((id, i) => { const y = H / 2 - 245 + i * 120, x0 = W / 2 - 550;
+          L.rrect(x0, y - 53, 1100, 106, 24, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
           const A = ASSETS[icons[i]]; if (A) { const ih = 76, iw = Math.min(110, ih * A.w / A.h), ih2 = iw * A.h / A.w; L.sprite(icons[i], x0 + 70 - iw / 2, y - ih2 / 2, { w: iw, h: ih2 }); }
-          L.label('shn' + i, T('sh_' + id), x0 + 140, y - 18, { size: 36, al: 0, col: '#3a2418', out: '#fff4d8' });
-          L.label('shd' + i, T('shd_' + id, { n: SIM.medHeal(ST), b: K.BAND.heal }), x0 + 140, y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' }); });
+          L.label('shn' + i, id === 'bup' ? T('sh_bup', { b: T('n_' + bid).toLowerCase() }) + '  ' + T('lv_s') + ' ' + bl.lv + (bl.max ? '' : ' → ' + (bl.lv + 1)) : T('sh_' + id), x0 + 140, y - 18, { size: 36, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('shd' + i, id === 'bup' ? (bl.max ? T('shd_bupmax') : T('up_' + bid)) : T('shd_' + id, { n: SIM.medHeal(ST), b: SIM.bandHeal(ST) }), x0 + 140, y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' }); });
         for (const b of rows) { const on = !!b.ok;
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, on ? [0.55, 0.9, 0.4] : [0.75, 0.68, 0.58], on ? [0.3, 0.65, 0.22] : [0.6, 0.52, 0.42], 1);
           let lab, sub = '';
           if (b.id.startsWith('up_')) { lab = T('w_' + b.wp) + ' ' + b.lv + '/' + K.SHOP.wMax; sub = b.max ? T('max') : !b.have ? T('no_weapon') : cost(b.cost); }
-          else if (b.max) lab = T('max'); else if (b.owned) lab = T('owned'); else if (b.info === 'busy') lab = '...'; else if (b.info === 'mint') lab = T('all_good'); else if (b.info === 'full') lab = T('full_hp');
-          else if (b.coins) { lab = b.coins + ' ' + T('coins_s'); } else if (b.cost) { lab = T(b.id === 'medup' ? 'upgrade' : b.id === 'repair' ? 'repair' : 'craft'); sub = cost(b.cost) + (b.info && b.info !== 'busy' ? ' · ' + b.info : ''); } else lab = T(b.id === 'heal' ? 'heal' : 'craft');
+          else if (b.max) lab = T('max'); else if (b.owned) lab = T('owned'); else if (b.info === 'busy') lab = '...'; else if (b.info === 'other') { lab = T('busy_b'); sub = T('onebuild'); } else if (b.info === 'mint') lab = T('all_good'); else if (b.info === 'full') lab = T('full_hp');
+          else if (b.coins) { lab = b.coins + ' ' + T('coins_s'); } else if (b.cost) { lab = T(b.id === 'medup' || b.id === 'bup' ? 'upgrade' : b.id === 'repair' ? 'repair' : 'craft'); sub = cost(b.cost) + (b.info && b.info !== 'busy' ? ' · ' + b.info : ''); } else lab = T(b.id === 'heal' ? 'heal' : 'craft');
           L.label('shb' + b.id, lab, b.x, b.y - (sub && b.id.startsWith('up_') ? 14 : 0), { size: b.id.startsWith('up_') ? 26 : 30, al: 0.5, col: on ? '#fffbe8' : '#4a3a2a', out: on ? '#24501a' : '#f0e4cc' });
           if (sub) L.label('shs' + b.id, sub, b.id.startsWith('up_') ? b.x : b.x - b.w / 2 - 16, b.id.startsWith('up_') ? b.y + 22 : b.y + 34, { size: 20, al: b.id.startsWith('up_') ? 0.5 : 1, col: b.id.startsWith('up_') ? (on ? '#fffbe8' : '#4a3a2a') : '#a0521a', out: '#f0e4cc' }); }
         rb(SIM.SHOP_CLOSE, T('m_resume'), true); }

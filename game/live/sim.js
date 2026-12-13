@@ -22,8 +22,8 @@
       healSec: 10, healSec2: 6, medEvery: 120, medMax: 2, gardenEvery2: 60, gardenMax2: 5 },   // workshop prices (willy.md §13h)
     NPC: { near: 170, walk: 110, heal: 12, repair: 0.05, gift: 10, make: 6, makeT: 45 },
     BAT: { dmg: 16, reach: 95, cd: 0.75, wind: 0.12, swing: 0.3, kb: 420, wear: 150 },   // auto melee when a zombie is close (willy.md §8a)   // pistol: endless reserve (willy.md §8a)
-    MOB: 100, MED: { heal: 25, perLv: 10 }, BAND: { heal: 10 }, START_BAND: 2, BLEED: { chance: 0.25, dps: 1, dur: 30 },   // willy.md §13v
-    SHOP: { band: 3, med: 10, medUp: [{ cloth: 3, scrap: 2 }, { cloth: 5, scrap: 3 }, { cloth: 8, scrap: 5 }], sg: { scrap: 6, nail: 4, plank: 2 }, wUpK: 0.15, wMax: 3 },
+    MOB: 100, MED: { heal: 25, perLv: 2.5 }, BAND: { heal: 10, perLv: 1 }, START_BAND: 2, BLEED: { chance: 0.25, dps: 1, dur: 30 },   // willy.md §13v
+    SHOP: { band: 3, med: 10, medUp: [{ cloth: 3, scrap: 2 }, { cloth: 5, scrap: 3 }, { cloth: 8, scrap: 5 }], sg: { scrap: 6, nail: 4, plank: 2 }, wUpK: 0.05, wMax: 3 },
      FOOD: { heal: 15, mob: 40, buff: 8, run: 1.15 }, START_MED: 1, START_FOOD: 2,
     DOG: { run: 520, follow: 120, fetchR: 340, carry: 0.25 },
     Z: { hp: 24, speed: 100, aggro: 460, reach: 66, windup: 0.6, strike: 0.15, recover: 0.9, dmg: 4, r: 24 },
@@ -391,23 +391,27 @@
     return { d, cost, dur: d > 0.005 ? Math.max(2, Math.round(d * (W2 ? K.WORK.fixSec2 : K.WORK.fixSec))) : 0 }; };
   const blvOf = (S, id) => S.built[id] ? ((S.blv || {})[id] || 1) : 0;
   /* Mac's and Doc's windows (willy.md §13v): rows of actions; SHOP_ROWS gives each its rect, cost and whether it can be done now */
-  const medHeal = (S) => K.MED.heal + K.MED.perLv * (S.medLv || 0), wK = (S, w) => 1 + K.SHOP.wUpK * ((S.wup || {})[w] || 0);
+  const medHeal = (S) => K.MED.heal + K.MED.perLv * (S.medLv || 0), bandHeal = (S) => K.BAND.heal + K.BAND.perLv * (S.medLv || 0),   // Doc's upgrade: medkit +2.5, bandage +1 per level
+    wK = (S, w) => 1 + K.SHOP.wUpK * ((S.wup || {})[w] || 0);
   const wUpCost = (lv) => ({ scrap: 3 + 3 * lv, nail: 2 + lv });
-  const SHOP_PANEL = { x: VIEW.W / 2, y: VIEW.H / 2 + 10, w: 1180, h: 760 }, SHOP_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H / 2 + 330, w: 360, h: 80 };
-  const SHOP_ROWS = (S) => { const y0 = VIEW.H / 2 - 230, dy = 132, x = VIEW.W / 2, w = 1100, h = 116, row = (i, o) => Object.assign({ x, y: y0 + i * dy, w, h }, o);
-    const btnR = (i, o) => Object.assign({ x: x + w / 2 - 130, y: y0 + i * dy, w: 220, h: 84 }, o);   // the action button at the row's right end
+  const SHOP_PANEL = { x: VIEW.W / 2, y: VIEW.H / 2 + 20, w: 1180, h: 840 }, SHOP_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H / 2 + 375, w: 360, h: 76 };
+  const SHOP_ROWS = (S) => { const y0 = VIEW.H / 2 - 245, dy = 120, x = VIEW.W / 2, w = 1100, h = 106, row = (i, o) => Object.assign({ x, y: y0 + i * dy, w, h }, o);
+    const btnR = (i, o) => Object.assign({ x: x + w / 2 - 130, y: y0 + i * dy, w: 220, h: 80 }, o);   // the action button at the row's right end
+    const bupR = () => { const id = S.shop === 'mac' ? 'workshop' : 'hospital', p = LOCS.farm.PLOTS.find((q) => q.id === id), c = upCtx(S, p);   // the building's own upgrade (willy.md §13v)
+      return btnR(4, { id: 'bup', bid: id, lv: c.lv, cost: c.up ? c.ucost : null, ok: !!c.uok, max: c.up ? 0 : 1, info: c.ubusy ? 'busy' : c.uother ? 'other' : null }); };
     if (S.shop === 'mac') { const W2 = blvOf(S, 'workshop') >= 2, sc = W2 ? K.WORK.shells2 : K.WORK.shells, sn = W2 ? K.WORK.shellsN2 : K.WORK.shellsN, R = repairOf(S);
       const rows = [btnR(0, { id: 'repair', cost: R.cost, ok: R.d > 0.005 && !S.fixJob && canPay(S.store, R.cost), info: S.fixJob ? 'busy' : R.d > 0.005 ? Math.max(1, Math.round(R.dur / leadK(S))) + ' s' : 'mint' }),
         btnR(1, { id: 'ammo', cost: sc, ok: canPay(S.store, sc), n: sn }),
         btnR(2, { id: 'craft_sg', cost: K.SHOP.sg, ok: !S.hasSg && canPay(S.store, K.SHOP.sg), owned: S.hasSg ? 1 : 0 })];
       ['gun', 'sg', 'bat'].forEach((wp, j) => { const lv = (S.wup || {})[wp] || 0, c = wUpCost(lv), max = lv >= K.SHOP.wMax, have = wp !== 'sg' || S.hasSg;
-        rows.push({ id: 'up_' + wp, wp, x: x - 20 + j * 220, y: y0 + 3 * dy + 6, w: 206, h: 92, cost: c, lv, max: max ? 1 : 0, ok: have && !max && canPay(S.store, c), have: have ? 1 : 0 }); });
-      return rows; }
+        rows.push({ id: 'up_' + wp, wp, x: x - 20 + j * 220, y: y0 + 3 * dy + 4, w: 206, h: 86, cost: c, lv, max: max ? 1 : 0, ok: have && !max && canPay(S.store, c), have: have ? 1 : 0 }); });
+      rows.push(bupR()); return rows; }
     const hp = S.ctx && S.ctx.k === 'hosp' ? S.ctx : null, miss = 1 - S.hp / maxHP(S), ml = S.medLv || 0;
     return [btnR(0, { id: 'heal', ok: (miss > 0.005 || S.bleed > S.t) && !S.healJob, info: S.healJob ? 'busy' : miss > 0.005 || S.bleed > S.t ? 'free' : 'full' }),
       btnR(1, { id: 'medup', cost: K.SHOP.medUp[ml] || null, ok: ml < K.SHOP.medUp.length && canPay(S.store, K.SHOP.medUp[ml]), lv: ml, max: ml >= K.SHOP.medUp.length ? 1 : 0 }),
-      btnR(2, { id: 'buy_band', coins: K.SHOP.band, ok: S.coins >= K.SHOP.band }), btnR(3, { id: 'buy_med', coins: K.SHOP.med, ok: S.coins >= K.SHOP.med })]; };
+      btnR(2, { id: 'buy_band', coins: K.SHOP.band, ok: S.coins >= K.SHOP.band }), btnR(3, { id: 'buy_med', coins: K.SHOP.med, ok: S.coins >= K.SHOP.med }), bupR()]; };
   const shopDo = (S, b, t) => { const need = () => S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 });
+    if (b.id === 'bup') { if (b.max || b.info === 'busy') return; const n = S.buildT.length; startUp(S, LOCS.farm.PLOTS.find((q) => q.id === b.bid), t); if (S.buildT.length > n) S.menu = null; return; }   // Mac / Doc start the building's upgrade
     if (!b.ok) { if (!(b.max || b.owned || b.info === 'busy' || b.info === 'mint' || b.info === 'full')) need(); return; }
     const ev = (k, o) => S.ev.push(Object.assign({ k, t, x: S.x, y: S.y - 160 }, o || {}));
     if (b.id === 'repair') { pay(S.store, b.cost); S.fixJob = { t0: t, dur: repairOf(S).dur / leadK(S) }; S.menu = null; ev('fixstart'); }   // Mac takes the weapons for a while
@@ -790,8 +794,8 @@
     // quick slots and reload: a tap on the button, or keys 1 medkit, 2 food, 3 reload
     if (!down && (tapped(inp, BTN.med) || inp.slot === 1) && S.med > 0 && S.hp < maxHP(S)) { S.med--; const mh = medHeal(S); S.hp = Math.min(maxHP(S), S.hp + mh); S.healT = t;
       S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: mh }); }
-    if (!down && (tapped(inp, BTN.band) || inp.slot === 8) && (S.band || 0) > 0 && (S.hp < maxHP(S) || S.bleed > t)) { S.band--; S.hp = Math.min(maxHP(S), S.hp + K.BAND.heal); S.bleed = 0; S.healT = t;   // a bandage: +10 and the bleeding stops (willy.md §13v)
-      S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: K.BAND.heal, band: 1 }); }
+    if (!down && (tapped(inp, BTN.band) || inp.slot === 8) && (S.band || 0) > 0 && (S.hp < maxHP(S) || S.bleed > t)) { S.band--; S.hp = Math.min(maxHP(S), S.hp + bandHeal(S)); S.bleed = 0; S.healT = t;   // a bandage: +10 and the bleeding stops (willy.md §13v)
+      S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: bandHeal(S), band: 1 }); }
     if (S.bleed > t && S.hp > 1 && !down) { S.hp = Math.max(1, S.hp - K.BLEED.dps * DT); if (Math.floor(t * 2.5) !== Math.floor((t - DT) * 2.5)) S.ev.push({ k: 'drip', t, x: S.x + (h1(t * 7.7) - 0.5) * 30, y: S.y - 50 }); }   // bleeding: never below 1 HP
     if (!down && (tapped(inp, BTN.food) || inp.slot === 2) && S.food > 0) { S.food--; S.hp = Math.min(maxHP(S), S.hp + K.FOOD.heal);
       S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff; S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: K.FOOD.heal }); }
@@ -916,13 +920,11 @@
           else if (act1 && !busy) S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); break; }
         if (S.built[p.id] && p.id === 'workshop' && nearP(p.x + 60, p.y + 20, 220)) { const W2 = blvOf(S, 'workshop') >= 2, sc = W2 ? K.WORK.shells2 : K.WORK.shells, sn = W2 ? K.WORK.shellsN2 : K.WORK.shellsN, R = repairOf(S), fc = R.cost;
           S.ctx = Object.assign({ k: 'work', shells: canPay(S.store, sc), fix: R.d > 0 && !S.fixJob && canPay(S.store, fc), sc, sn, fc, fdur: Math.max(1, Math.round(R.dur / leadK(S))), wear: R.d > 0 ? 1 : 0, fleft: S.fixJob ? Math.max(0, S.fixJob.t0 + S.fixJob.dur - t) : 0 }, upCtx(S, p));
-          if (act1) { S.menu = 'shop'; S.shop = 'mac'; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); }   // MAC: the workshop window (willy.md §13v)
-          if (tapped(inp, BTN.act3) || inp.slot === 7) startUp(S, p, t);
+          if (act1) { S.menu = 'shop'; S.shop = 'mac'; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); }   // MAC: the workshop window, its upgrade is inside (willy.md §13v)
           break; }
         if (S.built[p.id] && p.id === 'hospital' && nearP(p.x, p.y, 230)) { const miss = 1 - S.hp / maxHP(S), sec = blvOf(S, 'hospital') >= 2 ? K.UPG.healSec2 : K.UPG.healSec;   // HEAL: a treatment that takes time
           S.ctx = Object.assign({ k: 'hosp', heal: miss > 0.005 && !S.healJob ? 1 : 0, hdur: Math.max(1, miss * sec / leadK(S)), hleft: S.healJob ? S.healJob.dur - S.healJob.p : 0 }, upCtx(S, p));
-          if (act1) { S.menu = 'shop'; S.shop = 'doc'; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); }   // DOC: the hospital window (willy.md §13v)
-          if (tapped(inp, BTN.act3) || inp.slot === 7) startUp(S, p, t);
+          if (act1) { S.menu = 'shop'; S.shop = 'doc'; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); }   // DOC: the hospital window, its upgrade is inside (willy.md §13v)
           break; }
         if (S.built[p.id] && p.id === 'garden' && nearP(p.x, p.y, 230) && blvOf(S, p.id) < K.UPG.maxLv) {   // UPGRADE at the garden
           S.ctx = Object.assign({ k: 'bup', id: p.id }, upCtx(S, p)); if (act1) startUp(S, p, t); break; } }
@@ -1093,6 +1095,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
