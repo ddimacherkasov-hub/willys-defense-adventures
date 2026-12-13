@@ -84,7 +84,7 @@
     crit: (d) => { tone(d, { type: 'square', f0: 1400, f1: 700, dur: 0.08, vol: 0.12 }); }, miss: (d) => noise(d, { dur: 0.18, vol: 0.35, f0: 600, f1: 2600, q: 1.5, a: 0.04 }),
     statup: (d) => notes(d, [784, 1175], 0.06, { type: 'sine', vol: 0.15 }), xp: null,
     fhit: (d) => { tone(d, { f0: 240, f1: 90, dur: 0.1, vol: 0.4 }); noise(d, { dur: 0.08, vol: 0.3, f0: 1800, q: 2 }); },
-    fbreak: (d) => { SND.cbreak(d); tone(d, { f0: 160, f1: 50, dur: 0.3, vol: 0.5 }); }, fbuilt: (d) => SND.built(d), ffixed: (d) => SND.repaired(d),
+    fbreak: (d) => { SND.cbreak(d); tone(d, { f0: 160, f1: 50, dur: 0.3, vol: 0.5 }); }, cleaned: (d, e) => { noise(d, { dur: 0.25, vol: 0.45, f0: 300, f1: 1800, q: 1.2, a: 0.03 }); if (e.give) SND.collect(d, { item: e.give }); }, fbuilt: (d) => SND.built(d), ffixed: (d) => SND.repaired(d),
     onebuild: (d) => SND.need(d), locked: (d) => SND.need(d), mint: (d) => SND.need(d),
     repaired: (d) => { for (let i = 0; i < 4; i++) noise(d, { t: i * 0.07, dur: 0.03, vol: 0.2, f0: 3000, q: 5 }); notes(d, [1047], 0, { type: 'sine', t: 0.3, vol: 0.14 }); },
     swap: (d) => { noise(d, { dur: 0.04, vol: 0.25, f0: 2000, q: 2 }); noise(d, { t: 0.08, dur: 0.04, vol: 0.2, f0: 1200, q: 2 }); },

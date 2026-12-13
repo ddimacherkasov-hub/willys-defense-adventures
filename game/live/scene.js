@@ -91,7 +91,8 @@
     }, { r: 1.6, col: INK });
   }
 
-  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };   /* drawn heights of the base buildings */
+  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
+  const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
   // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
   const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
@@ -119,7 +120,7 @@
     for (const [x, y, k] of V.DIRT) if (on(x, y, 900)) { const w = 900 * k, h = L.hsz('dirt_patch', 1) ? w / L.hsz('dirt_patch', 1) : w * 0.6; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
-    for (const [n, x, y, k, f, flat] of V.DECOR) if (flat && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f });
+    const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
     // blood / slime decals: they stay on the ground (code-drawn; willy.md §2 blood toggle)
     for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25);
       for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g, BL, 0.85, i + j); }
@@ -136,23 +137,28 @@
       const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
       if (o && o.building) {   /* the base is drawn as a V: front wall from the left corner down to the near corner, side wall back up */
         const seg = (ax, ay, bx, by) => { for (let k = 0; k <= 7; k++) { const q = k / 7; L.shadow(sx(x) + w * (ax + (bx - ax) * q) + 6, sy(y) - h * (ay + (by - ay) * q) + 3, w * 0.065, 15, 0.6); } };
-        seg(-0.45, 0.15, 0.1, 0); seg(0.1, 0, 0.48, 0.22); }
+        const V3 = o.building === 1 ? [-0.45, 0.15, 0.1, 0, 0.48, 0.22] : o.building;   /* [left x, left up, front x, front up, right x, right up] in sprite widths / heights */
+        L.shadow(sx(x) + w * V3[2], sy(y) - h * (V3[1] + V3[5]) * 0.3, w * 0.42, h * (V3[1] + V3[5]) * 0.3 + 10, 0.55);
+        seg(V3[0], V3[1], V3[2], V3[3]); seg(V3[2], V3[3], V3[4], V3[5]); }
       else { L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7); }   /* light from the upper left: it peeks out lower right */
-      const hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
+      let key = y, hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
+      if (o && o.wall) { const P = o.wall; let wy = null;   /* a slanted building: the wall line at the hero's x decides in front / behind (not one corner) */
+        for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1]; if (ST.x >= Math.min(ax, bx) && ST.x <= Math.max(ax, bx)) wy = ay + (by - ay) * (ST.x - ax) / (bx - ax); }
+        if (wy != null) { const front = ST.y >= wy - 4; if (front) key = Math.min(y, ST.y - 1); hid = !front && ST.y > wy - h * 0.95; } else hid = false; }
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
-      Y.push([y, () => base(n, x, y, h, o)]); };
+      Y.push([key, () => base(n, x, y, h, o)]); };
     /* the pickup sprite (farm truck, raid cars until they get own art): a body shadow + a dark spot where each wheel meets the ground */
     const truckAt = (x, y, h, flip, o) => { const w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
       const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
       { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62 * h / 240, 0.6); }
       for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6 * h / 240, 10 * h / 240, 0.8); }
       Y.push([y, () => base('truck', x, y, h, Object.assign({ flip: f < 0 }, o))]); };
-    if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1 }); }
+    if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1, wall: [[440, 716], [479, 716], [920, 800], [1225, 677], [1265, 677]] }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
       L.shadow(sx(x) + w * 0.18, sy(y) - 230 * 0.14, w * 0.45, 40, 0.6); L.shadow(sx(x) + w * 0.38, sy(y) - 230 * 0.24, w * 0.22, 18, 0.75); L.shadow(sx(x) - w * 0.33, sy(y) - 230 * 0.2, w * 0.15, 13, 0.7); } prop('tractor', x, y, 230, 120); });
     V.ROCKS.forEach(([x, y, s]) => prop('boulder', x, y, 100 * s, 66 * s));
-    for (const [n, x, y, k, f, flat] of V.DECOR) if (!flat) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f });
+    V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (!flat && !(FARM && (ST.clean || {})[di])) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f }); });
     V.TREES.forEach(([x, y, s], i) => { if (!on(x, y, 600)) return; const h = 420 * s, w = L.hsz('tree', h);
       L.shadow(sx(x) + 70 * s, sy(y) - 8, 150 * s, 55 * s, 0.32);
       const behind = Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 10 && ST.y > y - h * 0.9;          // fade when the hero walks behind it
@@ -201,7 +207,7 @@
     if (FARM && V.FENCE && ST.clearT >= 0) { const PH = 112, PW = PH * ASSETS.fence_post.w / ASSETS.fence_post.h, RH = 22;
       const post = (x, y, tilt, al) => { L.shadow(sx(x) + 6, sy(y) + 2, 22, 8, 0.45 * al); L.sprite('fence_post', 0, 0, { m: M.of(M.t(sx(x), sy(y) + 4), M.r(tilt)), w: PW, h: PH, pivot: [PW / 2, PH], u: { alpha: al } }); };
       const rail = (ax, ay, bx, by, k, al) => { const x0 = sx(ax), y0 = sy(ay) - PH * k, x1 = sx(bx), y1 = sy(by) - PH * k, len = Math.hypot(x1 - x0, y1 - y0) + 6, ang = Math.atan2(y1 - y0, x1 - x0);
-        L.sprite('fence_rail', 0, 0, { m: M.of(M.t((x0 + x1) / 2, (y0 + y1) / 2), M.r(ang)), w: len, h: RH, pivot: [len / 2, RH / 2], u: { alpha: al } }); };
+        L.sprite('fence_rail', 0, 0, { m: M.of(M.t((x0 + x1) / 2, (y0 + y1) / 2), [Math.cos(ang), Math.sin(ang), 0, 1, 0, 0]), w: len, h: RH, pivot: [len / 2, RH / 2], u: { alpha: al } }); };
       for (const f of V.FENCE) { if (!on(f.x, f.y, 500)) continue; const sec = (ST.fence || [])[f.i], [ax, ay] = f.a, [bx, by] = f.b, len = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(len / 95) + 1);
         const P = []; for (let j = 0; j < n; j++) { const q = j / (n - 1); P.push([ax + (bx - ax) * q, ay + (by - ay) * q]); }
         const job = [].concat(ST.buildT || []).find((b) => b.fence === f.i);
@@ -219,7 +225,7 @@
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
     if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
-      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7);
+      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);
         { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
           const job = ub ? [(GT - ub.t0) / ub.dur, [1, 0.85, 0.4]] : p.id === 'workshop' && ST.fixJob ? [(GT - ST.fixJob.t0) / ST.fixJob.dur, [0.55, 0.8, 1]] : p.id === 'hospital' && ST.healJob ? [ST.healJob.p / ST.healJob.dur, [0.5, 0.95, 0.5]] : null;
           Y.push([p.y + 60, () => { const bx = sx(p.x) - 80, by = sy(p.y) + 42;   /* at the building's feet, clear of the HUD */
@@ -330,6 +336,8 @@
           L.solid(ex + Math.cos(an) * d, ey + Math.sin(an) * d * 0.6 + 70 * q * q, 20, 6, [0.6, 0.42, 0.22], an + 6 * q, 0, 0, 1 - q); } }
       if (e.k === 'fbreak' && a < 1.4) L.label('fbreak', T('fence_down'), ex, ey - 60 - 40 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ff7a5a' });
       if ((e.k === 'fbuilt' || e.k === 'ffixed') && a < 1.2) L.label('fbuilt', T(e.k === 'fbuilt' ? 'fence_up' : 'repaired'), ex, ey - 40 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ffe27a' });
+      if (e.k === 'cleaned' && a < 0.8) { const q = a / 0.8; L.puff(ex, ey - 10, 50 + 60 * q, DUST, 0.6 * (1 - q), GT); for (let j = 0; j < 5; j++) L.star(ex + Math.cos(j * 1.26) * 60 * q, ey - 30 - Math.sin(j * 1.26) * 40 * q, 14, [1, 0.95, 0.7], 1 - q);
+        if (e.give) L.label('cln', '+1 ' + T('m_' + e.give), ex, ey - 70 - 40 * a, { size: 32, al: 0.5, a: 1 - q, col: '#ffe27a' }); }
       if (e.k === 'cbreak' && a < 0.7) { const q = a / 0.7;   /* splinters fly, a dust ring; the loot pops out (sim) */
         for (let j = 0; j < 10; j++) { const s = rnd(e.t * 5, j), an = j / 10 * 6.283 + s, d = 20 + 120 * Math.sqrt(q) * (0.5 + s);
           L.solid(ex + Math.cos(an) * d, ey - 50 + Math.sin(an) * d * 0.6 + 90 * q * q, 22, 7, [0.55, 0.38, 0.22], an + 6 * q, 0, 2); }
@@ -369,7 +377,7 @@
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
       for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
       if (FARM && V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec) continue; const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]);
-        L.solid(Math.min(x0, x1) - 1.5 * k, Math.min(y0, y1) - 1.5 * k, Math.abs(x1 - x0) + 3 * k, Math.abs(y1 - y0) + 3 * k, sec.hp > 0 ? [0.55, 0.38, 0.2] : [0.85, 0.3, 0.2], 0, 0, 0, 1); }
+        const ln = Math.hypot(x1 - x0, y1 - y0); L.solid((x0 + x1) / 2 - ln / 2, (y0 + y1) / 2 - 1.5 * k, ln, 3 * k, sec.hp > 0 ? [0.55, 0.38, 0.2] : [0.85, 0.3, 0.2], Math.atan2(y1 - y0, x1 - x0), ln / 2, 1.5 * k, 1); }
       for (const [x, y, q] of V.TREES) dot(x, y, 6 * (q || 1), [0.18, 0.36, 0.14], [0.12, 0.28, 0.1]);
       for (const [x, y, q] of V.ROCKS) dot(x, y, 4 * (q || 1), [0.6, 0.62, 0.6], [0.45, 0.47, 0.45]);
       if (k < 1.5) L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 * sx2, H / 2 * sy2, [1, 1, 1], 0.35, 0.04);
@@ -380,7 +388,9 @@
         else dot(x, y, 3, type === 'car' ? [0.75, 0.8, 0.9] : [0.75, 0.55, 0.32], type === 'car' ? [0.5, 0.55, 0.65] : [0.55, 0.38, 0.2]); });
       if (FARM && ST.sgItem && ST.clearT >= 0) { const pu = (6 + 2 * Math.sin(t * 5)) * k; L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16 * k, [1, 0.85, 0.3], 0.7, 3);
         L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
-      if (V.TRUCK) L.rrect(px(V.TRUCK[0]) - 7 * k, py(V.TRUCK[1]) - 5 * k, 14 * k, 10 * k, 3 * k, [0.6, 0.8, 0.9], [0.4, 0.55, 0.65], 1);
+      if (V.TRUCK) { const tx = px(V.TRUCK[0]), ty = py(V.TRUCK[1]);   /* the pickup: its own colour (violet), a white rim and a soft pulse, so the way home is easy to find */
+        L.glow(tx, ty, (16 + 3 * Math.sin(t * 3)) * k, [0.8, 0.45, 1], 0.55, 3); L.rrect(tx - 10 * k, ty - 7.5 * k, 20 * k, 15 * k, 4 * k, [1, 1, 1], [0.9, 0.9, 0.95], 1);
+        L.rrect(tx - 8 * k, ty - 5.5 * k, 16 * k, 11 * k, 3 * k, [0.78, 0.42, 1], [0.55, 0.22, 0.85], 1); }
       if (FARM) for (const n of ST.npc) dot(n.x, n.y, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95]);
       dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
       L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); };
@@ -455,6 +465,8 @@
       if (c.k === 'bup') { upB(b1, c.id); title(c.id); }
       if (c.k === 'fence') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
         L.label('ctx', T('n_fence'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'clean') { big(b1, T('clear_b'), c.give ? '+1 ' + T('m_' + c.give) : T('tidy'), true, null);
+        L.ring(sx(c.x), sy(c.y) - 6, c.n[0] === 'j' ? 46 : 80, c.n[0] === 'j' ? 18 : 30, [1, 0.9, 0.5], 0.6 + 0.25 * Math.sin(GT * 6), 0.12); }
       if (c.k === 'frep') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('repair'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + Math.ceil(c.dur) + ' ' + T('sec'), c.ok && !c.busy, null);
         L.label('ctx', T('n_fence') + '  ' + Math.round(c.hp) + '%', W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); } }
     /* the map from the truck's hood (willy.md §13j, 5a): the painted county map with a pin per location; tap a pin → the briefing (5b) */
