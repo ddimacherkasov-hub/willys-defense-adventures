@@ -119,7 +119,7 @@
   const mkCont = (V) => V.CONT.map(([type]) => ({ hp: CT(type).hp || 0, brokeT: -1, srch: 0, rs: 0, hitT: -9 }));
   function create(loc) {
     const V = LOCS[loc] || FARM, START = V.START; LV = V;
-    return { loc: V.id, menu: null, blood: 'red', baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: [], mapOpen: 0, travel: null, away: {}, ctx: null,
+    return { loc: V.id, menu: null, blood: 'red', sound: 1, music: 1, intro: 0, introT: 0, introF: null, baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: [], mapOpen: 0, travel: null, away: {}, ctx: null,
       t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
       hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
@@ -134,7 +134,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blood']) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blood', 'sound', 'music', 'intro', 'introT', 'introF']) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -152,7 +152,17 @@
   const relTime = (S, w) => GK(w).reload * (1 + 0.6 * (1 - condOf(S, w)));
   const canReload = (S, w) => w === 'sg' ? S.sgAmmo < K.SG.mag && S.shells > 0 : S.ammo < K.GUN.mag;
   const startReload = (S, t, w) => { S.relT = S.relDur = relTime(S, w); S.relW = w; S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); };
-  const say = (S, t, who, key) => { S.lines = S.lines.filter((l) => l.who !== who); S.lines.push({ who, key, t }); };
+  const INTRO = [[0, 'doc1'], [0, 'doc2'], [1, 'mec1'], [1, 'int_base'], [1, 'int_store', 'store'], [1, 'int_ws', 'workshop'], [0, 'int_hosp', 'hospital'], [0, 'int_garden', 'garden'], [1, 'int_free'], [1, 'sg?']], INTRO_GAP = 3.6;
+  /* where to go next on the farm after clearing it (willy.md §13l): the arrow's target, or null */
+  const goal = (S) => { if (S.loc !== 'farm' || S.clearT < 0 || !S.npc.length || S.travel || S.mapOpen) return null; const V = LOCS.farm;
+    if (S.introF) { if (S.introF === 'store') return { x: V.STORE[0], y: V.STORE[1] - 40, k: 'store' }; const p = V.PLOTS.find((q) => q.id === S.introF); return { x: p.x, y: p.y, k: p.id }; }
+    if (S.intro != null && S.intro < INTRO.length) { const n = S.npc[0], m = S.npc[1] || n, x = (n.x + m.x) / 2, y = (n.y + m.y) / 2; return Math.hypot(S.x - x, (S.y - y) * 1.2) > 420 ? { x, y: y - 40, k: 'npc' } : null; }
+    if (S.buildT && S.buildT.length) return null;
+    const free = V.PLOTS.filter((p) => (p.lv || 1) <= S.baseLv && !S.built[p.id] && !Object.keys(p.cost).length);
+    if (free.length) { const p = free.reduce((a, b) => Math.hypot(S.x - a.x, S.y - a.y) < Math.hypot(S.x - b.x, S.y - b.y) ? a : b); return { x: p.x, y: p.y, k: p.id }; }
+    if (!S.trip) return { x: V.TRUCK[0], y: V.TRUCK[1] - 60, k: 'truck' };
+    return null; };
+  const say = (S, t, who, key) => { S.lines = S.lines.filter((l) => l.who !== who); S.lines.push({ who, key, t }); S.ev.push({ k: 'say', t, who, key, x: S.x, y: S.y }); };
   function hurtZ(S, z, dmg, dx, dy, kb, t) {
     if (!alive(z)) return; z.hp -= dmg; z.hitT = t; const d = Math.hypot(dx, dy) || 1; z.kx += dx / d * kb; z.ky += dy / d * kb;
     if (z.m === 'windup') { z.m = 'chase'; z.t0 = t; }                                   // a hit interrupts the swing
@@ -221,7 +231,7 @@
   const BRIEF = { panel: { x: VIEW.W / 2, y: VIEW.H / 2, w: 1060, h: 760 }, go: { x: VIEW.W / 2 + 200, y: VIEW.H / 2 + 290, w: 340, h: 116 }, back: { x: VIEW.W / 2 - 200, y: VIEW.H / 2 + 290, w: 340, h: 116 } };
   // pause menu, big map, new game (willy.md §4, §13c): the world is frozen while a menu is open
   const PAUSE_BTN = { x: VIEW.W - 110 - 360 - 62, y: 70, r: 44, hit: 66 };
-  const MENU = () => ['resume', 'map', 'blood', 'newgame'].map((id, i) => ({ id, x: VIEW.W / 2, y: VIEW.H / 2 - 150 + i * 118, w: 560, h: 96 }));
+  const MENU = () => ['resume', 'map', 'sound', 'music', 'blood', 'newgame'].map((id, i) => ({ id, x: VIEW.W / 2, y: VIEW.H / 2 - 230 + i * 102, w: 560, h: 86 }));
   const CONFIRM = [{ id: 'yes', x: VIEW.W / 2 - 220, y: VIEW.H / 2 + 120, w: 400, h: 96 }, { id: 'no', x: VIEW.W / 2 + 220, y: VIEW.H / 2 + 120, w: 400, h: 96 }];
   const inRect = (inp, b) => !!inp.click && Math.abs((inp.cx ?? -1e4) - b.x) < b.w / 2 && Math.abs((inp.cy ?? -1e4) - b.y) < b.h / 2;
   const miniRect = (V) => { const MW = 360, Wd = V.WORLD, MH = Math.round(MW * (Wd.y1 - Wd.y0) / (Wd.x1 - Wd.x0)); return { x: VIEW.W - 110 - MW / 2, y: 24 + MH / 2, w: MW + 20, h: MH + 20, MW, MH }; };
@@ -259,7 +269,8 @@
     if (S.menu) {                                                           // frozen: time does not move while a menu is open
       if (S.menu === 'pause') { for (const b of MENU()) if (inRect(inp, b)) {
           if (b.id === 'resume') S.menu = null; else if (b.id === 'map') S.menu = 'bigmap'; else if (b.id === 'newgame') S.menu = 'confirm';
-          else if (b.id === 'blood') S.blood = S.blood === 'slime' ? 'red' : 'slime'; }
+          else if (b.id === 'blood') S.blood = S.blood === 'slime' ? 'red' : 'slime';
+          else if (b.id === 'sound') S.sound = S.sound === 0 ? 1 : 0; else if (b.id === 'music') S.music = S.music === 0 ? 1 : 0; }
         if (inp.menuKey) S.menu = null; }
       else if (S.menu === 'bigmap') { if (inp.click || inp.menuKey || inp.mapKey) S.menu = null; }
       else if (S.menu === 'confirm') { if (inRect(inp, CONFIRM[0])) { S.newGame = 1; S.menu = null; } else if (inRect(inp, CONFIRM[1]) || inp.menuKey) S.menu = 'pause'; }
@@ -361,11 +372,18 @@
     // ---- the shotgun on the ground; after the last zombie the survivors leave the barn (willy.md §13g) ----
     if (S.loc === 'farm' && S.sgItem && !down && Math.hypot(S.x - SG_SPOT[0], (S.y - SG_SPOT[1]) * 1.2) < 75) { S.sgItem = 0; S.hasSg = 1; S.ev.push({ k: 'found', t, x: SG_SPOT[0], y: SG_SPOT[1] - 40 }); }
     if (S.clearT < 0 && S.loc === 'farm' && S.z.every((z) => !alive(z))) { S.clearT = t;
-      S.talk = [[1.5, -1, 'door'], [3.5, 0, 'doc1'], [6.5, 1, 'mec1'], [9.5, 0, 'doc2'], [12.5, 1, 'sg?']].map(([d, who, key]) => ({ t: t + d, who, key })); }
+      S.talk = [{ t: t + 1.5, who: -1, key: 'door' }]; S.intro = 0; S.introT = t + 4.5; S.introF = null; }
     while (S.talk.length && t >= S.talk[0].t) { const e = S.talk.shift();
       if (e.key === 'door') { S.npc = NPCS.map((n, i) => ({ i, k: n.k, rig: n.rig, x: n.x, y: n.y, tx: n.tx, ty: n.ty, face: 1, dist: 0, sp: 0 })); S.ev.push({ k: 'door', t, x: 730, y: 780 }); }
       else if (e.key === 'sg?') { if (!S.hasSg) say(S, t, 1, 'mec_find'); }
       else say(S, t, e.who, e.key); }
+    /* meeting Doc and Mac (willy.md §13l): each line waits for the hero to come close; some point at a plot */
+    if (S.loc === 'farm' && S.npc.length && S.intro != null && S.intro < INTRO.length && t >= S.introT && !S.menu) {
+      const near = S.npc.some((n) => Math.hypot(S.x - n.x, (S.y - n.y) * 1.2) < 520);
+      if (near) { let [who, key, f] = INTRO[S.intro++];
+        if (key === 'sg?') { if (!S.hasSg) say(S, t, 1, 'mec_find'); } else say(S, t, who, key);
+        S.introF = f || null; S.introT = t + INTRO_GAP; } }
+    if (S.introF && t > S.introT + 1.5) S.introF = null;
     const ws = S.built.workshop ? LV.PLOTS.find((p) => p.id === 'workshop') : null;
     if (S.loc === 'farm') for (const n of S.npc) { if (n.k === 'mechanic' && ws) { n.tx = ws.x + 150; n.ty = ws.y + 40; }
       if (n.k === 'doctor' && S.built.hospital) { const hp = LV.PLOTS.find((p) => p.id === 'hospital'); n.tx = hp.x - 150; n.ty = hp.y + 50; }
@@ -389,9 +407,10 @@
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
         if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.brief = null; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
       else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) { if ((p.lv || 1) > S.baseLv) continue;
-        if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = (S.buildT || []).some((b) => b.id === p.id); S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost), busy: busy ? 1 : 0 };
+        if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = (S.buildT || []).some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;   // one building at a time (willy.md §13k)
+          S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0 };
           if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
-          else if (act1 && !busy) S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); break; }
+          else if (act1 && !busy) S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); break; }
         if (S.built[p.id] && p.id === 'workshop' && nearP(p.x + 60, p.y + 20, 220)) { S.ctx = { k: 'work', shells: canPay(S.store, K.WORK.shells), fix: canPay(S.store, K.WORK.fix) };
           if (act1) { if (S.ctx.shells) { pay(S.store, K.WORK.shells); S.shells += K.WORK.shellsN; S.ev.push({ k: 'gift', t, x: S.x, y: S.y - 160, n: K.WORK.shellsN }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); }
           if (act2) { if (S.ctx.fix && (S.cond < 1 || S.sgCond < 1 || S.batCond < 1)) { pay(S.store, K.WORK.fix); S.cond = S.sgCond = S.batCond = 1; S.ev.push({ k: 'repaired', t, x: S.x, y: S.y - 160 }); }
@@ -475,6 +494,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

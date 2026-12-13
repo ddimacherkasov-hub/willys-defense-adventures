@@ -235,6 +235,21 @@
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }]);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
+    // the "go here" arrow after the farm is cleared (willy.md §13l): bobs over the target, or sits on the screen edge pointing at it
+    { const g = SIM.goal ? SIM.goal(ST) : null;
+      if (g && !ST.menu) { const bar = (cx2, cy2, len, th, col, rot, al) => L.solid(cx2 - len / 2, cy2 - th / 2, len, th, col, rot, len / 2, th / 2, al);
+        const arrow = (x, y, rot, al) => { const dx = Math.cos(rot), dy = Math.sin(rot);   /* tip at (x, y), pointing along rot */
+          for (const [col, k] of [[[0.23, 0.13, 0.07], 1.35], [[1, 0.86, 0.3], 1]]) { const th = 20 * k;
+            bar(x - dx * 52, y - dy * 52, 70 + (k - 1) * 30, th, col, rot, al);
+            for (const sg of [-1, 1]) { const r2 = rot + Math.PI + sg * 0.75; bar(x + Math.cos(r2) * 22, y + Math.sin(r2) * 22, 52 + (k - 1) * 30, th, col, r2, al); } } };
+        const gx = sx(g.x), gy = sy(g.y) - (g.k === 'npc' ? 230 : g.k === 'truck' ? 200 : 170), M2 = 110, bob = 14 * Math.sin(t * 5);
+        const ty = sy(g.y);
+        if (gx > M2 && gx < W - M2 && ty > 280 && ty < H - 60) { const ay = Math.max(250, gy); L.glow(gx, ay - 40 + bob, 70, [1, 0.85, 0.3], 0.35, 3); arrow(gx, ay + bob, Math.PI / 2, 1); }
+        else { const hx = W / 2, hy = H / 2, ang = Math.atan2(sy(g.y) - hy, sx(g.x) - hx), c = Math.cos(ang), s2 = Math.sin(ang);
+          const k = Math.min((W / 2 - M2) / Math.max(1e-3, Math.abs(c)), (H / 2 - M2 - 60) / Math.max(1e-3, Math.abs(s2)));
+          const ex = Math.max(M2, Math.min(W - M2, hx + c * k + c * bob * 0.6)), ey = Math.max(310, Math.min(H - 140, hy + s2 * k + 30 + s2 * bob * 0.6));   /* under the HUD and the speech bubbles */
+          L.glow(ex, ey, 70, [1, 0.85, 0.3], 0.3, 3); arrow(ex, ey, ang, 0.95); } } }
+
     // speech bubbles over the survivors: pop in, hold ~4.5 s, fade
     const lastL = ST.lines.reduce((m, l) => (!m || l.t > m.t) && GT >= l.t ? l : m, null);   /* one bubble at a time: the newest line */
     for (const l of lastL && FARM ? [lastL] : []) { const n = ST.npc[l.who], a = GT - l.t; if (!n || a < 0 || a > 5) continue;
@@ -269,6 +284,7 @@
       if (e.k === 'door' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 4; j++) L.puff(ex - 60 + 40 * j, ey - 10 * q, 30 + 40 * q, DUST, 0.5 * (1 - q), e.t + j); }
       if (e.k === 'shot' && e.sg && a < 0.12) { const q = a / 0.12; L.glow(ex, ey, 110, [1, 0.8, 0.4], 0.9 * (1 - q), 3); L.puff(ex + Math.cos(e.a) * 40 * q, ey + Math.sin(e.a) * 20 * q, 26 + 40 * q, [0.85, 0.82, 0.78], 0.5 * (1 - q), e.t); }
       if (e.k === 'stored' && a < 1.4) L.label('stored', '+' + e.n + ' ' + T('stored'), ex, ey - 50 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#bfe9ff' });
+      if (e.k === 'onebuild' && a < 1.4) L.label('need', T('onebuild'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ffd27a' });
       if (e.k === 'need' && a < 1.2) L.label('need', T('need'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ff9a7a' });
       if (e.k === 'mint' && a < 1.2) L.label('need', T('mint'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#bfe9ff' });
       if (e.k === 'repaired' && a < 1.2) L.label('rep', T('repaired'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#8dff8a' });
@@ -381,7 +397,7 @@
       const cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
       if (c.k === 'map') big(b1, T('map'), null, true, 'truck');
       if (c.k === 'locked') L.label('ctx', T('truck_locked'), W / 2, H / 2 + 160, { size: 34, al: 0.5, col: '#ffd9a0' });
-      if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : T('build'), cost(p.cost), c.ok && !c.busy, p.id);
+      if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(K.BASE.up), c.ok, 'barn'); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
         L.label('ctx2', T('up_hint'), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
@@ -456,8 +472,8 @@
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
-      if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 290, { size: 80, al: 0.5, col: '#ffe27a' });
-        for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
+      if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 340, { size: 80, al: 0.5, col: '#ffe27a' });
+        for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : b.id === 'sound' || b.id === 'music' ? T(b.id) + ': ' + T(ST[b.id] === 0 ? 'off' : 'on') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
       if (ST.menu === 'confirm') { L.label('ctitle', T('new_q'), W / 2, H / 2 - 120, { size: 64, al: 0.5, col: '#ffe27a' });
         L.label('csub', T('new_sub'), W / 2, H / 2 - 40, { size: 32, al: 0.5 }); rb(SIM.CONFIRM[0], T('yes'), false, true); rb(SIM.CONFIRM[1], T('no'), true); }
       if (ST.menu === 'bigmap') { const ar = (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0), MW = Math.min(W - 360, (H - 230) / ar), MH = MW * ar;

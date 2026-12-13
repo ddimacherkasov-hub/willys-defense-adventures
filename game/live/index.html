@@ -33,7 +33,7 @@ const V = Date.now(), STATIC = !!window.__STATIC__;
 window.WDA_AR = Math.max(innerWidth, innerHeight) / Math.max(1, Math.min(innerWidth, innerHeight));          // STATIC: packed build (no polling, no dev overlay)
 const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src + '?v=' + V; s.onload = res; s.onerror = () => rej(new Error('failed ' + src)); document.head.appendChild(s); });
 (async () => {
-  // sizes.js: window.SIZES (display size per sprite in view px, engine.md §7); audio.js: sound from the event bus (stub until used)
+  // sizes.js: window.SIZES (display size per sprite in view px, engine.md §7); audio.js: synthesised sound from the event bus
   for (const f of ['assets.js', 'sizes.js', 'rigs.js', 'strings.js', 'gl.js', 'lib.js', 'loot.js', 'raid.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'sim.js', 'scene.js', 'audio.js']) await load(f);
   const q = new URLSearchParams(location.search), render = q.has('render');
   const VW = (SIM.VIEW || {}).W || 1920, VH = (SIM.VIEW || {}).H || 1080;             // view size and aspect come from the sim
@@ -59,7 +59,9 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [] }) : null; } catch (e) { return null; } };
   const persist = () => { if (!play) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [] }) })); } catch (e) {} };
   let blood0 = (() => { try { return localStorage.getItem('wda.blood') === 'slime' ? 'slime' : 'red'; } catch (e) { return 'red'; } })();
-  const startPlay = (fresh) => { play = (!fresh && loadSave()) || SIM.spawn(simT); play.blood = blood0; hint.style.opacity = 0; };
+  const pref = (k) => { try { return localStorage.getItem('wda.' + k) === '0' ? 0 : 1; } catch (e) { return 1; } };   // sound / music on this phone (willy.md §13l)
+  let snd0 = pref('sound'), mus0 = pref('music');
+  const startPlay = (fresh) => { play = (!fresh && loadSave()) || SIM.spawn(simT); play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
   if (localStorage.getItem(SAVE_KEY)) hint.textContent = (typeof T === 'function' && T('continue')) || 'Tap to continue';
   addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); addEventListener('pagehide', persist);
   let lastPersist = 0;
@@ -72,7 +74,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     if (c === 'BracketRight') { speed = SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]; return; }
     if (c === 'Escape') { if (play) pend.menuKey = 1; return; }   // Esc: pause menu (willy.md §13c)
     if (c === 'KeyM' && play) { pend.mapKey = 1; return; }
-    keys[c] = 1;
+    keys[c] = 1; if (window.AUDIO) AUDIO.unlock();
     const dg = /^Digit(\d)$/.exec(c); if (dg) pend.slot = +dg[1] || 10;                     // 1–9, 0 → inp.slot (hotbars)
     if (!play || c === 'KeyR') startPlay(c === 'KeyR');
     e.preventDefault();
@@ -93,6 +95,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       joy.jx = dx * k / JR; joy.jy = dy * k / JR; if (d > 12) joy.far = 1; jPlace(kEl, joy.x0 + dx * k, joy.y0 + dy * k); return; }
     toView(e); if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [ptr.x, ptr.y]); });
   addEventListener('pointerdown', (e) => {
+    if (window.AUDIO) AUDIO.unlock();
     if (!play) startPlay(false);
     if (e.pointerType === 'touch' && joy.id === null && e.clientX < innerWidth * 0.5) {   // left half: stick; right half: buttons (taps)
       joy.id = e.pointerId; joy.x0 = e.clientX; joy.y0 = e.clientY; joy.jx = joy.jy = 0; joy.t0 = performance.now(); joy.far = 0;
@@ -116,10 +119,12 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       const inp = { jx, jy, left: jx < -DZ, right: jx > DZ, up: jy < -DZ, down: jy > DZ,
         jump: keys.Space, act: keys.KeyX || keys.KeyJ || keys.Enter, px: ptr.x, py: ptr.y, press: ptr.down, click: ptr.click, cx: ptr.cx, cy: ptr.cy, touches: [...fingers.values()], slot: pend.slot, wheel: pend.wheel, menuKey: pend.menuKey, mapKey: pend.mapKey };
       while (acc >= SIM.DT) { SIM.step(play, inp); inp.click = ptr.click = 0; inp.slot = pend.slot = 0; inp.wheel = pend.wheel = 0; inp.menuKey = pend.menuKey = 0; inp.mapKey = pend.mapKey = 0; acc -= SIM.DT; }
-      if (play.newGame) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} const bl = play.blood; play = SIM.spawn(simT); play.blood = bl; }   // NEW GAME from the menu
+      if (play.newGame) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} const bl = play.blood; play = SIM.spawn(simT); play.blood = bl; play.sound = snd0; play.music = mus0; }   // NEW GAME from the menu
       if (play.blood !== blood0) { blood0 = play.blood; try { localStorage.setItem('wda.blood', blood0); } catch (e) {} }
+      if (play.sound !== snd0 || play.music !== mus0) { snd0 = play.sound; mus0 = play.music; try { localStorage.setItem('wda.sound', snd0); localStorage.setItem('wda.music', mus0); } catch (e) {} }
       if (SIM.outOfPlay && SIM.outOfPlay(play)) play = SIM.respawn ? SIM.respawn(play, simT) : SIM.spawn(simT);
       SCENE.state = play;
+      if (window.AUDIO) try { AUDIO.update(play); } catch (e) { if (!window.__audioErr) { window.__audioErr = e; console.error(e); } }
       if (now - lastPersist > 4000) { lastPersist = now; persist(); }
     } else SCENE.state = null;
     try { SCENE.render(simT); } catch (e) { if (!window.__renderErr) { window.__renderErr = e; console.error(e); } }   // log once, keep the loop alive

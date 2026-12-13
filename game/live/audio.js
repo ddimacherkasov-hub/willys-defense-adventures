@@ -1,1 +1,138 @@
-// live/audio.js: sound driven by the sim event bus (S.ev). Stub until the game gets sound.
+// live/audio.js: every sound is synthesised here with Web Audio (no files, no API), driven by the sim event bus (S.ev).
+// willy.md §13c, §13l. AUDIO.unlock() on the first touch/key (iOS); AUDIO.update(S) once per frame after the sim steps.
+(function (root) {
+  let ctx = null, master = null, sfx = null, mus = null, amb = null, noiseBuf = null, seen = new WeakSet(), lastS = null;
+  const st = { menu: null, swingT: -9, hammer: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
+  const rnd = (() => { let x = 12345; return () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
+
+  function unlock() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return;
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(master);
+    sfx = ctx.createGain(); sfx.gain.value = 0.8; sfx.connect(comp);
+    mus = ctx.createGain(); mus.gain.value = 0; mus.connect(comp);
+    amb = ctx.createGain(); amb.gain.value = 0; amb.connect(comp);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // wind: looping noise through a slowly breathing low-pass
+    const w = ctx.createBufferSource(); w.buffer = noiseBuf; w.loop = true; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+    const wg = ctx.createGain(); wg.gain.value = 0.09; const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.06;
+    lfo.connect(lg); lg.connect(wg.gain); w.connect(lp); lp.connect(wg); wg.connect(amb); w.start(); lfo.start();
+    buildPlucks();
+  }
+
+  // ---- building blocks ----
+  const now = () => ctx.currentTime;
+  const out = (vol, pan) => { const g = ctx.createGain(); g.gain.value = vol; let n = g;
+    if (ctx.createStereoPanner && pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(sfx); } else g.connect(sfx); return n; };
+  function tone(dst, { type = 'sine', f0 = 440, f1 = f0, t = 0, dur = 0.2, a = 0.005, vol = 0.3, curve = 'exp' }) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), T0 = now() + t; o.type = type;
+    o.frequency.setValueAtTime(f0, T0); if (f1 !== f0) (curve === 'exp' ? o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), T0 + dur) : o.frequency.linearRampToValueAtTime(f1, T0 + dur));
+    g.gain.setValueAtTime(0.0001, T0); g.gain.exponentialRampToValueAtTime(vol, T0 + a); g.gain.exponentialRampToValueAtTime(0.0001, T0 + dur);
+    o.connect(g); g.connect(dst); o.start(T0); o.stop(T0 + dur + 0.05); return o; }
+  function noise(dst, { t = 0, dur = 0.2, a = 0.003, vol = 0.3, type = 'bandpass', f0 = 1000, f1 = f0, q = 1 }) {
+    const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(), T0 = now() + t;
+    s.buffer = noiseBuf; s.playbackRate.value = 0.8 + 0.4 * rnd(); fl.type = type; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f0, T0); if (f1 !== f0) fl.frequency.exponentialRampToValueAtTime(f1, T0 + dur);
+    g.gain.setValueAtTime(0.0001, T0); g.gain.exponentialRampToValueAtTime(vol, T0 + a); g.gain.exponentialRampToValueAtTime(0.0001, T0 + dur);
+    s.connect(fl); fl.connect(g); g.connect(dst); s.start(T0, rnd() * 1.5); s.stop(T0 + dur + 0.05); }
+  const notes = (dst, fs, step, o) => fs.forEach((f, i) => tone(dst, Object.assign({ type: 'triangle', f0: f, t: i * step, dur: 0.35, vol: 0.18 }, o)));
+
+  // ---- the sounds, one per sim event ----
+  const SND = {
+    shot: (d, e) => { if (e.sg) { noise(d, { dur: 0.35, vol: 0.65, type: 'lowpass', f0: 2600, f1: 300 }); tone(d, { f0: 110, f1: 40, dur: 0.3, vol: 0.5 }); }
+      else { noise(d, { dur: 0.14, vol: 0.6, f0: 1800, f1: 700, q: 0.7 }); tone(d, { f0: 160, f1: 55, dur: 0.12, vol: 0.5 }); noise(d, { t: 0.01, dur: 0.05, vol: 0.25, type: 'highpass', f0: 5000 }); } },
+    reload: (d) => { noise(d, { dur: 0.04, vol: 0.35, type: 'highpass', f0: 3000 }); noise(d, { t: 0.12, dur: 0.18, vol: 0.15, f0: 1500, f1: 3000, q: 2 }); },
+    reloaded: (d) => { noise(d, { dur: 0.04, vol: 0.4, type: 'highpass', f0: 2500 }); tone(d, { type: 'square', f0: 1800, dur: 0.03, vol: 0.06, t: 0.03 }); },
+    empty: (d) => { tone(d, { type: 'square', f0: 2200, f1: 1800, dur: 0.035, vol: 0.12 }); },
+    jam: (d) => { tone(d, { type: 'square', f0: 900, f1: 600, dur: 0.05, vol: 0.15 }); noise(d, { t: 0.06, dur: 0.08, vol: 0.2, f0: 1200, q: 3 }); },
+    swing: (d) => noise(d, { dur: 0.2, vol: 0.55, f0: 500, f1: 2400, q: 1.5, a: 0.06 }),
+    bat: (d) => { tone(d, { f0: 210, f1: 70, dur: 0.14, vol: 0.6 }); noise(d, { dur: 0.08, vol: 0.4, type: 'lowpass', f0: 1400 }); },
+    hit: (d) => { noise(d, { dur: 0.07, vol: 0.35, type: 'lowpass', f0: 1100 }); tone(d, { f0: 170, f1: 80, dur: 0.08, vol: 0.25 }); },
+    zdie: (d, e) => { const b = 70 + 25 * ((e.i || 0) % 4); tone(d, { type: 'sawtooth', f0: b * 1.4, f1: b * 0.6, dur: 0.6, a: 0.04, vol: 0.12 }); noise(d, { t: 0.05, dur: 0.25, vol: 0.3, type: 'lowpass', f0: 600, f1: 200 }); },
+    groan: (d, e) => { const b = 80 + 22 * ((e.i || 0) % 5), o = tone(d, { type: 'sawtooth', f0: b, f1: b * 0.8, dur: 0.9, a: 0.2, vol: 0.1, curve: 'lin' });
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5 + (e.i || 0) % 3; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.frequency); lfo.start(); lfo.stop(now() + 1); },
+    swipe: (d) => noise(d, { dur: 0.18, vol: 0.4, f0: 400, f1: 1600, q: 1.2, a: 0.05 }),
+    hurt: (d) => { tone(d, { type: 'triangle', f0: 340, f1: 190, dur: 0.18, vol: 0.3 }); noise(d, { dur: 0.08, vol: 0.3, type: 'lowpass', f0: 900 }); },
+    grab: (d) => tone(d, { type: 'triangle', f0: 300, f1: 220, dur: 0.12, vol: 0.2 }),
+    down: (d) => tone(d, { type: 'triangle', f0: 300, f1: 90, dur: 1.0, vol: 0.3, a: 0.02 }),
+    boom: (d) => { noise(d, { dur: 1.2, vol: 0.7, type: 'lowpass', f0: 1800, f1: 120, a: 0.005 }); tone(d, { f0: 70, f1: 30, dur: 0.9, vol: 0.6 }); },
+    bark: (d) => { for (const t of [0, 0.16]) { tone(d, { type: 'square', f0: 520, f1: 260, dur: 0.09, vol: 0.12, t }); noise(d, { t, dur: 0.08, vol: 0.18, f0: 900, q: 2 }); } },
+    collect: (d, e) => { if (e.item === 'coin' || !e.item) notes(d, [1320, 1760], 0.06, { type: 'sine', dur: 0.25, vol: 0.12 }); else notes(d, [660, 990], 0.05, { dur: 0.18, vol: 0.12 }); },
+    stored: (d) => notes(d, [523, 659, 784], 0.07, { vol: 0.14 }),
+    gift: (d) => notes(d, [784, 1047], 0.09, { type: 'sine', vol: 0.16 }),
+    found: (d) => notes(d, [523, 659, 784, 1047], 0.09, { vol: 0.18 }),
+    build: (d) => SND.knock(d),
+    knock: (d) => { tone(d, { f0: 320 + 80 * rnd(), f1: 120, dur: 0.07, vol: 0.35 }); noise(d, { dur: 0.04, vol: 0.25, f0: 2500, q: 2 }); },
+    built: (d) => notes(d, [523, 659, 784, 1047], 0.1, { vol: 0.2, dur: 0.5 }),
+    baseup: (d) => { notes(d, [392, 523, 659, 784, 1047], 0.11, { vol: 0.2, dur: 0.6 }); notes(d, [262, 330], 0.33, { type: 'sine', vol: 0.15, dur: 0.9 }); },
+    harvest: (d) => notes(d, [700, 880], 0.08, { type: 'sine', vol: 0.15 }),
+    heal: (d) => tone(d, { f0: 500, f1: 1000, dur: 0.35, vol: 0.12, curve: 'lin' }),
+    eat: (d) => { for (const t of [0, 0.13, 0.26]) noise(d, { t, dur: 0.06, vol: 0.4, f0: 1500, q: 1.5 }); },
+    docheal: (d) => tone(d, { f0: 880, f1: 1320, dur: 0.3, vol: 0.06 }),
+    chit: (d) => noise(d, { dur: 0.05, vol: 0.5, f0: 1400, q: 3 }),
+    cbreak: (d) => { noise(d, { dur: 0.3, vol: 0.5, f0: 2000, f1: 600, q: 0.8 }); for (let i = 0; i < 4; i++) noise(d, { t: 0.03 * i + 0.02, dur: 0.03, vol: 0.25, f0: 3000, q: 4 }); },
+    door: (d) => { const o = tone(d, { type: 'sawtooth', f0: 180, f1: 260, dur: 0.8, a: 0.1, vol: 0.09, curve: 'lin' }); noise(d, { t: 0.7, dur: 0.15, vol: 0.3, type: 'lowpass', f0: 500 }); },
+    map: (d) => noise(d, { dur: 0.3, vol: 0.15, type: 'highpass', f0: 2500, a: 0.05 }),
+    brief: (d) => noise(d, { dur: 0.25, vol: 0.12, type: 'highpass', f0: 2800, a: 0.04 }),
+    travel: (d) => { tone(d, { type: 'sawtooth', f0: 45, f1: 90, dur: 1.6, a: 0.2, vol: 0.18, curve: 'lin' }); noise(d, { dur: 1.6, vol: 0.12, type: 'lowpass', f0: 300, f1: 700, a: 0.2 }); },
+    need: (d) => notes(d, [330, 247], 0.12, { type: 'square', vol: 0.1, dur: 0.15 }),
+    onebuild: (d) => SND.need(d), locked: (d) => SND.need(d), mint: (d) => SND.need(d),
+    repaired: (d) => { for (let i = 0; i < 4; i++) noise(d, { t: i * 0.07, dur: 0.03, vol: 0.2, f0: 3000, q: 5 }); notes(d, [1047], 0, { type: 'sine', t: 0.3, vol: 0.14 }); },
+    swap: (d) => { noise(d, { dur: 0.04, vol: 0.25, f0: 2000, q: 2 }); noise(d, { t: 0.08, dur: 0.04, vol: 0.2, f0: 1200, q: 2 }); },
+    rule: (d) => tone(d, { f0: 880, dur: 0.12, vol: 0.1 }),
+    menu: (d) => tone(d, { type: 'triangle', f0: 660, dur: 0.06, vol: 0.12 }),
+    say: (d, e, S) => { const base = e.who === 0 ? 300 : 150, str = (root.T ? root.T(e.key) : e.key) || '', n = Math.min(14, Math.max(4, Math.round(str.length / 4)));
+      for (let i = 0; i < n; i++) { const f = base * (0.85 + 0.35 * rnd()), t = i * 0.085;
+        tone(d, { type: 'triangle', f0: f, f1: f * (0.9 + 0.2 * rnd()), t, dur: 0.07, vol: 0.15, a: 0.01 }); noise(d, { t, dur: 0.05, vol: 0.04, f0: base * 6, q: 3 }); } },
+  };
+  const THROTTLE = { docheal: 0.6, collect: 0.05, hit: 0.03, groan: 0.5, step: 99, chain: 99 };
+
+  // ---- music: a quiet finger-picked guitar (Karplus-Strong plucks rendered once into buffers) ----
+  let PL = {};
+  function buildPlucks() {
+    const sr = ctx.sampleRate, mk = (f) => { const n = Math.floor(sr * 1.6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), N = Math.round(sr / f), r = new Float32Array(N);
+      for (let i = 0; i < N; i++) r[i] = Math.random() * 2 - 1; let p = 0;
+      for (let i = 0; i < n; i++) { const a = r[p], b2 = r[(p + 1) % N]; r[p] = 0.4985 * (a + b2); d[i] = a * (i < 30 ? i / 30 : 1); p = (p + 1) % N; } return b; };
+    for (const m of [40, 43, 45, 47, 48, 50, 52, 54, 55, 57, 59, 60, 62, 64, 66, 67, 69, 71]) PL[m] = mk(440 * Math.pow(2, (m - 69) / 12)); }
+  const pluck = (m, T0, vol) => { if (!PL[m]) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = PL[m]; g.gain.value = vol; s.connect(g); g.connect(mus); s.start(T0); };
+  // G, Em, C, D (farm, day) and Am, F, C, G (raids): bass + a 6-note pattern
+  const SONGS = { day: [[43, 59, 62, 67, 71], [40, 55, 59, 64, 67], [48, 55, 60, 64, 67], [50, 57, 62, 66, 69]], raid: [[45, 57, 60, 64, 69], [41, 57, 60, 65, 69], [48, 55, 60, 64, 67], [43, 55, 59, 62, 67]] };
+  const PAT = [0, 2, 3, 4, 3, 2, 1, 3];
+  function music(S) { const bpm = S.loc === 'farm' ? 84 : 72, e8 = 60 / bpm / 2, song = SONGS[S.loc === 'farm' ? 'day' : 'raid'];
+    if (st.nextBar < now()) st.nextBar = now() + 0.1;
+    while (st.nextBar < now() + 0.6) { const ch = song[st.bar % 4], T0 = st.nextBar;
+      PAT.forEach((k, i) => pluck(k === 0 ? ch[0] : ch[k], T0 + i * e8 + (i % 2 ? 0.012 : 0), k === 0 ? 0.5 : 0.28));
+      st.nextBar += e8 * 8; st.bar++; } }
+
+  function update(S) {
+    if (!ctx || !S) return; if (ctx.state === 'suspended') return;
+    if (S !== lastS) { lastS = S; for (const e of S.ev) seen.add(e); st.menu = S.menu; st.swingT = S.swingT; }   // a new game / a loaded save: do not replay its old events
+    const on = S.sound !== 0, T0 = now();
+    sfx.gain.setTargetAtTime(on ? 0.8 : 0, T0, 0.03);
+    mus.gain.setTargetAtTime(on && S.music !== 0 && !S.travel ? (S.menu ? 0.06 : 0.14) : 0, T0, 0.4);
+    amb.gain.setTargetAtTime(on && !S.travel ? (S.loc === 'farm' ? 0.5 : 0.35) : 0, T0, 0.5);
+    if (on && S.music !== 0) music(S);
+    if (!on) { for (const e of S.ev) seen.add(e); st.menu = S.menu; st.swingT = S.swingT; return; }
+    if (S.menu !== st.menu) { st.menu = S.menu; SND.menu(out(0.8, 0)); }
+    if (S.swingT !== st.swingT) { st.swingT = S.swingT; if (S.t - S.swingT < 0.2) SND.swing(out(0.7, 0)); }
+    for (const e of S.ev) { if (seen.has(e)) continue; if (e.t > S.t) continue; seen.add(e);
+      const f = SND[e.k]; if (!f || S.t - e.t > 0.4) continue;
+      const th = THROTTLE[e.k]; if (th) { if (S.t - (st.last[e.k] ?? -99) < th) continue; st.last[e.k] = S.t; }
+      const dx = (e.x ?? S.x) - S.x, dy = (e.y ?? S.y) - S.y, d = Math.hypot(dx, dy * 1.3), vol = e.k === 'say' || e.k === 'travel' ? 1 : Math.max(0, 1 - d / 1700);
+      if (vol > 0.02) f(out(vol, dx / 1100), e, S); }
+    // the hammer while a building goes up, birds on the farm
+    if (S.loc === 'farm' && S.buildT && S.buildT.length && !S.menu && S.t >= st.hammer) { const b = S.buildT[0], d = Math.hypot(b.x - S.x, (b.y - S.y) * 1.3);
+      st.hammer = S.t + 0.42 + 0.1 * rnd(); if (d < 1500) SND.knock(out(0.7 * (1 - d / 1500), (b.x - S.x) / 1100)); }
+    if (S.loc === 'farm' && !S.menu && S.t >= st.bird) { st.bird = S.t + 3 + 5 * rnd(); const p = (rnd() - 0.5) * 1.6, b = 2600 + 900 * rnd(), n = 2 + Math.floor(3 * rnd());
+      for (let i = 0; i < n; i++) tone(out(0.5, p), { f0: b, f1: b * 1.25, t: i * 0.11, dur: 0.07, vol: 0.05, a: 0.01 }); }
+  }
+
+  /* test hook: render one sound offline and return its peak and RMS (used by QA scripts, never by the game) */
+  async function probe(k, e) { const OC = root.OfflineAudioContext; const save = [ctx, sfx, noiseBuf];
+    ctx = new OC(1, 44100 * 1.5, 44100); sfx = ctx.createGain(); sfx.connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, 88200, 44100); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    SND[k](out(1, 0), Object.assign({ k, x: 0, y: 0, who: 1, key: 'mec1', i: 2, item: 'coin' }, e || {}), {}); const r = await ctx.startRendering(); [ctx, sfx, noiseBuf] = save;
+    const b = r.getChannelData(0); let pk = 0, ss = 0, n = 0; for (const v of b) { pk = Math.max(pk, Math.abs(v)); ss += v * v; if (Math.abs(v) > 0.01) n++; } return { peak: +pk.toFixed(3), rms: +Math.sqrt(ss / b.length).toFixed(4), dur: +(n / 44100).toFixed(2) }; }
+  root.AUDIO = { probe, unlock, update, get ctx() { return ctx; }, get master() { return master; } };
+})(typeof window !== 'undefined' ? window : globalThis);
