@@ -201,6 +201,12 @@
     if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
       if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7);
+        { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
+          const job = ub ? [(GT - ub.t0) / ub.dur, [1, 0.85, 0.4]] : p.id === 'workshop' && ST.fixJob ? [(GT - ST.fixJob.t0) / ST.fixJob.dur, [0.55, 0.8, 1]] : p.id === 'hospital' && ST.healJob ? [ST.healJob.p / ST.healJob.dur, [0.5, 0.95, 0.5]] : null;
+          Y.push([p.y + 60, () => { const bx = sx(p.x) - 80, by = sy(p.y) + 42;   /* at the building's feet, clear of the HUD */
+            if (job) { const q = Math.max(0, Math.min(1, job[0])); if (ub) L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT);
+              L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * q, 12, 6, job[1], job[1].map((v) => v * 0.75), 1); }
+            if (lv >= 2) { L.rrect(sx(p.x) - 34, by + 24, 68, 34, 17, [1, 0.88, 0.45], [0.85, 0.6, 0.25], 0.95); L.label('lv' + p.id, T('lv_s') + lv, sx(p.x), by + 41, { size: 22, al: 0.5, col: '#3a2418', out: '#fff4d8' }); } }]); }
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
@@ -284,6 +290,10 @@
       if (e.k === 'door' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 4; j++) L.puff(ex - 60 + 40 * j, ey - 10 * q, 30 + 40 * q, DUST, 0.5 * (1 - q), e.t + j); }
       if (e.k === 'shot' && e.sg && a < 0.12) { const q = a / 0.12; L.glow(ex, ey, 110, [1, 0.8, 0.4], 0.9 * (1 - q), 3); L.puff(ex + Math.cos(e.a) * 40 * q, ey + Math.sin(e.a) * 20 * q, 26 + 40 * q, [0.85, 0.82, 0.78], 0.5 * (1 - q), e.t); }
       if (e.k === 'stored' && a < 1.4) L.label('stored', '+' + e.n + ' ' + T('stored'), ex, ey - 50 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#bfe9ff' });
+      if (e.k === 'upgraded' && a < 1.4) { const q = a / 1.4; L.glow(ex, ey + 60, 220 * (0.5 + q), [1, 0.85, 0.4], 0.45 * (1 - q), 3);
+        L.label('built', T('n_' + e.id) + ' ' + T('lv_s') + ' ' + e.lv + '!', ex, ey - 60 * q, { size: 50, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
+      if (e.k === 'healed' && a < 1.3) L.label('healed', T('healed'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.3)), col: '#8dff8a' });
+      if (e.k === 'medmade' && a < 1.4) L.label('medmade', '+' + e.n + ' ' + T('m_med'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
       if (e.k === 'onebuild' && a < 1.4) L.label('need', T('onebuild'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ffd27a' });
       if (e.k === 'need' && a < 1.2) L.label('need', T('need'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ff9a7a' });
       if (e.k === 'mint' && a < 1.2) L.label('need', T('mint'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#bfe9ff' });
@@ -401,8 +411,16 @@
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(K.BASE.up), c.ok, 'barn'); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
         L.label('ctx2', T('up_hint'), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
-      if (c.k === 'work') { big(b1, T('make_shells'), cost(K.WORK.shells), c.shells, 'shotgun'); big(b2, T('repair'), cost(K.WORK.fix), c.fix, 'mat_nails');
-        L.label('ctx', T('workshop'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); } }
+      /* building level 2 (willy.md §13k): an UPGRADE button above the others, the level in the title */
+      const upB = (b, id) => { if (!c.up) return; big(b, c.ubusy ? '...' : c.uother ? T('busy_b') : T('upgrade'), c.uother ? T('onebuild') : cost(c.ucost), c.uok, null);
+        L.label('ctx2', T('up_' + id), W / 2, H / 2 - 300, { size: 26, al: 0.5 }); };
+      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up ? 350 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
+      if (c.k === 'work') { big(b1, T('make_shells'), cost(c.sc) + ' → ' + c.sn, c.shells, 'shotgun');
+        big(b2, c.fleft > 0 ? Math.ceil(c.fleft) + ' ' + T('sec') : T('repair'), c.fleft > 0 ? T('repairing') : c.wear ? cost(c.fc) + ' · ' + c.fdur + ' ' + T('sec') : T('mint'), c.fix, 'mat_nails');
+        title('workshop'); upB(B.act3, 'workshop'); }
+      if (c.k === 'hosp') { big(b1, c.hleft > 0 ? Math.ceil(c.hleft) + ' ' + T('sec') : T('heal'), c.hleft > 0 ? T('healing') : c.heal ? T('free') + ' · ' + Math.ceil(c.hdur) + ' ' + T('sec') : T('full_hp'), c.heal, 'medkit');
+        title('hospital'); upB(B.act3, 'hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
+      if (c.k === 'bup') { upB(b1, c.id); title(c.id); } }
     /* the map from the truck's hood (willy.md §13j, 5a): the painted county map with a pin per location; tap a pin → the briefing (5b) */
     if (ST.mapOpen && SIM.pinMode) { const R = SIM.MAP_RECT, PAPER = [0.96, 0.9, 0.76], INKC = '#3a2418';
       if (L.qaReset) L.qaReset();                                           // the map covers the HUD: qa.mjs checks only what is visible from here
