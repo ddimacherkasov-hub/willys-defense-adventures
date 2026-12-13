@@ -4,7 +4,7 @@ window.STR = window.STR || {};
 STR.en = {
   hint: 'Left thumb: move. Right thumb: hold FIRE. Keys: WASD move, Space fire, 1 medkit, 2 food, 3 reload, 4 swap gun/bat.',
   fire: 'FIRE',
-  jammed: 'JAMMED!',
+  jammed: 'JAMMED!', continue: 'Tap to continue',
   stored: 'STORED', need: 'NOT ENOUGH MATERIALS', mint: 'NOTHING TO FIX', repaired: 'ALL FIXED!', built_workshop: 'WORKSHOP BUILT!',
   map: 'MAP', build: 'BUILD', make_shells: 'SHELLS ×6', repair: 'REPAIR', workshop: 'WORKSHOP', plot_workshop: 'BUILD A WORKSHOP',
   truck_locked: 'Clear the farm first: the truck can wait.', m_plank: 'planks', m_scrap: 'scrap', m_nail: 'nails', m_cloth: 'cloth',
