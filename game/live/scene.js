@@ -208,17 +208,31 @@
       const post = (x, y, tilt, al) => { L.shadow(sx(x) + 6, sy(y) + 2, 22, 8, 0.45 * al); L.sprite('fence_post', 0, 0, { m: M.of(M.t(sx(x), sy(y) + 4), M.r(tilt)), w: PW, h: PH, pivot: [PW / 2, PH], u: { alpha: al } }); };
       const rail = (ax, ay, bx, by, k, al) => { const x0 = sx(ax), y0 = sy(ay) - PH * k, x1 = sx(bx), y1 = sy(by) - PH * k, len = Math.hypot(x1 - x0, y1 - y0) + 6, ang = Math.atan2(y1 - y0, x1 - x0);
         L.sprite('fence_rail', 0, 0, { m: M.of(M.t((x0 + x1) / 2, (y0 + y1) / 2), [Math.cos(ang), Math.sin(ang), 0, 1, 0, 0]), w: len, h: RH, pivot: [len / 2, RH / 2], u: { alpha: al } }); };
+      /* the barricade (wall_h / wall_broken art): its painted base line (asset px) is stretched along the section, the planks stay upright */
+      const WB = [65, 843, 778, 628], WH = 138 / 660;
+      const wall = (spr, f, al, hk = 1) => { let [ax, ay] = f.a, [bx, by] = f.b; if (bx < ax) [ax, ay, bx, by] = [bx, by, ax, ay];
+        const A0 = ASSETS[spr], dx = sx(bx) - sx(ax), dy = sy(by) - sy(ay), ux = WB[2] - WB[0], uy = WB[3] - WB[1];
+        const wh = WH * hk, Ax = dx / ux, Ay = (dy - uy * wh) / ux;   /* ux·A + uy·B = D, with B = (0, WH) upright */
+        L.shadow(sx(f.x) + 8, sy(f.y) + 4, Math.abs(dx) / 2 + 30, Math.abs(dy) / 2 + 14, 0.5 * al);
+        L.sprite(spr, 0, 0, { m: M.of(M.t(sx(ax), sy(ay) + 6), [Ax, Ay, 0, wh, 0, 0]), w: A0.w, h: A0.h, pivot: [WB[0], WB[1]], u: { alpha: al } }); };
+      /* a steep section (going into the screen) would be a sliver: lay it as short face-on pieces stepping down the line */
+      const wallAt = (spr, f, al, hk) => { const [ax, ay] = f.a, [bx, by] = f.b, dx = bx - ax, dy = by - ay;
+        if (Math.abs(dy) <= Math.abs(dx) * 0.8) { Y.push([wallKey(f), () => wall(spr, f, al, hk)]); return; }
+        const n = Math.max(2, Math.round(Math.hypot(dx, dy) / 62)), hw = 46;
+        for (let j = 0; j < n; j++) { const q = (j + 0.5) / n, cx = ax + dx * q, cy = ay + dy * q, g = { a: [cx - hw, cy + 0.15 * hw], b: [cx + hw, cy - 0.15 * hw], x: cx, y: cy };
+          Y.push([wallKey(f, cy), () => wall(spr, g, al, hk)]); } };
+      const wallKey = (f, yy) => { const [ax, ay] = f.a, [bx, by] = f.b, ex = bx - ax, ey = by - ay, u = ((ST.x - ax) * ex + (ST.y - ay) * ey) / (ex * ex + ey * ey), y1 = yy != null ? yy : Math.max(ay, by);
+        if (u < -0.05 || u > 1.05 || SIM.segDist(f, ST.x, ST.y) > 220) return y1;
+        const sgn = (ex >= 0 ? 1 : -1) * (ex * (ST.y - ay) - ey * (ST.x - ax));   /* > 0: the hero is on the inner / south side → in front */
+        return yy != null ? (sgn > 0 ? (ST.y > yy - 60 ? Math.min(y1, ST.y - 1) : y1) : Math.max(y1, ST.y + 1)) : sgn > 0 ? Math.min(y1, ST.y - 1) : Math.max(y1, ST.y + 1); };
       for (const f of V.FENCE) { if (!on(f.x, f.y, 500)) continue; const sec = (ST.fence || [])[f.i], [ax, ay] = f.a, [bx, by] = f.b, len = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(len / 95) + 1);
         const P = []; for (let j = 0; j < n; j++) { const q = j / (n - 1); P.push([ax + (bx - ax) * q, ay + (by - ay) * q]); }
         const job = [].concat(ST.buildT || []).find((b) => b.fence === f.i);
         if (!sec) { Y.push([f.y - 200, () => { for (let j = 0; j < 14; j++) { const q = (j + 0.5) / 14; L.solid(sx(ax + (bx - ax) * q) - 9, sy(ay + (by - ay) * q) - 3, 18, 6, [1, 0.95, 0.8], 0, 0, 0, job ? 0.7 : 0.35); }
-          if (job) { const q = Math.min(1, (GT - job.t0) / job.dur); L.puff(sx(f.x) + 50 * Math.sin(GT * 9), sy(f.y) - 20, 40, DUST, 0.5, GT); for (let j = 0; j < Math.floor(q * n); j++) post(P[j][0], P[j][1], 0, 1); } }]); continue; }
-        if (sec.hp <= 0) { P.forEach(([x, y], j) => { if (j % 2) return; Y.push([y, () => post(x, y, (h1s(f.i * 3 + j) - 0.5) * 0.9, 1)]); });
+          if (job) { const q = Math.min(1, (GT - job.t0) / job.dur); L.puff(sx(f.x) + 50 * Math.sin(GT * 9), sy(f.y) - 20, 40, DUST, 0.5, GT); } }]); if (job) wallAt('wall_h', f, 0.25 + 0.75 * Math.min(1, (GT - job.t0) / job.dur)); continue; }
+        if (sec.hp <= 0) { wallAt('wall_broken', f, 1, 0.42);   /* smashed: low splintered remains + planks on the ground */
           Y.push([f.y - 1, () => ['j_planks', 'j_plank'].forEach((d, j) => base(d, f.x + (j - 0.5) * 80, f.y + 10, ASSETS[d].h * 0.2, { flip: j === 1 }))]); }
-        else { const weak = sec.hp < SIM.K.FENCE.hp * 0.5;
-          P.forEach(([x, y], j) => Y.push([y, () => post(x, y, weak && j % 3 === 1 ? 0.18 : 0, 1)]));
-          for (let j = 0; j + 1 < n; j++) { const [x0, y0] = P[j], [x1, y1] = P[j + 1], ym = Math.max(y0, y1) - 0.5;
-            Y.push([ym, () => { if (!(weak && (j + f.i) % 2 === 0)) rail(x0, y0, x1, y1, 0.66, 1); rail(x0, y0, x1, y1, 0.32, 1); }]); } }
+        else { const weak = sec.hp < SIM.K.FENCE.hp * 0.5; wallAt(weak ? 'wall_broken' : 'wall_h', f, 1); }
         if (sec && sec.hp > 0 && (job || (sec.hp < SIM.K.FENCE.hp && Math.hypot(ST.x - f.x, ST.y - f.y) < 520))) Y.push([f.y + 5, () => { const bx2 = sx(f.x) - 70, by2 = sy(f.y) - PH - 40;
           const q = job ? Math.min(1, (GT - job.t0) / job.dur) : sec.hp / SIM.K.FENCE.hp, c = job ? [0.55, 0.8, 1] : q > 0.5 ? [0.45, 0.85, 0.35] : [0.95, 0.35, 0.25];
           L.rrect(bx2, by2, 140, 16, 8, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx2 + 3, by2 + 3, 134 * q, 10, 5, c, c.map((v) => v * 0.75), 1); }]); } }
