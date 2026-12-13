@@ -30,6 +30,7 @@
       ground: has('ground_gas') ? 'ground_gas' : 'ground_tex', patch: 'asphalt_patch',   // forecourt and highway
       WORLD: { x0: 0, y0: 0, x1: 4800, y1: 2800 },
       START: [520, 1320], TRUCK: [300, 1160],
+      MIX: { shambler: 55, crawler: 15, runner: 30 },   // zombie types in % (zombies.js; willy.md §13j step 6)
       ZONES: [[1500, 1350, 260, 6], [2400, 1050, 320, 8], [2400, 1900, 320, 8], [4050, 1050, 320, 8], [3800, 2000, 300, 6]],
       ROCKS: [[300, 2500, 1.0], [4650, 2550, 0.9]],
       TREES: [[250, 600, 1.0], [4650, 450, 1.1], [1500, 450, 0.9]],
