@@ -46,11 +46,11 @@ ok(N && N.gun === 600 && N.sg === 800 && N.boom === 1000 && N.cont === 450, 'noi
   ok(z.m === 'inv' && z.ny === S.y && z.ny !== m0, 'a newer shot pulls it to the new spot'); }
 // breaking a container is loud, searching a car is quiet
 { const S = at('suburb'), V = SIM.LOCS.suburb, ci = V.CONT.findIndex(([t]) => t === 'box'), [, cx, cy] = V.CONT[ci];
-  S.z.forEach((q) => { q.deadT = 0; }); const z = S.z[0]; Object.assign(z, { deadT: -1, x: cx + 430, y: cy, m: 'idle', hp: 99 });
+  S.z.forEach((q) => { q.deadT = 0; }); const z = S.z[0]; Object.assign(z, { deadT: -1, x: cx + 400, y: cy + 100, m: 'idle', hp: 99 });   // an open spot next to the box (not in a bush)
   Object.assign(S, { x: cx - 2000, y: cy, vx: 0, vy: 0 }); S.cont[ci].hp = 0.1; S.cont[ci].hitT = S.t;
   // break it from afar through the sim's own path: a bullet into it
   S.b.push({ x: cx - 60, y: cy - SIM.CT('box').h * 0.45, vx: 1700, vy: 0, t0: S.t, x0: cx - 60, y0: cy, dmg: 5, crit: 0, kb: 0, rg: 400, sg: 0 }); run(S, 0.1);
-  ok(S.cont[ci].brokeT >= 0 && z.m === 'inv', 'a box broken 430 from a zombie: it comes to check (' + z.m + ')'); }
+  ok(S.cont[ci].brokeT >= 0 && z.m === 'inv', 'a box broken ~420 from a zombie: it comes to check (' + z.m + ')'); }
 { const S = at('suburb'), V = SIM.LOCS.suburb, ci = V.CONT.findIndex(([t]) => t === 'car'), [, cx, cy] = V.CONT[ci];
   S.z.forEach((q) => { q.deadT = 0; }); const z = S.z[0]; Object.assign(z, { deadT: -1, x: cx + 480, y: cy - 200, m: 'idle', hp: 99 });
   Object.assign(S, { x: cx, y: cy + 120, vx: 0, vy: 0 }); run(S, SIM.CT('car').search + 0.5);

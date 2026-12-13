@@ -270,7 +270,23 @@
   const LOCS = { farm: FARM };
   if (typeof window === 'undefined' && typeof require === 'function') {   // node (qa, pack): load every live/loc_*.js next to this file
     try { const fs = require('fs'), path = require('path'); for (const f of fs.readdirSync(__dirname)) if (/^loc_\w+\.js$/.test(f)) require(path.join(__dirname, f)); } catch (e) { /* no files */ } }
-  { const DEFS = root.LOC_DEFS || {}; for (const id in DEFS) { try { const d = typeof DEFS[id] === 'function' ? DEFS[id]({ h1, K }) : DEFS[id]; LOCS[id] = mkLevel(Object.assign({ id }, d)); }
+  /* raid locations' dirt paths (willy.md §13j «стежки»): the same pathMask as the farm's. Where each building's door is on its sprite:
+     [fx, fy] = the door's ground point as a share of the drawn sprite (from its top-left), [nx, ny] = the way the door faces (out of the wall) */
+  const DOORS = { house_a: [0.33, 0.83, -0.35, 0.94], house_b: [0.58, 0.9, -0.67, 0.74], house_c: [0.25, 0.8, -0.28, 0.96], house_d: [0.13, 0.92, -0.58, 0.81],
+    gas_station: [0.33, 0.7, -0.35, 0.94], gas_diner: [0.28, 0.84, -0.4, 0.92], warehouse_b: [0.26, 0.7, -0.37, 0.93], p_cabin: [0.2, 0.68, -0.37, 0.93],
+    warehouse: [0.55, 0.88, 0.3, 0.95], carousel: [0.5, 0.97, 0, 1], circus_tent: [0.66, 0.88, 0.3, 0.95], ferris_wheel: [0.45, 0.97, 0, 1] };
+  /* door(n, x, y, w, h, f) → (k) => the point k px straight out of the door (k 0 = the door itself), as in syncDyn: a path ends …door(150), door(40) */
+  const door = (n, x, y, w, h, f = 0) => { const [fx, fy, nx, ny] = DOORS[n] || [0.5, 1, 0, 1], s = f ? -1 : 1, dx = x + (fx - 0.5) * w * s, dy = y - (1 - fy) * h;
+    return (k) => [Math.round(dx + nx * s * k), Math.round(dy + ny * k)]; };
+  /* wavy(P, amp): a path never runs ruler-straight — long legs get a midpoint pushed sideways a little (deterministic) */
+  const wavy = (P, amp = 60, seed = 0) => { const out = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], [bx, by] = P[i], l = Math.hypot(bx - ax, by - ay);
+      if (l > 320) { const n = Math.min(3, Math.floor(l / 320)); for (let j = 1; j <= n; j++) { const t = j / (n + 1), o = (h1(seed + i * 3.7 + j * 1.3) - 0.5) * 2 * amp;
+        out.push([Math.round(ax + (bx - ax) * t - (by - ay) / l * o), Math.round(ay + (by - ay) * t + (bx - ax) / l * o)]); } }
+      out.push(P[i]); } return out; };
+  { const DEFS = root.LOC_DEFS || {}; for (const id in DEFS) { try { const d = typeof DEFS[id] === 'function' ? DEFS[id]({ h1, K, door, wavy }) : DEFS[id]; const V = LOCS[id] = mkLevel(Object.assign({ id }, d));
+      if (V.PATHS) { V.pathsKey = 'static';   // raid buildings never change: the path mask is made once
+        const near = (x, y, r) => V.PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < r));
+        for (const e of V.DECOR) if (e[5]) for (let k = 0; k < 8 && near(e[1], e[2], 95); k++) e[2] += 40; } }   // litter steps off the paths, as on the farm
     catch (e) { if (typeof console !== 'undefined') console.error('location ' + id + ': ' + e.message); } } }
   let LV = FARM, EXTRA = [], GONE = null;   // GONE: the farm decor cleared away (S.clean)   // the level this step runs in, and solids that come from the save (built buildings)
   const MATS = ['plank', 'scrap', 'nail', 'cloth'];
