@@ -32,19 +32,22 @@
       atk: [{ k: 'charge', min: 250, max: 650, windup: 0.9, len: 700, w: 110, speed: 1000, dmg: 16, cd: 5 },
         { k: 'circle', min: 0, max: 200, windup: 0.85, off: 0, r: 230, dmg: 12, cd: 2.2 }] },
     foreman: { boss: 1, hp: 360, speed: 115, dmg: 16, reach: 140, strike: 0.2, recover: 0.9, r: 48, aggro: 560, look: 2.2, leash: 1200,
-      atk: [{ k: 'shot', min: 250, max: 700, windup: 0.6, n: 1, spread: 0, speed: 600, r: 24, range: 760, dmg: 10, kind: 'brick', cd: 2.6 },
-        { k: 'circle', min: 0, max: 220, windup: 0.8, off: 120, r: 150, dmg: 16, cd: 1.8 }] },
+      atk: [{ k: 'shot', min: 250, max: 700, windup: 0.6, n: 1, spread: 0, speed: 600, r: 24, range: 760, dmg: 9, kind: 'brick', cd: 2.6 },
+        { k: 'circle', min: 0, max: 220, windup: 0.8, off: 120, r: 150, dmg: 13, cd: 1.8 }] },
     bongo: { boss: 1, hp: 360, speed: 120, dmg: 10, reach: 110, strike: 0.2, recover: 0.8, r: 46, aggro: 560, look: 2.2, leash: 1200,
-      atk: [{ k: 'call', min: 0, max: 700, windup: 1.0, n: 3, r: 230, cap: 4, cd: 9 },
+      atk: [{ k: 'call', min: 0, max: 700, windup: 1.0, n: 2, r: 230, cap: 3, cd: 9 },
         { k: 'shot', min: 220, max: 680, windup: 0.7, n: 3, spread: 0.32, speed: 430, r: 26, range: 700, dmg: 8, kind: 'goo', cd: 2.8 },
         { k: 'swipe', min: 0, max: 190, windup: 0.6, len: 200, w: 120, dmg: 10, cd: 1.4 }] },
   };
   // strength per location tier (§6: HP ×1.35, damage ×1.25 per location after the first raid location, tier 1)
   const TIER = { hp: 1.35, dmg: 1.25 };
+  // bosses grow with the tier linearly (balance pass, willy.md §13j): HP +25 %, damage +15 % per tier after the first
+  const BOSS_TIER = { hp: 0.25, dmg: 0.15 };
+  const bmul = (tier) => { const n = Math.max(0, (tier || 1) - 1); return { hp: 1 + BOSS_TIER.hp * n, dmg: 1 + BOSS_TIER.dmg * n }; };
   const mul = (tier) => { const n = Math.max(0, (tier || 1) - 1); return { hp: Math.pow(TIER.hp, n), dmg: Math.pow(TIER.dmg, n) }; };
   // a weighted pick from a location's mix { type: percent }; no mix → shamblers only
   const pickType = (mix, u) => { if (!mix) return 'shambler'; const ks = Object.keys(mix).filter((k) => T[k]), tot = ks.reduce((a, k) => a + mix[k], 0);
     let x = u * tot; for (const k of ks) if ((x -= mix[k]) < 0) return k; return ks[ks.length - 1] || 'shambler'; };
-  root.ZTYPES = { T, TIER, mul, pickType };
+  root.ZTYPES = { T, TIER, mul, pickType, BOSS_TIER, bmul };
   if (typeof module !== 'undefined') module.exports = root.ZTYPES;
 })(typeof window !== 'undefined' ? window : globalThis);
