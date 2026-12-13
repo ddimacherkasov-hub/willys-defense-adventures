@@ -213,6 +213,10 @@
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
+    /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
+    const ZRIG = { runner: 'z_runner', fatty: 'z_fatty', spitter: 'z_spitter', crawler: 'z_crawler', stalker: 'z_stalker', neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo' };
+    const LOCALS = { suburb: ['z_mailman', 'z_housewife'], gas: ['z_mechanic', 'z_clerk'], industrial: ['z_worker'], park: ['z_clown', 'z_mascot'] };
+    const zRig = (z) => { const r = ZRIG[z.t]; if (r && RIGS[r]) return r; const lc = LOCALS[ST.loc]; if (lc && z.kind < 3 && RIGS[lc[z.kind % lc.length]]) return lc[z.kind % lc.length]; return ZN[z.kind]; };
     const ZTINT = { runner: [1, 0.55, 0.45, 0.22], fatty: [0.72, 0.95, 0.4, 0.3], spitter: [0.78, 0.5, 0.98, 0.3], crawler: [0.62, 0.55, 0.42, 0.28],
       neighbor: [1, 0.62, 0.4, 0.45], trucker: [0.45, 0.62, 1, 0.45], foreman: [1, 0.82, 0.15, 0.45], bongo: [1, 0.35, 0.82, 0.5] };   // bosses: until their art (6f)
     for (const z of ST.z) {
@@ -221,7 +225,7 @@
       if (z.m === 'under') { Y.push([z.y - 20, () => { const x = sx(z.x), y = sy(z.y);   /* a crawler waits: a low mound of dug-up earth */
         L.shadow(x, y, 36, 11, 0.35); for (let j = 0; j < 4; j++) L.puff(x - 24 + j * 16, y - 4 - 3 * Math.sin(j * 2.1 + z.i), 14 + 4 * rnd(z.i, j), [0.42, 0.33, 0.22], 0.75, z.i + j); }]); continue; }
       Y.push([z.y, () => {
-        const n = ZN[z.kind], x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : z.m === 'inv' ? (z.lt ? 0 : 0.8) : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
+        const n = zRig(z), x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : z.m === 'inv' ? (z.lt ? 0 : 0.8) : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
         const WU = z.boss && z.atk ? T.atk[z.atk.j].windup : T.windup, wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / WU) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
         const rise = z.m === 'rise' ? Math.min(1, (GT - z.t0) / T.rise) : 1;   // a crawler coming out of the ground
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
@@ -230,7 +234,7 @@
         L.inked(() => rig(n, x, y + 30 * sink + (crawl ? 10 : 0), H0, z.face, { p: z.dist / cycOf(n, ZCYC), run: walk, cyc: cycOf(n, ZCYC), lift: 0.035,
           lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch + dash, fall: dead ? z.face * -1.35 * fall : crawl,
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
-          u: { tint: hit ? [1, 1, 1, 0.75] : (ZTINT[ty] || [1, 1, 1, 0]), alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
+          u: { tint: hit ? [1, 1, 1, 0.75] : (n === ZRIG[ty] ? [1, 1, 1, 0] : ZTINT[ty] || [1, 1, 1, 0]), alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
         if (wind > 0 && ty !== 'spitter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
         if (z.m === 'inv' && !dead) { const a = GT - z.t0, pop = Math.min(1, a / 0.18), fade = z.lt ? Math.max(0, 1 - (GT - z.lt) / 2.5) : 1;   // heard a noise: a "?" over the head (willy.md §13j 6c)

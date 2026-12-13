@@ -1,0 +1,6 @@
+[
+ {"name": "ztypes_sheet", "prompt": "art/prompts/ztypes_sheet.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "zlocals_a", "prompt": "art/prompts/zlocals_a.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "zlocals_b", "prompt": "art/prompts/zlocals_b.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "zbosses", "prompt": "art/prompts/zbosses.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]}
+]

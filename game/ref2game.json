@@ -38,7 +38,9 @@
   "skip": [
    "*_sheet",
    "*_raw",
-   "keyart_*"
+   "keyart_*",
+   "zlocals_*",
+   "zbosses"
   ],
   "max": 2048,
   "walk": {

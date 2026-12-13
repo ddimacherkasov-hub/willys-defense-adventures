@@ -25,16 +25,16 @@
     //   swipe { len, w }: a strip towards the hero      circle { off, r }: a circle `off` ahead (0: around itself)
     //   charge { len, w, speed }: a strip, then it runs along it      lob { r, fly }: a thrown can lands where the hero stood
     //   shot { n, spread, speed, r, range, kind }: visible projectiles      call { n, r }: crawlers rise around the hero
-    neighbor: { boss: 1, hp: 360, speed: 125, dmg: 10, reach: 120, strike: 0.2, recover: 0.8, r: 36, aggro: 560, look: 1.4, leash: 1200,
+    neighbor: { boss: 1, hp: 360, speed: 125, dmg: 10, reach: 120, strike: 0.2, recover: 0.8, r: 36, aggro: 560, look: 1.6, leash: 1200,
       atk: [{ k: 'lob', min: 260, max: 720, windup: 0.6, fly: 1.0, r: 150, dmg: 14, cd: 4.5 },
         { k: 'swipe', min: 0, max: 210, windup: 0.75, len: 230, w: 110, dmg: 10, cd: 1.6 }] },
-    trucker: { boss: 1, hp: 360, speed: 110, dmg: 12, reach: 120, strike: 0.25, recover: 1.0, r: 40, aggro: 560, look: 1.5, leash: 1200,
+    trucker: { boss: 1, hp: 360, speed: 110, dmg: 12, reach: 120, strike: 0.25, recover: 1.0, r: 40, aggro: 560, look: 1.65, leash: 1200,
       atk: [{ k: 'charge', min: 250, max: 650, windup: 0.9, len: 700, w: 110, speed: 1000, dmg: 16, cd: 5 },
         { k: 'circle', min: 0, max: 200, windup: 0.85, off: 0, r: 230, dmg: 12, cd: 2.2 }] },
-    foreman: { boss: 1, hp: 360, speed: 115, dmg: 16, reach: 140, strike: 0.2, recover: 0.9, r: 38, aggro: 560, look: 1.45, leash: 1200,
+    foreman: { boss: 1, hp: 360, speed: 115, dmg: 16, reach: 140, strike: 0.2, recover: 0.9, r: 38, aggro: 560, look: 1.6, leash: 1200,
       atk: [{ k: 'shot', min: 250, max: 700, windup: 0.6, n: 1, spread: 0, speed: 600, r: 24, range: 760, dmg: 10, kind: 'brick', cd: 2.6 },
         { k: 'circle', min: 0, max: 220, windup: 0.8, off: 120, r: 150, dmg: 16, cd: 1.8 }] },
-    bongo: { boss: 1, hp: 360, speed: 120, dmg: 10, reach: 110, strike: 0.2, recover: 0.8, r: 34, aggro: 560, look: 1.4, leash: 1200,
+    bongo: { boss: 1, hp: 360, speed: 120, dmg: 10, reach: 110, strike: 0.2, recover: 0.8, r: 34, aggro: 560, look: 1.6, leash: 1200,
       atk: [{ k: 'call', min: 0, max: 700, windup: 1.0, n: 3, r: 230, cap: 4, cd: 9 },
         { k: 'shot', min: 220, max: 680, windup: 0.7, n: 3, spread: 0.32, speed: 430, r: 26, range: 700, dmg: 8, kind: 'goo', cd: 2.8 },
         { k: 'swipe', min: 0, max: 190, windup: 0.6, len: 200, w: 120, dmg: 10, cd: 1.4 }] },
