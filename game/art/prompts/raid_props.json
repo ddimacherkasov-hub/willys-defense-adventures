@@ -1,0 +1,12 @@
+[
+ {"name": "containers_sheet", "prompt": "art/prompts/containers_sheet.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "cars_sheet", "prompt": "art/prompts/cars_sheet.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "road_h", "prompt": "art/prompts/road_h.txt", "size": "1536x512", "alpha": "key"},
+ {"name": "house_a", "prompt": "art/prompts/house_a.txt", "size": "1024x1024", "alpha": "key"},
+ {"name": "house_b", "prompt": "art/prompts/house_b.txt", "size": "1024x1024", "alpha": "key"},
+ {"name": "gas_station", "prompt": "art/prompts/gas_station.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "warehouse", "prompt": "art/prompts/warehouse.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "shipcont_sheet", "prompt": "art/prompts/shipcont_sheet.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "ferris_wheel", "prompt": "art/prompts/ferris_wheel.txt", "size": "1024x1024", "alpha": "key"},
+ {"name": "circus_tent", "prompt": "art/prompts/circus_tent.txt", "size": "1024x1024", "alpha": "key"}
+]

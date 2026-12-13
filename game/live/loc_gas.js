@@ -5,10 +5,12 @@
   const def = ({ h1 }) => {
     const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
     const HWY = 2250;                                                         // the highway: a long dirt strip at the bottom
-    const DIRT = [[2400, 1250, 1.6], [900, HWY, 1.2], [2000, HWY, 1.2], [3100, HWY, 1.2], [4200, HWY, 1.2], [4000, 950, 0.8]];
+    const DIRT = [[2400, 1250, 1.6], [4000, 950, 0.8]];                     // the forecourt and the garage yard (asphalt)
+    const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33) => { DECOR.push([n, x, y, k, 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 }); };   // a building: sprite + footprint
+    bld('gas_station', 2400, 700, 0.55, 462, 400);                         // the shop, its shelves (cabinets) carried out in front
     // the shop: a row of shelves (cabinets) with boxes, stock crates behind it
     for (let i = 0; i < 5; i++) CONT.push(['cabinet', 2160 + i * 130, 820, i % 2]);
-    [[2150, 560], [2380, 540], [2610, 570]].forEach(([x, y]) => CONT.push(['crate', x, y, 0]));
+    [[1960, 640], [2860, 640], [2880, 480]].forEach(([x, y]) => CONT.push(['crate', x, y, 0]));   // stock crates beside the shop
     for (let i = 0; i < 9; i++) DECOR.push([i % 4 === 2 ? 'fence_broken' : 'fence', 1950 + i * 150, 400, 0.42, 0]);
     // the repair garage: toolboxes along the wall, crates, the stash in the corner
     [[3700, 900], [3860, 870], [4020, 910], [4180, 880]].forEach(([x, y]) => CONT.push(['toolbox', x, y, 0]));
@@ -25,14 +27,15 @@
     for (let i = 0; i < 150; i++) DECOR.push([JUNK[Math.floor(h1(i * 11 + 0.3) * JUNK.length)], 200 + h1(i * 11 + 1) * 4400, 500 + h1(i * 11 + 2) * 2100, 0.16 + 0.08 * h1(i * 11 + 3), h1(i * 11 + 4) > 0.5 ? 1 : 0, 1]);
     return {
       name: 'GAS STATION', tier: 2, mood: 'sunset',
-      ground: has('ground_gas') ? 'ground_gas' : 'ground_tex',
+      ground: has('ground_gas') ? 'ground_gas' : 'ground_tex', patch: 'asphalt_patch',   // forecourt and highway
       WORLD: { x0: 0, y0: 0, x1: 4800, y1: 2800 },
       START: [520, 1320], TRUCK: [300, 1160],
       ZONES: [[1500, 1350, 260, 6], [2400, 1050, 320, 8], [2400, 1900, 320, 8], [4050, 1050, 320, 8], [3800, 2000, 300, 6]],
       ROCKS: [[300, 2500, 1.0], [4650, 2550, 0.9]],
       TREES: [[250, 600, 1.0], [4650, 450, 1.1], [1500, 450, 0.9]],
       GAS: [[2100, 1260], [2300, 1250], [2500, 1260], [2700, 1250], [3600, 960], [1450, 2000]],   // the pumps: one shot sets off the row
-      DIRT, DECOR, CONT,
+      ROADS: [[-2000, 6800, HWY, 340]],                                          // the highway
+      DIRT, DECOR, CONT, SOLIDS,
     };
   };
   (root.LOC_DEFS = root.LOC_DEFS || {}).gas = def;

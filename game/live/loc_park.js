@@ -5,6 +5,8 @@
   const def = ({ h1 }) => {
     const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
     const DIRT = [[1400, 1600, 1.2], [2600, 900, 1.3], [2600, 2250, 1.3], [4000, 1000, 1.2], [4000, 2300, 1.2]];   // plazas
+    const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33) => { DECOR.push([n, x, y, k, 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 }); };   // a building: sprite + footprint
+    bld('ferris_wheel', 1650, 1000, 0.684, 480, 640, 0.15); bld('circus_tent', 4750, 2750, 0.494, 422, 430);   // the landmarks
     // arcade hall 1 (top) and 2 (bottom right): two rows of three machines each
     for (const [ox, oy] of [[2300, 780], [3700, 2150]]) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) CONT.push(['arcade', ox + i * 210, oy + j * 260, j]);
     CONT.push(['stash', 2950, 600, 0], ['stash', 4400, 2600, 1]);
@@ -24,14 +26,15 @@
     for (let i = 0; i < 170; i++) DECOR.push([JUNK[Math.floor(h1(i * 17 + 0.5) * JUNK.length)], 200 + h1(i * 17 + 1) * 4800, 500 + h1(i * 17 + 2) * 2500, 0.16 + 0.08 * h1(i * 17 + 3), h1(i * 17 + 4) > 0.5 ? 1 : 0, 1]);
     return {
       name: 'FUNFAIR', tier: 4, mood: 'night',
-      ground: has('ground_park') ? 'ground_park' : 'ground_tex',
+      ground: has('ground_park') ? 'ground_park' : 'ground_tex', patch: 'gravel_patch',   // plazas
       WORLD: { x0: 0, y0: 0, x1: 5200, y1: 3200 },
       START: [560, 1620], TRUCK: [330, 1460],
       ZONES: [[1450, 1650, 280, 7], [2600, 1050, 320, 9], [2600, 2000, 320, 9], [4000, 1250, 320, 9], [4000, 2050, 340, 10]],
       ROCKS: [],
       TREES: [[250, 800, 1.0], [300, 2800, 1.1], [5000, 600, 1.0], [5000, 2900, 1.1], [1800, 2850, 1.0], [3500, 450, 1.0]],
       GAS: [[1800, 1250], [3400, 1400], [2300, 1700], [4500, 1550]],
-      DIRT, DECOR, CONT,
+      ROADS: [[-2000, 1500, 2420, 240]],                                         // the entrance road from the car park
+      DIRT, DECOR, CONT, SOLIDS,
     };
   };
   (root.LOC_DEFS = root.LOC_DEFS || {}).park = def;

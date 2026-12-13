@@ -1,0 +1,9 @@
+[
+ {"name": "ground_suburb", "prompt": "art/prompts/ground_suburb.txt", "size": "1024x1024", "alpha": "none"},
+ {"name": "ground_gas", "prompt": "art/prompts/ground_gas.txt", "size": "1024x1024", "alpha": "none"},
+ {"name": "ground_industrial", "prompt": "art/prompts/ground_industrial.txt", "size": "1024x1024", "alpha": "none"},
+ {"name": "ground_park", "prompt": "art/prompts/ground_park.txt", "size": "1024x1024", "alpha": "none"},
+ {"name": "asphalt_patch", "prompt": "art/prompts/asphalt_patch.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "concrete_patch", "prompt": "art/prompts/concrete_patch.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "gravel_patch", "prompt": "art/prompts/gravel_patch.txt", "size": "1536x1024", "alpha": "key"}
+]

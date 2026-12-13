@@ -3,7 +3,7 @@
 // shadows → Y-SORTED objects (barn, bales, tractor, rocks, trees, gas cans, loot, zombies, dog, hero) → canopies → FX → HUD.
 (function () {
   const S = (window.SCENE = {}), L = LIB, M = L.M, W = SIM.VIEW.W, H = SIM.VIEW.H;
-  S.REPEAT = ['ground_tex', ...Object.keys(window.ASSETS || {}).filter((n) => n.startsWith('ground_') && n !== 'ground_tex')];   // every location's ground tiles (willy.md §13j)
+  S.REPEAT = ['ground_tex', ...Object.keys(window.ASSETS || {}).filter((n) => /^(ground_|road_)/.test(n) && n !== 'ground_tex')];   // every location's ground tiles and road strips (willy.md §13j)
   const ASSETS = window.ASSETS;
   S.programs = () => { L.init(W, H); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
@@ -115,7 +115,12 @@
     const base = (n, x, y, h, o = {}) => { const w = L.hsz(n, h); L.sprite(n, sx(x) - w / 2, sy(y) - h + Math.min(6, 2 + h * 0.012), Object.assign({ w, h }, o)); };   /* sunk a touch so the outline meets the ground */
     L.beginBG([0.45, 0.62, 0.25, 1]);
     { const T = 640; L.sprite(V.ground || 'ground_tex', 0, 0, { w: W, h: H, src: [cx / T, cy / T, (cx + W) / T, (cy + H) / T] }); }
-    for (const [x, y, k] of V.DIRT) if (on(x, y, 900)) { const w = 900 * k, h = L.hsz('dirt_patch', 1) ? w / L.hsz('dirt_patch', 1) : w * 0.6; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
+    /* roads: [x0, x1, y, drawn height, asset?] — a strip that tiles along x (road_h), only the visible part (willy.md §13j) */
+    for (const [x0, x1, y, rh, rn] of V.ROADS || []) { const n = ASSETS[rn] ? rn : 'road_h'; if (!ASSETS[n]) continue; const A = ASSETS[n], tw = rh * A.w / A.h;
+      const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a || sy(y) < -rh || sy(y) > H + rh) continue;
+      L.sprite(n, sx(a), sy(y) - rh / 2, { w: b - a, h: rh, src: [(a - x0) / tw, 0, (b - x0) / tw, 1] }); }
+    /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
+    for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     for (const [n, x, y, k, f, flat] of V.DECOR) if (flat && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f });
@@ -153,7 +158,7 @@
     V.GAS.forEach(([x, y], g) => { if (ST.gas[g] >= 0) return; prop('gas_can', x, y, 62, 26); });
     // raid containers (willy.md §13j): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
     if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y, f], i) => { const c = ST.cont[i]; if (!c || !on(x, y, 400)) return;
-      const A = CART[type] || CART.crate, own = !!ASSETS[A[0]], n = own ? A[0] : A[1], h = DH[type] || 100;
+      const A = CART[type] || CART.crate, alt = type === 'car' && i % 2 && ASSETS.car2 ? 'car2' : A[0], own = !!ASSETS[alt], n = own ? alt : A[1], h = (alt === 'car2' ? 235 : DH[type]) || 100;   // odd cars: the van
       if (c.brokeT >= 0 && type !== 'car') { Y.push([y - 30, () => { const da = GT - c.brokeT;
           ['j_planks', 'j_plank', 'j_scrap'].forEach((d, j) => base(d, x + (j - 1) * h * 0.35, y + (j % 2) * 10, ASSETS[d].h * 0.22, { flip: (i + j) % 2 === 1, u: { alpha: 0.85 } }));
           if (da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }
@@ -301,6 +306,8 @@
       const dot = (x, y, r, c0, c1) => L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1);
       const sx2 = MW / (V.WORLD.x1 - V.WORLD.x0), sy2 = MH / (V.WORLD.y1 - V.WORLD.y0);
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.95);
+      for (const [r0, r1, y, rh] of V.ROADS || []) { const x0 = Math.max(r0, V.WORLD.x0), x1 = Math.min(r1, V.WORLD.x1); if (x1 > x0)   /* roads run past the world edge: clip to the map */
+        L.rrect(px(x0), py(y) - rh * 0.35 * sy2, (x1 - x0) * sx2, Math.max(2, rh * 0.7 * sy2), 2, [0.42, 0.4, 0.44], [0.35, 0.33, 0.37], 0.85); }
       for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
       for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
@@ -483,7 +490,10 @@
     const briefs = SIM.pinMode ? [['brief_suburb', brief('suburb')], ['brief_locked', brief('gas')],
       ['brief_worst', brief('industrial', (s) => Object.assign(s, { hasSg: 1, shells: 0, sgAmmo: 0, cond: 0.1, sgCond: 0.05, batCond: 0.2, hp: 12, med: 0, food: 99 }))]] : [];
     const raids = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id]).map((id) => ['raid_' + id, raid(id)]);
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
+    /* each location's landmark building: the hero stands in front of the first footprint (art check, willy.md §13j step 5) */
+    const lands = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].SOLIDS.some((q) => q.rect)).map((id) => { const s = raid(id), R = SIM.LOCS[id].SOLIDS.find((q) => q.rect);
+      s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };
