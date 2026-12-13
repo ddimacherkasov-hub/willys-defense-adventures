@@ -1,0 +1,3 @@
+[
+ {"name": "survivors_sheet", "prompt": "art/prompts/survivors_sheet.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/willy_anchor.png=the hero"]}
+]

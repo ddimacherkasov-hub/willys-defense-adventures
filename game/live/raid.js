@@ -26,6 +26,10 @@
     // a share of the killed zombies stands at its spot again on every new trip to a visited location (willy.md §13j 6e),
     // like the containers' restock; not the boss, the night ones or Bongo's crawlers
     RETURN: 0.35,
+    // the "rescue a survivor" event (willy.md §13j step 7): chance per raid, zombies around them (guards + tier) in a ring,
+    // no zombie within `clear` and the hero within `join` → they follow; leave with them within `keep` → rescued (+xp);
+    // they call for help when the hero is within `call`. Roles: who they are at the base (the base work is the partner's part)
+    RESCUE: { chance: 0.25, guards: 4, ring: 230, clear: 400, join: 160, keep: 600, call: 1100, xp: 80, roles: ['guard', 'garden', 'medic', 'builder', 'seller'] },
   };
   root.RAID = RAID;
   if (typeof module !== 'undefined') module.exports = RAID;

@@ -355,6 +355,14 @@
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null,
         arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); }]);
+    /* survivors (willy.md §13j step 7): the one calling for help / following you on a raid; the rescued ones by the farm (drawing only) */
+    const SVR = (role) => 's_' + role, SVH = 178;
+    const survivor = (rg, x, y, face, dist, run, wave, id) => { if (!RIGS[rg]) return; L.shadow(x + 5, y + 1, 44, 13, 0.6); L.shadow(x + 2, y + 1, 26, 8, 0.6);
+      L.inked(() => rig(rg, x, y, SVH, face, { p: dist / cycOf(rg, HCYC), run, cyc: cycOf(rg, HCYC), lift: 0.04, lean: 0, aim: null,
+        arm: wave ? -1.1 + 0.5 * Math.sin(GT * 9) : 0.08 * Math.sin(GT * 1.6 + id), u: { tint: [1, 1, 1, 0] }, id: 'sv' + id }), { r: 1.8, col: INK }); };
+    { const RS = ST.resc; if (RS && RS.loc === ST.loc && on(RS.x, RS.y)) Y.push([RS.y, () => survivor(SVR(RS.role), sx(RS.x), sy(RS.y), RS.face, RS.dist, RS.st === 'follow' && RS.mv ? 1 : 0, RS.st === 'wait' && GT - RS.callT < 1.6, 90)]); }
+    if (FARM) (ST.rescued || []).forEach((q, i) => { const x0 = 1350 + i * 115, y0 = 1250 + (i % 2) * 50, x = x0 + 14 * Math.sin(GT * 0.3 + i * 2.1);
+      if (on(x0, y0)) Y.push([y0, () => survivor(SVR(q.role), sx(x), sy(y0), Math.cos(GT * 0.3 + i * 2.1) >= 0 ? 1 : -1, x * 3, 0.25, false, 100 + i)]); });
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
     { const D = ST.dog; Y.push([D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
       L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
@@ -440,6 +448,9 @@
           for (let j = 0; j < 8; j++) { const an = j / 8 * 6.283 + e.t; L.puff(cx + Math.cos(an) * e.r * 0.8, cy + Math.sin(an) * e.r * 0.7 - 20 * q, 22 + 26 * q, DUST, 0.7 * (1 - q), e.t + j); } }
         if (e.at === 'swipe') for (let j = 0; j < 6; j++) { const d = e.len * (j + 1) / 6; L.puff(ex + Math.cos(e.a) * d, ey + Math.sin(e.a) * d - 40 - 30 * q, 16 + 18 * q, [1, 0.95, 0.85], 0.6 * (1 - q), e.t + j); }
         if (e.at === 'charge') for (let j = 0; j < 4; j++) L.puff(ex - Math.cos(e.a) * 30 * j, ey - 10, 30 + 30 * q, DUST, 0.6 * (1 - q), e.t + j); }
+      if ((e.k === 'help' || e.k === 'joined') && a < 1.8 && ST.resc && ST.resc.loc === ST.loc) { const RS = ST.resc, str = T(e.k === 'help' ? 'help' : 'joined'), sz = e.k === 'help' ? 40 : 28;   /* a speech bubble over the survivor */
+        const bx = sx(RS.x), by = sy(RS.y) - SVH - 40 - 8 * Math.min(1, a / 0.2), bw = L.labelW('svb' + e.k, str, { size: sz }) + 36, al = Math.min(1, a / 0.15) * Math.min(1, (1.8 - a) / 0.3);
+        L.rrect(bx - bw / 2, by - sz * 0.8, bw, sz * 1.6, sz * 0.6, [1, 0.98, 0.9], [0.92, 0.86, 0.7], 0.95 * al); L.label('svb' + e.k, str, bx, by, { size: sz, al: 0.5, a: al, col: e.k === 'help' ? '#c0301a' : '#3a2418', out: '#fff4d8' }); }
       if (e.k === 'bossup' && a < 0.6) { const q = a / 0.6; L.ring(ex, ey, 30 + 90 * q, 20 + 60 * q, [1, 0.3, 0.2], 0.8 * (1 - q), 0.1); L.star(ex, ey, 60 * (1 - q * 0.5), [1, 0.5, 0.35], 1 - q); }
       if (e.k === 'cloud' && a < 0.4) { const q = a / 0.4; L.ring(ex, ey - 30, 40 + 160 * q, 24 + 80 * q, [0.6, 1, 0.35], 0.7 * (1 - q), 0.12); }
       if (e.k === 'zdie' && a < 0.5) { const q = a / 0.5; L.ring(ex, ey - 30, 30 + 70 * q, 16 + 30 * q, [1, 0.95, 0.8], 0.6 * (1 - q)); }
@@ -516,7 +527,7 @@
       L.label('mob_t', T('mob'), lx + 432, 110, { size: 28, al: 0, a: 0.9 });
       if (buff) L.glow(lx + 210, 110, 230, [0.5, 1, 0.6], 0.25 + 0.1 * Math.sin(GT * 8), 2); }
     // top centre: clearing progress
-    const ZC = ST.z.filter((z) => !z.night && !z.boss && !z.minion), total = ZC.length, dead = ZC.filter((z) => z.deadT >= 0).length;   /* night zombies, bosses and their crawlers don't count (willy.md §13j 6b, 6d) */
+    const ZC = ST.z.filter(SIM.counts), total = ZC.length, dead = ZC.filter((z) => z.deadT >= 0).length;   /* night zombies, bosses, their crawlers, a survivor's guards don't count (willy.md §13j 6b, 6d, 7): SIM.counts */
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
     { const rt = SIM.raidT ? SIM.raidT(ST, GT) : null, Nn = SIM.NIGHT;   /* the raid clock: time left until night, or NIGHT */
       if (rt !== null && Nn) { const left = Math.max(0, Nn.day + Nn.dusk - rt), isN = left <= 0, dusk = rt > Nn.day && !isN, mm = Math.floor(left / 60), ss = Math.floor(left % 60);
@@ -538,6 +549,11 @@
       const bd = ST.ev.filter((e) => e.k === 'bossdown' && GT - e.t >= 0 && GT - e.t <= 3.5).slice(-1);
       for (const e of bd) { const a = GT - e.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.5), pop = 1 + 0.15 * Math.max(0, 1 - a / 0.25);
         L.label('bossdn', T('boss_down', { name: T('boss_' + e.ty) }), W / 2, H - 230, { size: 46 * pop, al: 0.5, a: al, col: '#ffd23a' }); } }
+    { const dl = (e) => e.t + (e.k === 'joined' ? 1.9 : 0);   /* the rescue event's banners (step 7); "take them to the truck" waits for their THANK YOU bubble */
+      const sb = ST.ev.filter((e) => (e.k === 'helpcall' || e.k === 'joined' || e.k === 'rescued') && GT - dl(e) >= 0 && GT - dl(e) <= 3.2).slice(-1);
+      for (const e of sb) { const a = GT - dl(e), al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5), nm = T('sv_' + e.role);
+        const str = e.k === 'helpcall' ? T('help_call') : e.k === 'joined' ? T('to_truck', { name: nm }) : T('rescued', { name: nm });
+        L.label('svbn', str, W / 2, H / 2 - 210, { size: e.k === 'joined' ? 44 : 56, al: 0.5, a: al, col: e.k === 'rescued' ? '#8dff8a' : '#ffd23a' }); } }
     // top right: minimap (world → box), coins under it
     /* the map of the current location: the minimap and, bigger, the full map (k scales the markers) */
     const drawMap = (mx, my, MW, MH, k) => {
@@ -566,6 +582,8 @@
         L.glow(tx, ty, (16 + 3 * Math.sin(t * 3)) * k, [0.8, 0.45, 1], 0.55, 3); L.rrect(tx - 10 * k, ty - 7.5 * k, 20 * k, 15 * k, 4 * k, [1, 1, 1], [0.9, 0.9, 0.95], 1);
         L.rrect(tx - 8 * k, ty - 5.5 * k, 16 * k, 11 * k, 3 * k, [0.78, 0.42, 1], [0.55, 0.22, 0.85], 1); }
       if (FARM) for (const n of ST.npc) dot(n.x, n.y, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95]);
+      if (ST.resc && ST.resc.loc === ST.loc) { const RS = ST.resc, bl = RS.st === 'wait' ? 0.5 + 0.5 * Math.sin(t * 7) : 1;   /* the survivor (step 7): blinks while waiting */
+        L.glow(px(RS.x), py(RS.y), 20 * k, [1, 0.9, 0.3], 0.8 * bl, 3); dot(RS.x, RS.y, 5.5, [1, 0.92, 0.35], [0.95, 0.7, 0.1]); }
       dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
       L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); };
     { const MW = 360, MH = Math.round(MW * (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0)), mx = W - SAFE - MW, my = 24;
@@ -857,10 +875,20 @@
       s.toasts = []; return ['boss_' + id, s]; }).filter(Boolean);
     const bdown = bossQA.length ? clone(bossQA[0][1]) : null;
     if (bdown) { const b = bdown.z.find((q) => q.boss); Object.assign(b, { deadT: bdown.t - 0.4, m: 'chase', atk: null }); bdown.lobs = []; bdown.ev.push({ k: 'bossdown', t: bdown.t - 0.5, x: b.x, y: b.y - 160, ty: b.t }); }
+    /* the rescue event (willy.md §13j step 7): a survivor calling for help inside a ring of zombies; one following the hero; the farm with all five rescued */
+    const rw = SIM.startRescue && SIM.RAID.RESCUE ? raid('industrial') : null;
+    if (rw) { rw.z.forEach((q) => { q.deadT = 0; }); SIM.startRescue(rw, SIM.LOCS.industrial); const R0 = rw.resc, x = R0.x - 520, y = R0.y + 60;
+      Object.assign(rw, { x, y, vx: 0, vy: 0, faceX: 1, cam: [(x + R0.x) / 2 - W / 2, R0.y - H / 2 - 40] }); R0.callT = rw.t - 0.5; R0.face = -1; rw.ev = rw.ev.filter((e) => e.k !== 'helpcall'); rw.ev.push({ k: 'help', t: rw.t - 0.5, x: R0.x, y: R0.y, role: R0.role }); rw.toasts = []; }
+    const rf = rw ? clone(rw) : null;
+    if (rf) { rf.z.forEach((q) => { if (q.evz) q.deadT = 0; }); const R0 = rf.resc; Object.assign(R0, { st: 'follow', mv: 1, x: rf.x - 120, y: rf.y + 30, face: -1, dist: 37 });
+      rf.faceX = -1; rf.cam = [rf.x - W / 2, rf.y - H / 2]; rf.ev = rf.ev.filter((e) => e.k !== 'help'); rf.ev.push({ k: 'joined', t: rf.t - 2.4, x: R0.x, y: R0.y, role: R0.role }); }   /* the banner after the bubble */
+    const farmR = SIM.RAID.RESCUE ? clone(cleared) : null;
+    if (farmR) { farmR.rescued = SIM.RAID.RESCUE.roles.map((role, id) => ({ id, role, loc: 'gas', trip: 1 })); Object.assign(farmR, { x: 1560, y: 1150, vx: 0, vy: 0, cam: [1560 - W / 2, 1180 - H / 2] });
+      farmR.ev.push({ k: 'rescued', t: farmR.t - 0.8, x: farmR.x, y: farmR.y, role: 'medic' }); farmR.toasts = []; }
     /* each location's landmark building: the hero stands in front of the first footprint (art check, willy.md §13j step 5) */
     const lands = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].SOLIDS.some((q) => q.rect)).map((id) => { const s = raid(id), R = SIM.LOCS[id].SOLIDS.find((q) => q.rect);
       s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ...bossQA, ...(bdown ? [['boss_down', bdown]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ...bossQA, ...(bdown ? [['boss_down', bdown]] : []), ...(rw ? [['rescue_wait', rw], ['rescue_follow', rf], ['farm_rescued', farmR]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };

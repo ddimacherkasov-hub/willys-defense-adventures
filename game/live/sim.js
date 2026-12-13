@@ -150,7 +150,7 @@
   /* the location's mini-boss (willy.md §13j 6d): stands by the gold stash; S.bossK[loc] once it is dead, and then never again */
   const mkBoss = (S, V) => { const B = V.BOSS; if (!B || !ztT(B.t).boss || (S.bossK || {})[V.id] || (S.z || []).some((z) => z.boss)) return null;
     return Object.assign(mkZ({ x: B.x, y: B.y, kind: 3, zone: -1, t: B.t }, (S.z || []).length), { boss: 1, m: 'idle', cd: {}, gcd: 0 }, { hp0: ztT(B.t).hp * zmul().hp }); };
-  const counts = (z) => !z.night && !z.boss && !z.minion;                  // night zombies, the boss and its minions don't count in CLEARED
+  const counts = (z) => !z.night && !z.boss && !z.minion && !z.evz;                  // night zombies, the boss and its minions don't count in CLEARED
   const hidden = (z) => z.m === 'under';                                   // a crawler still under the ground: not a target, not solid
   // containers of a location (willy.md §13j): CONT = [[type, x, y, flip]]; state per container: hp, brokeT, srch (car search), rs (restocked)
   const CT = (type) => (LOOT && LOOT.C[type]) || { hp: 1, rolls: 0, r: 30, h: 80, t: {} };
@@ -172,9 +172,9 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qc', 'blood', 'sound', 'music', 'intro', 'introT', 'introF']) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qc', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
-    if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
+    if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
     n.npc.forEach((q) => { q.x = q.tx; q.y = q.ty; }); n.talk = []; n.lines = [];
     Object.assign(n, { hp: maxHP(n) / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; return n; };
@@ -333,6 +333,32 @@
     if (z.m === 'chase' || z.m === 'windup' || z.m === 'idle') z.face = (z.m === 'windup' ? Math.sign(Math.cos(z.atk.a)) : Math.sign(dx)) || z.face;
     return [vx, vy];
   }
+  /* ---- the "rescue a survivor" event (willy.md §13j step 7) ---- */
+  const RES = (RAID && RAID.RESCUE) || null;
+  function startRescue(S, V) {
+    const B = V.BOSS, zs = V.ZONES.filter(([x, y]) => Math.hypot(x - V.START[0], y - V.START[1]) > 900 && (!B || Math.hypot(x - B.x, y - B.y) > 700));
+    if (!zs.length) return; const [x, y] = zs[Math.floor(h1(S.trip * 3.7 + V.id.length * 1.3 + 0.21) * zs.length) % zs.length];
+    const have = new Set((S.rescued || []).map((q) => q.role)), order = RES.roles.slice().sort((a, b) => h1(a.length * 1.7 + S.trip) - h1(b.length * 1.7 + S.trip));
+    const role = V.id === 'gas' && !have.has('seller') ? 'seller' : order.find((r) => !have.has(r)) || order[0];   // the seller first at the gas station (§9a)
+    const n = RES.guards + (V.tier || 1), W = V.WORLD;
+    for (let k = 0; k < n; k++) { const a = k * 6.283 / n + h1(S.trip + k) * 0.5; let ty = ZT ? ZT.pickType(V.MIX, h1(S.trip * 1.9 + k * 4.1)) : 'shambler'; if (ty === 'crawler') ty = 'shambler';
+      const z = Object.assign(mkZ({ x: Math.max(W.x0 + 60, Math.min(W.x1 - 60, x + Math.cos(a) * RES.ring)), y: Math.max(W.y0 + 200, Math.min(W.y1 - 40, y + Math.sin(a) * RES.ring / 1.15)), kind: k % 5, zone: -1, t: ty }, S.z.length), { evz: 1 });
+      collide(z, ztT(ty).r); S.z.push(z); }
+    S.resc = { loc: V.id, trip: S.trip, role, x, y, st: 'wait', t0: S.t, callT: -9, face: 1, dist: 0, mv: 0 };
+    S.ev.push({ k: 'helpcall', t: S.t + 0.4, x, y, role }); }
+  function rescueStep(S, t, down) { const RS = S.resc; if (!RS || RS.loc !== S.loc) return;
+    const dh = Math.hypot(S.x - RS.x, (S.y - RS.y) * 1.15);
+    if (RS.st === 'wait') { RS.face = Math.sign(S.x - RS.x) || RS.face;
+      if (!down && dh < RES.call && t - RS.callT > 3.5) { RS.callT = t; S.ev.push({ k: 'help', t, x: RS.x, y: RS.y, role: RS.role }); }
+      const near = S.z.some((z) => alive(z) && !hidden(z) && Math.hypot(z.x - RS.x, (z.y - RS.y) * 1.15) < RES.clear);
+      if (!down && !near && dh < RES.join) { RS.st = 'follow'; S.ev.push({ k: 'joined', t, x: RS.x, y: RS.y, role: RS.role }); } }
+    else if (RS.st === 'follow' && !down) { const tx = S.x - (S.faceX || 1) * 110, ty = S.y + 30, dx = tx - RS.x, dy = ty - RS.y, d = Math.hypot(dx, dy);   // follows like the dog
+      if (d > 40) { const sp = Math.min(K.RUN * 1.05, d * 3); RS.x += dx / d * sp * DT; RS.y += dy / d * sp * DT; RS.dist += sp * DT; RS.face = Math.sign(dx) || RS.face; RS.mv = 1; } else RS.mv = 0;
+      collide(RS, 22, true); clampW(RS); } }
+  // leaving a location: a survivor following close by comes along (rescued); one still waiting is lost
+  function rescueLeave(S) { const RS = S.resc; S.resc = null; if (!RS || RS.loc !== S.loc || RS.st !== 'follow' || Math.hypot(RS.x - S.x, RS.y - S.y) > RES.keep) return;
+    (S.rescued = S.rescued || []).push({ id: S.rescued.length, role: RS.role, loc: RS.loc, trip: RS.trip }); gainXP(S, RES.xp, S.t);
+    S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); }
   function bossDown(S, z, t) { (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null;
     S.ev.push({ k: 'bossdown', t, x: z.x, y: z.y - 160, ty: z.t });
     const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1 }))) : [];
@@ -415,7 +441,7 @@
       contLeft: cont ? cont.filter((c) => c.brokeT < 0).length : V.CONT.length, focus, locked: lockedBy(S, id), visited: !!a,
       boss: V.BOSS && ztT(V.BOSS.t).boss ? { t: V.BOSS.t, dead: !!(S.bossK || {})[id] } : null }; };
   function enterLoc(S, id) {
-    const V = LOCS[id]; S.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
+    const V = LOCS[id]; rescueLeave(S); S.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     S.loc = id; LV = V; const a = S.away[id];
     if (!V.home) S.trip = (S.trip || 0) + 1;                               // a new raid: loot seeds and restocks follow the trip number
     Object.assign(S, { rt0: V.home ? null : S.t, duskE: 0, nightE: 0, rfT: 0 });   // the raid clock (willy.md §13j 6b): a new day on every trip
@@ -429,7 +455,8 @@
     if (a && LOOT) S.cont.forEach((c, i) => { if (c.brokeT >= 0 && LOOT.restocks(id, i, S.trip)) Object.assign(c, { hp: CT(V.CONT[i][0]).hp || 0, brokeT: -1, srch: 0, rs: 1 }); });   // someone left stuff (×0.6)
     delete S.away[id];
     const [x, y] = V.START; Object.assign(S, { x, y, vx: 0, vy: 0, b: [], spit: [], clouds: [], lobs: [], rule: null, relT: 0, cam: [x - VIEW.W / 2, y - VIEW.H / 2], camV: [0, 0] });
-    Object.assign(S.dog, { x: x - 90, y: y + 40, vx: 0, vy: 0, m: 'follow' }); }
+    Object.assign(S.dog, { x: x - 90, y: y + 40, vx: 0, vy: 0, m: 'follow' });
+    if (!V.home && RES && h1((LOOT ? LOOT.sid(id) : id.length) * 0.013 + S.trip * 7.31 + 0.77) < RES.chance) startRescue(S, V); }
   const canPay = (st, cost) => Object.keys(cost).every((k) => (st[k] || 0) >= cost[k]);
   const pay = (st, cost) => { for (const k in cost) st[k] -= cost[k]; };
 
@@ -716,6 +743,7 @@
           if (!ok) continue; let ty = h1(t * 9.1 + k) < NIGHT.stalk ? 'stalker' : ZT ? ZT.pickType(LV.MIX, h1(t * 4.4 + k)) : 'shambler'; if (ty === 'crawler') ty = 'shambler';   // they walk in
           const z = mkZ({ x, y, kind: Math.floor(h1(t + k * 2.2) * 5), zone: -1, t: ty }, S.z.length); Object.assign(z, { night: 1, m: 'chase', t0: t }); collide(z, ztT(ty).r);
           S.z.push(z); S.ev.push({ k: 'zcome', t, x, y }); } } }
+    rescueStep(S, t, down);
     // ---- spitter globs fly slowly and visibly; a fatty's cloud hurts while you stand in it (willy.md §6) ----
     if (S.spit && S.spit.length) S.spit = S.spit.filter((g) => { g.x += g.vx * DT; g.y += g.vy * DT; g.d += Math.hypot(g.vx, g.vy) * DT;
       if (!down && Math.hypot(S.x - g.x, (S.y - g.y) * 1.2) < g.r + K.R * 0.6) { hurtHero(S, g.dmg, t, g.x - g.vx * 0.05, g.y - g.vy * 0.05); S.ev.push({ k: 'splat', t, x: g.x, y: g.y, kind: g.kind }); return false; }
@@ -780,6 +808,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
