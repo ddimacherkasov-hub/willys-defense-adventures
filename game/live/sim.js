@@ -285,12 +285,18 @@
   /* door(n, x, y, w, h, f) → (k) => the point k px straight out of the door (k 0 = the door itself), as in syncDyn: a path ends …door(150), door(40) */
   const door = (n, x, y, w, h, f = 0) => { const [fx, fy, nx, ny] = DOORS[n] || [0.5, 1, 0, 1], s = f ? -1 : 1, dx = x + (fx - 0.5) * w * s, dy = y - (1 - fy) * h;
     return (k) => [Math.round(dx + nx * s * k), Math.round(dy + ny * k)]; };
+  /* roadY(P, x): the y of a left → right road polyline at x (for placing things along a curved road; willy.md §13j) */
+  const roadY = (P, x) => { if (x <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (x <= P[i][0]) { const [ax, ay] = P[i - 1], [bx, by] = P[i]; return ay + (by - ay) * (x - ax) / (bx - ax); } return P[P.length - 1][1]; };
+  /* kerb(P, rh, x0, x1, set, seed): weeds along a road's edges and in its cracks → [[name, x, y, H, flip]] (the road left to nature) */
+  const kerb = (P, rh, x0, x1, set, seed = 0) => { const out = []; for (let x = x0, i = 0; x < x1; i++) { const r = (k) => h1(seed + i * 7.31 + k * 1.37), sd = r(1) < 0.5 ? -1 : 1, mid = r(2) < 0.12;
+      out.push([set[Math.floor(r(3) * set.length)], Math.round(x), Math.round(roadY(P, x) + (mid ? (r(4) - 0.5) * rh * 0.3 : sd * (rh * 0.4 + (r(4) - 0.3) * 30))), mid ? 34 + 14 * r(5) : 42 + 30 * r(5), r(6) < 0.5 ? 1 : 0]);
+      x += 120 + 220 * r(7); } return out; };
   /* wavy(P, amp): a path never runs ruler-straight — long legs get a midpoint pushed sideways a little (deterministic) */
   const wavy = (P, amp = 60, seed = 0) => { const out = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], [bx, by] = P[i], l = Math.hypot(bx - ax, by - ay);
       if (l > 320) { const n = Math.min(3, Math.floor(l / 320)); for (let j = 1; j <= n; j++) { const t = j / (n + 1), o = (h1(seed + i * 3.7 + j * 1.3) - 0.5) * 2 * amp;
         out.push([Math.round(ax + (bx - ax) * t - (by - ay) / l * o), Math.round(ay + (by - ay) * t + (bx - ax) / l * o)]); } }
       out.push(P[i]); } return out; };
-  { const DEFS = root.LOC_DEFS || {}; for (const id in DEFS) { try { const d = typeof DEFS[id] === 'function' ? DEFS[id]({ h1, K, door, wavy }) : DEFS[id]; const V = LOCS[id] = mkLevel(Object.assign({ id }, d));
+  { const DEFS = root.LOC_DEFS || {}; for (const id in DEFS) { try { const d = typeof DEFS[id] === 'function' ? DEFS[id]({ h1, K, door, wavy, roadY, kerb }) : DEFS[id]; const V = LOCS[id] = mkLevel(Object.assign({ id }, d));
       if (V.PATHS) { V.pathsKey = 'static';   // raid buildings never change: the path mask is made once
         const near = (x, y, r) => V.PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < r));
         for (const e of V.DECOR) if (e[5]) for (let k = 0; k < 8 && near(e[1], e[2], 95); k++) e[2] += 40; } }   // litter steps off the paths, as on the farm
