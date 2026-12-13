@@ -109,6 +109,8 @@
     let shk = 0;
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue;
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
+      if (e.k === 'bboom' && a < 0.4) shk = Math.max(shk, 10 * (1 - a / 0.4) ** 2);
+      if (e.k === 'bstrike' && (e.at === 'circle' || e.at === 'charge') && a < 0.3) shk = Math.max(shk, 7 * (1 - a / 0.3) ** 2);
       if (e.k === 'hurt' && a < 0.25) shk = Math.max(shk, 6 * (1 - a / 0.25)); }
     const cx = ST.cam[0] + shk * Math.sin(GT * 91), cy = ST.cam[1] + shk * Math.sin(GT * 117);
     const sx = (x) => x - cx, sy = (y) => y - cy, h1s = (v) => { const q = Math.sin(v * 127.1) * 43758.5453; return q - Math.floor(q); };
@@ -136,6 +138,22 @@
       const ex = Math.min(sx(ST.rule.x) - rw, W - sx(ST.rule.x) - rw), edge = ex < 0 ? 0 : Math.min(1, ex / 60);   /* fades out before it slides off screen */
       if (al * edge > 0) { L.label('rule', T(ST.rule.k), sx(ST.rule.x), sy(ST.rule.y) - 260 * drop ** 2, { size: 64, al: 0.5, a: al * edge * (over ? 0.3 : 1), col: '#f4ead2', out: '#3a2418' });   /* see-through when someone walks over it */
         if (a < 0.5 && a > 0.3) L.puff(sx(ST.rule.x), sy(ST.rule.y) + 20, 120 * (a - 0.3) * 5, DUST, 0.5, 3); } }
+
+    /* boss telegraphs on the ground (willy.md §13j 6d): a strip or a circle fills up red during the wind-up (paler while it still
+       aims, solid once locked: step out); a thrown can's landing circle fills while it flies; dust where Bongo's crawlers will rise */
+    { const RED = [1, 0.22, 0.12];
+      const oval = (x, y, r, al) => { if (r > 2) L.rrect(x - r, y - r / 1.15, 2 * r, 2 * r / 1.15, r / 1.15, RED, RED, al); };   // a filled ground ellipse
+      const disc = (x, y, r, q, al) => { oval(x, y, r, 0.12 * al); oval(x, y, r * q, 0.26 * al); L.ring(x, y, r / 0.85, r / 0.85 / 1.15, RED, 0.9 * al, 0.05); };   // the ring peaks at 0.85 of its box
+      const strip = (x, y, a, len, w, q, al) => { L.solid(x, y - w / 2, len, w, RED, a, 0, w / 2, 0.14 * al); if (q > 0.01) L.solid(x, y - w / 2, len * q, w, RED, a, 0, w / 2, 0.26 * al);   // solid(): top-left + pivot
+        for (const sd of [-1, 1]) L.solid(x - Math.sin(a) * sd * w / 2, y + Math.cos(a) * sd * w / 2 - 2, len, 4, RED, a, 0, 2, 0.8 * al); };
+      for (const z of ST.z) { if (!z.boss || z.deadT >= 0 || z.m !== 'windup' || !z.atk) continue;
+        const A = SIM.ztOf(z).atk[z.atk.j], q = Math.min(1, (GT - z.t0) / A.windup), al = q >= 0.4 ? 1 : 0.55, x = sx(z.x), y = sy(z.y);
+        if (A.k === 'swipe' || A.k === 'charge') strip(x, y, z.atk.a, A.len, A.w, q, al);
+        else if (A.k === 'circle') { const [cx, cy] = SIM.circleAt(z, A); disc(sx(cx), sy(cy), A.r, q, al); }
+        else if (A.k === 'lob') disc(sx(z.atk.x), sy(z.atk.y), A.r, 0.1, 0.7);
+        else if (A.k === 'call') z.atk.pts.forEach(([px, py], k) => { disc(sx(px), sy(py), 50, q, 1); L.puff(sx(px), sy(py) - 8, 18 + 24 * q, DUST, 0.65 * q, k + z.i); });
+        else if (A.k === 'shot') for (let k = 0; k < A.n; k++) { const an = z.atk.a + (A.n > 1 ? (k / (A.n - 1) - 0.5) * 2 * A.spread : 0); strip(x, y - 4, an, 300, 20, q, 0.6 * al); } }
+      for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); } }
 
     // ===== shadows, then the Y-sorted world =====
     const Y = [];
@@ -195,7 +213,8 @@
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
-    const ZTINT = { runner: [1, 0.55, 0.45, 0.22], fatty: [0.72, 0.95, 0.4, 0.3], spitter: [0.78, 0.5, 0.98, 0.3], crawler: [0.62, 0.55, 0.42, 0.28] };
+    const ZTINT = { runner: [1, 0.55, 0.45, 0.22], fatty: [0.72, 0.95, 0.4, 0.3], spitter: [0.78, 0.5, 0.98, 0.3], crawler: [0.62, 0.55, 0.42, 0.28],
+      neighbor: [1, 0.62, 0.4, 0.45], trucker: [0.45, 0.62, 1, 0.45], foreman: [1, 0.82, 0.15, 0.45], bongo: [1, 0.35, 0.82, 0.5] };   // bosses: until their art (6f)
     for (const z of ST.z) {
       const dead = z.deadT >= 0, da = dead ? GT - z.deadT : 0; if (dead && da > 1.2) continue; if (!on(z.x, z.y)) continue;
       const T = SIM.ztOf ? SIM.ztOf(z) : SIM.K.Z, ty = z.t || 'shambler', look = T.look || 1;
@@ -203,7 +222,7 @@
         L.shadow(x, y, 36, 11, 0.35); for (let j = 0; j < 4; j++) L.puff(x - 24 + j * 16, y - 4 - 3 * Math.sin(j * 2.1 + z.i), 14 + 4 * rnd(z.i, j), [0.42, 0.33, 0.22], 0.75, z.i + j); }]); continue; }
       Y.push([z.y, () => {
         const n = ZN[z.kind], x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : z.m === 'inv' ? (z.lt ? 0 : 0.8) : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
-        const wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / T.windup) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
+        const WU = z.boss && z.atk ? T.atk[z.atk.j].windup : T.windup, wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / WU) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
         const rise = z.m === 'rise' ? Math.min(1, (GT - z.t0) / T.rise) : 1;   // a crawler coming out of the ground
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
         L.shadow(x + 4, y + 1, 40 * look, 13 * look, 0.58 * (1 - sink)); L.shadow(x + 2, y + 1, 24 * look, 7 * look, 0.55 * (1 - sink));
@@ -213,15 +232,22 @@
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
           u: { tint: hit ? [1, 1, 1, 0.75] : (ZTINT[ty] || [1, 1, 1, 0]), alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
-        if (wind > 0 && ty !== 'spitter') L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
+        if (wind > 0 && ty !== 'spitter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
         if (z.m === 'inv' && !dead) { const a = GT - z.t0, pop = Math.min(1, a / 0.18), fade = z.lt ? Math.max(0, 1 - (GT - z.lt) / 2.5) : 1;   // heard a noise: a "?" over the head (willy.md §13j 6c)
           L.label('zq', '?', x + z.face * 6, y - (ty === 'crawler' ? 90 : 172 * look) - 14 * pop - 4 * Math.sin(GT * 5 + z.i), { size: 46, al: 0.5, a: pop * (0.35 + 0.65 * fade), col: '#ffe08a', out: '#3a2418' }); }
         if (z.m === 'rise') for (let j = 0; j < 5; j++) L.puff(x + (rnd(z.i, j) - 0.5) * 80, y - 10 - 30 * rise * rnd(z.i, j + 7), 18 + 20 * rise, DUST, 0.7 * (1 - rise * 0.6), z.i + j);
       }]); }
     // spitter globs: a green ball in the air with its shadow on the ground (visible, dodgeable)
     for (const g of ST.spit || []) { if (!on(g.x, g.y)) continue; Y.push([g.y, () => { const x = sx(g.x), y = sy(g.y), a = GT - g.t0;
+      if (g.kind === 'brick') { L.shadow(x, y, 20, 8, 0.45); L.solid(x, y - 64, 40, 20, [0.7, 0.3, 0.2], a * 11, 20, 10); L.solid(x, y - 64, 40, 6, [0.5, 0.2, 0.13], a * 11, 20, -4); return; }   // the Foreman's brick
+      const gc = g.kind === 'goo' ? [1, 0.45, 0.85] : [0.55, 1, 0.3];   // Bongo's goo is pink
+      if (g.kind === 'goo') { L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, gc, 0.6, 2.5); L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.95, 0.35, 0.75], 0.95, g.t0 * 10); return; }
       L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, [0.55, 1, 0.3], 0.6, 2.5);
       L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.45, 0.85, 0.2], 0.95, g.t0 * 10); L.puff(x - g.vx * 0.03, y - 64 - g.vy * 0.03, 11, [0.6, 0.95, 0.35], 0.6, g.t0 * 10 + 1); }]); }
+    // a boss's gas can in the air: an arc, its shadow on the ground (willy.md §13j 6d)
+    for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur), gx = l.x0 + (l.x1 - l.x0) * q, gy = l.y0 + (l.y1 - l.y0) * q, hgt = 120 * (1 - q) + 320 * 4 * q * (1 - q);
+      Y.push([gy, () => { const x = sx(gx), y = sy(gy); L.shadow(x, y, 22 * (0.6 + 0.4 * q), 8, 0.5);
+        L.solid(x, y - hgt, 26, 44, [0.85, 0.2, 0.15], q * 14, 13, 22); L.solid(x, y - hgt, 14, 10, [0.75, 0.75, 0.7], q * 14, 7, 28); }]); }
     /* construction (fence sections, buildings, upgrades): a hammer knocks with sparks, a saw cuts with sawdust (willy.md §13m) */
     const GATE = SCENE_GATE;
     /* buildings under construction / upgrade: hidden under a scaffold and a tarp, dust bursts out of it, wood chips fly (willy.md §13m) */
@@ -398,7 +424,19 @@
       if (e.k === 'rise' && a < 0.5) { const q = a / 0.5; L.ring(ex, ey, 30 + 70 * q, 14 + 24 * q, DUST, 0.6 * (1 - q), 0.15); }
       if (e.k === 'spit' && a < 0.25) { const q = a / 0.25; L.puff(ex + e.f * 20, ey - 30, 20 + 20 * q, [0.55, 0.95, 0.3], 0.7 * (1 - q), e.t); }
       if (e.k === 'splat' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 10 + 50 * q;
-        L.puff(ex + Math.cos(an) * d, ey - 10 + Math.sin(an) * d * 0.5, 14 * (1 - q) + 5, [0.45, 0.85, 0.2], 0.8 * (1 - q), e.t + j); } }
+        L.puff(ex + Math.cos(an) * d, ey - 10 + Math.sin(an) * d * 0.5, 14 * (1 - q) + 5, e.kind === 'brick' ? [0.62, 0.42, 0.32] : e.kind === 'goo' ? [0.95, 0.4, 0.8] : [0.45, 0.85, 0.2], 0.8 * (1 - q), e.t + j); } }
+      /* mini-bosses (willy.md §13j 6d): the can's blast, the hit landing, the roar when it notices you */
+      if (e.k === 'bboom' && a < 0.8) { const q = a / 0.8;
+        L.glow(ex, ey - 30, e.r * 1.5 * (1 - q * 0.5), [1, 0.6, 0.2], 1.1 * (1 - q), 2.5);
+        for (let j = 0; j < 10; j++) { const s2 = rnd(e.t, j), an = j / 10 * 6.283, d = 30 + e.r * Math.sqrt(q) * (0.6 + 0.4 * s2);
+          L.puff(ex + Math.cos(an) * d, ey - 30 + Math.sin(an) * d * 0.6 - 60 * q, (34 + 30 * s2) * (0.5 + q), q < 0.25 ? [1, 0.75, 0.3] : [0.25, 0.22, 0.2], 0.8 * (1 - q), e.t + j); }
+        L.ring(ex, ey, 40 + e.r * q, (40 + e.r * q) / 1.15, [1, 0.9, 0.6], 0.8 * (1 - q), 0.08); }
+      if (e.k === 'bstrike' && a < 0.45) { const q = a / 0.45;
+        if (e.at === 'circle') { const cx = sx(e.cx), cy = sy(e.cy); L.ring(cx, cy, e.r * (0.6 + 0.5 * q), e.r * (0.6 + 0.5 * q) / 1.15, [1, 0.95, 0.8], 0.8 * (1 - q), 0.1);
+          for (let j = 0; j < 8; j++) { const an = j / 8 * 6.283 + e.t; L.puff(cx + Math.cos(an) * e.r * 0.8, cy + Math.sin(an) * e.r * 0.7 - 20 * q, 22 + 26 * q, DUST, 0.7 * (1 - q), e.t + j); } }
+        if (e.at === 'swipe') for (let j = 0; j < 6; j++) { const d = e.len * (j + 1) / 6; L.puff(ex + Math.cos(e.a) * d, ey + Math.sin(e.a) * d - 40 - 30 * q, 16 + 18 * q, [1, 0.95, 0.85], 0.6 * (1 - q), e.t + j); }
+        if (e.at === 'charge') for (let j = 0; j < 4; j++) L.puff(ex - Math.cos(e.a) * 30 * j, ey - 10, 30 + 30 * q, DUST, 0.6 * (1 - q), e.t + j); }
+      if (e.k === 'bossup' && a < 0.6) { const q = a / 0.6; L.ring(ex, ey, 30 + 90 * q, 20 + 60 * q, [1, 0.3, 0.2], 0.8 * (1 - q), 0.1); L.star(ex, ey, 60 * (1 - q * 0.5), [1, 0.5, 0.35], 1 - q); }
       if (e.k === 'cloud' && a < 0.4) { const q = a / 0.4; L.ring(ex, ey - 30, 40 + 160 * q, 24 + 80 * q, [0.6, 1, 0.35], 0.7 * (1 - q), 0.12); }
       if (e.k === 'zdie' && a < 0.5) { const q = a / 0.5; L.ring(ex, ey - 30, 30 + 70 * q, 16 + 30 * q, [1, 0.95, 0.8], 0.6 * (1 - q)); }
       if (e.k === 'boom' && a < 0.9) { const q = a / 0.9;
@@ -474,7 +512,7 @@
       L.label('mob_t', T('mob'), lx + 432, 110, { size: 28, al: 0, a: 0.9 });
       if (buff) L.glow(lx + 210, 110, 230, [0.5, 1, 0.6], 0.25 + 0.1 * Math.sin(GT * 8), 2); }
     // top centre: clearing progress
-    const ZC = ST.z.filter((z) => !z.night), total = ZC.length, dead = ZC.filter((z) => z.deadT >= 0).length;   /* night zombies don't count (willy.md §13j 6b) */
+    const ZC = ST.z.filter((z) => !z.night && !z.boss && !z.minion), total = ZC.length, dead = ZC.filter((z) => z.deadT >= 0).length;   /* night zombies, bosses and their crawlers don't count (willy.md §13j 6b, 6d) */
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
     { const rt = SIM.raidT ? SIM.raidT(ST, GT) : null, Nn = SIM.NIGHT;   /* the raid clock: time left until night, or NIGHT */
       if (rt !== null && Nn) { const left = Math.max(0, Nn.day + Nn.dusk - rt), isN = left <= 0, dusk = rt > Nn.day && !isN, mm = Math.floor(left / 60), ss = Math.floor(left % 60);
@@ -487,6 +525,15 @@
       for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
         const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);
         L.label('nightb', T(e.k === 'dusk' ? 'night_coming' : 'night_fall'), W / 2, H / 2 - 210, { size: 64, al: 0.5, a: al, col: e.k === 'dusk' ? '#ffb070' : '#a9c4ff' }); } }
+    /* a boss fighting you (willy.md §13j 6d): its name and HP bar at the bottom centre; when it falls, a banner */
+    { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
+      if (bz) { const bw = 600, bx = W / 2 - bw / 2, by = H - 120, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
+        L.rrect(bx - 14, by - 26, bw + 28, 104, 20, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
+        L.label('bossnm', nm, W / 2, by + 6, { size: 30, al: 0.5, col: '#ffb09a' });
+        L.rrect(bx, by + 32, bw, 30, 12, [0.25, 0.08, 0.07], [0.25, 0.08, 0.07], 0.9); L.rrect(bx + 4, by + 36, (bw - 8) * f, 22, 9, hit ? [1, 0.9, 0.85] : [0.95, 0.25, 0.2], hit ? [1, 0.7, 0.6] : [0.7, 0.1, 0.08], 1); }
+      const bd = ST.ev.filter((e) => e.k === 'bossdown' && GT - e.t >= 0 && GT - e.t <= 3.5).slice(-1);
+      for (const e of bd) { const a = GT - e.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.5), pop = 1 + 0.15 * Math.max(0, 1 - a / 0.25);
+        L.label('bossdn', T('boss_down', { name: T('boss_' + e.ty) }), W / 2, H - 230, { size: 46 * pop, al: 0.5, a: al, col: '#ffd23a' }); } }
     // top right: minimap (world → box), coins under it
     /* the map of the current location: the minimap and, bigger, the full map (k scales the markers) */
     const drawMap = (mx, my, MW, MH, k) => {
@@ -618,11 +665,12 @@
         const row = (id, s, x, y, size = 32, col = INKC) => L.label(id, s, x, y, { size, al: 0, col, out: '#fff4d8' });
         row('b_dg', T('danger'), lx, y0 + 168);
         for (let i = 0; i < 4; i++) L.rrect(lx + 200 + i * 40, y0 + 154, 28, 28, 14, i < info.tier ? [0.9, 0.25, 0.2] : [0.8, 0.74, 0.62], i < info.tier ? [0.65, 0.1, 0.08] : [0.7, 0.64, 0.52], 1);
-        row('b_z', T('b_zombies', { n: info.alive, m: info.total }), lx, y0 + 228);
-        row('b_c', info.visited ? T('cleared_pct', { n: info.pct }) : T('b_new'), lx, y0 + 288);
-        row('b_k', T('b_cont', { n: info.contLeft, m: info.cont }), lx, y0 + 348);
-        row('b_m', T('b_more'), lx, y0 + 418, 30);
-        info.focus.forEach((k, i) => itemIcon(k, lx + 40 + i * 120, y0 + 488, 64));
+        row('b_z', T('b_zombies', { n: info.alive, m: info.total }), lx, y0 + 222);
+        row('b_c', info.visited ? T('cleared_pct', { n: info.pct }) : T('b_new'), lx, y0 + 276);
+        row('b_k', T('b_cont', { n: info.contLeft, m: info.cont }), lx, y0 + 330);
+        if (info.boss) row('b_bs', info.boss.dead ? T('b_boss_dead') : T('b_boss', { name: T('boss_' + info.boss.t) }), lx, y0 + 384, 30, info.boss.dead ? '#3f7a2a' : '#a03a2a');   // willy.md §13j 6d
+        row('b_m', T('b_more'), lx, y0 + 440, 30);
+        info.focus.forEach((k, i) => itemIcon(k, lx + 40 + i * 120, y0 + 504, 64));
         row('b_w', T('b_with'), rx, y0 + 168);
         [['med', ST.med], ['food', ST.food], ...(ST.hasSg ? [['shells', ST.shells + ST.sgAmmo]] : [])].forEach(([k, n], i) => { itemIcon(k, rx + 34 + i * 140, y0 + 236, 54);
           L.label('bw' + k, '×' + n, rx + 70 + i * 140, y0 + 238, { size: 32, al: 0, col: n > 0 ? INKC : '#b04030', out: '#fff4d8' }); });
@@ -793,10 +841,22 @@
       Object.assign(loud, { x, y, vx: 0, vy: 0, faceX: 1, cam: [x - W / 2, y - H / 2 - 40] });   /* past the gun's reach (560), inside the shot's noise (600) */
       [[590, 0], [-585, 40], [300, 440]].forEach(([dx, dy], k) => Object.assign(loud.z[k], { x: x + dx, y: y + dy, deadT: -1, hp: 24, m: 'idle', face: dx > 0 ? -1 : 1 }));
       SIM.step(loud, { fire: 1 }); loud.b = []; for (let k = 0; k < 40; k++) SIM.step(loud, {}); loud.toasts = []; }
+    /* mini-bosses (willy.md §13j 6d): each one mid-telegraph next to the hero, its HP bar at the bottom; and the DOWN banner */
+    const bossQA = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].BOSS).map((id) => { const s = raid(id), b = s.z.find((q) => q.boss); if (!b) return null;
+      s.z.forEach((q) => { if (q !== b) q.deadT = 0; }); const T0 = SIM.ztOf(b), pick = { suburb: 'swipe', gas: 'charge', industrial: 'circle', park: 'call' }[id], j = Math.max(0, T0.atk.findIndex((A) => A.k === pick)), A = T0.atk[j];
+      const x = b.x - (A.k === 'charge' ? 520 : A.k === 'call' ? 380 : 170), y = b.y + 30, an = Math.atan2(y - b.y, x - b.x);
+      Object.assign(s, { x, y, vx: 0, vy: 0, faceX: 1, cam: [(x + b.x) / 2 - W / 2, y - H / 2 - 60] }); b.hp = b.hp0 * 0.62;
+      Object.assign(b, { m: 'windup', t0: s.t - A.windup * 0.6, face: -1, atk: { j, a: an, x, y, hit: 0, pts: A.k === 'call' ? [0, 2.1, 4.2].map((q) => [x + Math.cos(q) * A.r, y + Math.sin(q) * A.r / 1.15]) : undefined } });
+      if (id === 'suburb') s.lobs = [{ x0: b.x, y0: b.y, x1: x - 260, y1: y + 120, t0: s.t - 0.55, dur: 1, r: 150, dmg: 14, i: b.i }];
+      if (id === 'industrial') s.spit = [{ x: b.x - 120, y: b.y - 60, vx: -600, vy: 0, d: 120, r: 24, rg: 760, dmg: 10, t0: s.t - 0.2, kind: 'brick' }];
+      if (id === 'park') s.spit = [-0.32, 0, 0.32].map((d, k) => ({ x: b.x - 140 + 20 * k, y: b.y - 40 + 50 * (k - 1), vx: -430 * Math.cos(d), vy: 430 * Math.sin(d), d: 140, r: 26, rg: 700, dmg: 8, t0: s.t - 0.3, kind: 'goo' }));
+      s.toasts = []; return ['boss_' + id, s]; }).filter(Boolean);
+    const bdown = bossQA.length ? clone(bossQA[0][1]) : null;
+    if (bdown) { const b = bdown.z.find((q) => q.boss); Object.assign(b, { deadT: bdown.t - 0.4, m: 'chase', atk: null }); bdown.lobs = []; bdown.ev.push({ k: 'bossdown', t: bdown.t - 0.5, x: b.x, y: b.y - 160, ty: b.t }); }
     /* each location's landmark building: the hero stands in front of the first footprint (art check, willy.md §13j step 5) */
     const lands = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].SOLIDS.some((q) => q.rect)).map((id) => { const s = raid(id), R = SIM.LOCS[id].SOLIDS.find((q) => q.rect);
       s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ...bossQA, ...(bdown ? [['boss_down', bdown]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };

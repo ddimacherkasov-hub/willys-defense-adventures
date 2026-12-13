@@ -30,6 +30,7 @@
       WORLD: { x0: 0, y0: 0, x1: 5200, y1: 3200 },
       START: [560, 1620], TRUCK: [330, 1460],
       MIX: { shambler: 30, crawler: 10, runner: 20, fatty: 15, spitter: 25 },   // zombie types in % (zombies.js; willy.md §13j step 6)
+      BOSS: { t: 'bongo', x: 4240, y: 2580 },   // the mini-boss (zombies.js; willy.md §13j 6d): Bongo the clown guards the stash behind the far hall
       ZONES: [[1450, 1650, 280, 7], [2600, 1050, 320, 9], [2600, 2000, 320, 9], [4000, 1250, 320, 9], [4000, 2050, 340, 10]],
       ROCKS: [],
       TREES: [[250, 800, 1.0], [300, 2800, 1.1], [5000, 600, 1.0], [5000, 2900, 1.1], [1800, 2850, 1.0], [3500, 450, 1.0]],

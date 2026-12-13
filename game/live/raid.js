@@ -21,6 +21,8 @@
     // noise draws zombies (willy.md §13j step 6c): the radius of each loud sound (the bat and searching a car are quiet);
     // an idle zombie inside walks to the spot at `speed` × its own, looks around `look` s there, gives up after `give` s
     NOISE: { gun: 600, sg: 800, boom: 1000, cont: 450, speed: 0.85, look: 2.5, give: 10 },
+    // a mini-boss killed (willy.md §13j 6d): XP, rolls of the gold-stash table, coins × the location tier; it never comes back
+    BOSS: { xp: 150, rolls: 2, coins: 4 },
   };
   root.RAID = RAID;
   if (typeof module !== 'undefined') module.exports = RAID;

@@ -35,6 +35,7 @@
       WORLD: { x0: 0, y0: 0, x1: 5000, y1: 3000 },
       START: [560, 1560], TRUCK: [330, 1400],
       MIX: { shambler: 80, crawler: 20 },   // zombie types in % (zombies.js; willy.md §13j step 6)
+      BOSS: { t: 'neighbor', x: 4460, y: 2260 },   // the mini-boss (zombies.js; willy.md §13j 6d): Mister Neighbor guards the stash in the last yard
       ZONES: [[1500, 1560, 240, 5], [2600, 1450, 300, 8], [3250, 1900, 300, 8], [4300, 1850, 340, 10]],
       ROCKS: [],
       TREES: [[250, 2600, 1.1], [200, 650, 1.0], [2800, 520, 1.1], [4900, 560, 1.0], [4850, 2780, 1.2], [1450, 2780, 1.0]],
