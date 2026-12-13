@@ -1,0 +1,42 @@
+// Location 4 — INDUSTRIAL ZONE (willy.md §7, §13j: tier 3, dusk). Owned by Denis + Vasily.
+// Four fenced storage yards (pallets of crates, toolbox rows, an office with cabinets), barrels between them, and a far
+// yard with two gold stashes behind the biggest group. Loot focus: scrap, nails, planks.
+(function (root) {
+  const def = ({ h1 }) => {
+    const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
+    const DIRT = [[1600, 900, 1.0], [3000, 900, 1.0], [1600, 2300, 1.0], [3000, 2300, 1.0], [4600, 1600, 1.2], [2300, 1600, 0.8]];
+    const fenceRow = (x0, y, n) => { for (let i = 0; i < n; i++) DECOR.push([i % 4 === 1 ? 'fence_broken' : (i % 2 ? 'fence2' : 'fence'), x0 + i * 150, y, 0.42, 0]); };
+    // yard A and B: pallets of crates, 3 × 2 each
+    for (const ox of [1350, 2750]) { for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) if ((i + j) % 3 !== 2) CONT.push(['crate', ox + i * 200, 790 + j * 210, (i + j) % 2]); fenceRow(ox - 200, 600, 6); }
+    // yard C: a workbench row of toolboxes, boxes of parts
+    for (let i = 0; i < 3; i++) CONT.push(['toolbox', 1300 + i * 250, 2200, 0]);
+    [[1300, 2420], [1600, 2450], [1900, 2410]].forEach(([x, y]) => CONT.push(['box', x, y, 0])); fenceRow(1150, 2640, 6);
+    // yard D: crates and toolboxes
+    [[2800, 2180], [3020, 2200], [3240, 2170]].forEach(([x, y]) => CONT.push(['crate', x, y, 0]));
+    [[2850, 2420], [3080, 2440], [3300, 2410]].forEach(([x, y]) => CONT.push(['toolbox', x, y, 0])); fenceRow(2600, 2640, 6);
+    // the office between the yards
+    [[2250, 1560], [2400, 1590]].forEach(([x, y], i) => CONT.push(['cabinet', x, y, i])); CONT.push(['cabinet', 4700, 820, 0]);
+    // the far yard: stashes, toolboxes, crates; forklifts and vans (cars) parked around
+    CONT.push(['stash', 4750, 1500, 0], ['stash', 4800, 1800, 1]);
+    [[4400, 1350], [4450, 1950]].forEach(([x, y]) => CONT.push(['toolbox', x, y, 0])); [[4300, 1650], [4950, 1650]].forEach(([x, y]) => CONT.push(['crate', x, y, 0]));
+    [[1000, 1250], [3700, 1300], [3700, 2050], [2100, 2950]].forEach(([x, y], i) => CONT.push(['car', x, y, i % 2]));
+    [[1150, 1700], [3600, 700], [4200, 2700], [2000, 600]].forEach(([x, y]) => CONT.push(['trash', x, y, 0]));
+    [[900, 2000], [2500, 1250], [3500, 1600], [4100, 900]].forEach(([x, y]) => CONT.push(['box', x, y, 0]));
+    [[1200, 1450], [2600, 1900], [3900, 1600], [2300, 1050]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
+    const JUNK = ['j_scrap', 'j_wrench', 'j_tyre', 'j_planks', 'j_plank', 'j_can', 'j_bag'];
+    for (let i = 0; i < 170; i++) DECOR.push([JUNK[Math.floor(h1(i * 13 + 0.4) * JUNK.length)], 200 + h1(i * 13 + 1) * 5000, 500 + h1(i * 13 + 2) * 2500, 0.16 + 0.09 * h1(i * 13 + 3), h1(i * 13 + 4) > 0.5 ? 1 : 0, 1]);
+    return {
+      name: 'INDUSTRIAL ZONE', tier: 3, mood: 'dusk',
+      ground: has('ground_industrial') ? 'ground_industrial' : 'ground_tex',
+      WORLD: { x0: 0, y0: 0, x1: 5400, y1: 3200 },
+      START: [520, 1620], TRUCK: [300, 1460],
+      ZONES: [[1600, 1150, 280, 7], [3000, 1150, 300, 8], [1600, 1950, 280, 8], [3000, 1950, 300, 8], [4600, 1650, 360, 9]],
+      ROCKS: [[700, 700, 1.0], [5100, 600, 1.1], [600, 2800, 0.9], [5150, 2900, 1.0]],
+      TREES: [[250, 500, 0.9], [5200, 2300, 1.0]],
+      GAS: [[2300, 1300], [2950, 1650], [4100, 1150], [4100, 2150], [1950, 1650]],   // barrels between the yards
+      DIRT, DECOR, CONT,
+    };
+  };
+  (root.LOC_DEFS = root.LOC_DEFS || {}).industrial = def;
+  if (typeof module !== 'undefined') module.exports = def;
+})(typeof window !== 'undefined' ? window : globalThis);
