@@ -91,6 +91,7 @@
     }, { r: 1.6, col: INK });
   }
 
+  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
   // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
   const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
@@ -145,6 +146,12 @@
       const hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
       Y.push([y, () => base(n, x, y, h, o)]); };
+    /* the pickup sprite (farm truck, raid cars until they get own art): a body shadow + a dark spot where each wheel meets the ground */
+    const truckAt = (x, y, h, flip, o) => { const w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
+      const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
+      { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62 * h / 240, 0.6); }
+      for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6 * h / 240, 10 * h / 240, 0.8); }
+      Y.push([y, () => base('truck', x, y, h, Object.assign({ flip: f < 0 }, o))]); };
     if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1 }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
@@ -164,7 +171,8 @@
           if (da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }
       const hit = GT - c.hitT < 0.12, sh = hit ? 5 * Math.sin(GT * 90) : 0, done = c.brokeT >= 0;
       const tint = hit ? [1, 1, 1, 0.7] : own ? [1, 1, 1, 0] : (A[3] || [1, 1, 1, 0]);
-      prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
+      if (n === 'truck') truckAt(x + sh, y, h, !!f, { u: { tint, alpha: done ? 0.8 : 1 } });
+      else prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
       if (!done && type === 'stash') Y.push([y + 1, () => L.glow(sx(x), sy(y) - h * 0.5, 110, [1, 0.8, 0.3], 0.25 + 0.1 * Math.sin(t * 3 + i), 3)]);
       else if (!done && Math.sin(t * 1.3 + i * 2.1) > 0.97) Y.push([y + 1, () => L.star(sx(x) + h * 0.25, sy(y) - h * 0.85, 18, [1, 0.95, 0.7], (Math.sin(t * 1.3 + i * 2.1) - 0.97) * 33)]);   // a glint: there is loot inside
       if (!done && c.srch > 0) Y.push([y + 2, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
@@ -195,14 +203,11 @@
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
       }]); }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
-    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) { const [x, y] = V.TRUCK, h = 240, w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = V.truckFlip ? -1 : 1;
-      /* contact shadows: under the body, then a dark spot under each wheel (image px of the wheels' ground contact) */
-      const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
-      { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62, 0.6); }
-      for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6, 10, 0.8); }
-      Y.push([y, () => base('truck', x, y, h, { flip: f < 0 })]); }
-    if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500)) continue;
-      if (ST.built && ST.built[p.id]) prop(p.id, p.x, p.y + 30, 300, 220);
+    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
+    if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
+      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7);
+        if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
+          L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bt = ST.buildT && ST.buildT.id === p.id ? Math.min(1, (GT - ST.buildT.t0) / 3) : 0;
         Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h });
           if (bt > 0) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
@@ -274,6 +279,9 @@
       if (e.k === 'repaired' && a < 1.2) L.label('rep', T('repaired'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#8dff8a' });
       if (e.k === 'built' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * q, 40 + 50 * q, DUST, 0.6 * (1 - q), e.t + j);
         L.label('built', T('built_' + e.id), ex, ey - 60 * q, { size: 54, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
+      if (e.k === 'harvest' && a < 1.4) L.label('harv', '+' + e.n + ' ' + T('food_n'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
+      if (e.k === 'baseup' && a < 2) { const q = a / 2; L.glow(ex, ey + 120, 300 * (0.5 + q), [1, 0.85, 0.4], 0.5 * (1 - q), 3);
+        L.label('baseup', T('base_lv') + ' ' + e.lv + '!', ex, ey - 40 * q, { size: 64, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'chit' && a < 0.2) { const q = a / 0.2; for (let j = 0; j < 3; j++) L.puff(ex + (rnd(e.t * 9, j) - 0.5) * 50, ey - 30 * q, 10 + 12 * q, DUST, 0.6 * (1 - q), e.t + j); }
       if (e.k === 'cbreak' && a < 0.7) { const q = a / 0.7;   /* splinters fly, a dust ring; the loot pops out (sim) */
         for (let j = 0; j < 10; j++) { const s = rnd(e.t * 5, j), an = j / 10 * 6.283 + s, d = 20 + 120 * Math.sqrt(q) * (0.5 + s);
@@ -382,6 +390,8 @@
       if (c.k === 'locked') L.label('ctx', T('truck_locked'), W / 2, H / 2 + 160, { size: 34, al: 0.5, col: '#ffd9a0' });
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : T('build'), cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(K.BASE.up), c.ok, 'barn'); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
+        L.label('ctx2', T('up_hint'), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
       if (c.k === 'work') { big(b1, T('make_shells'), cost(K.WORK.shells), c.shells, 'shotgun'); big(b2, T('repair'), cost(K.WORK.fix), c.fix, 'mat_nails');
         L.label('ctx', T('workshop'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); } }
     /* the map from the truck's hood (willy.md §13j, 5a): the painted county map with a pin per location; tap a pin → the briefing (5b) */
@@ -426,7 +436,7 @@
           L.label('bb' + label, label, b.x, b.y, { size: 46, al: 0.5, a: on ? 1 : 0.7 }); };
         bb(SIM.BRIEF.back, T('back'), true, [0.7, 0.55, 0.4], [0.5, 0.37, 0.25]); bb(SIM.BRIEF.go, T('go'), !info.locked, [0.45, 0.8, 0.35], [0.25, 0.58, 0.2]); } }
     else if (ST.mapOpen) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], 0.72);
-      L.label('maptitle', T('map_title'), W / 2, 130, { size: 64, al: 0.5, col: '#ffe27a' });
+      L.label('maptitle', T('map_title'), W / 2, 270, { size: 64, al: 0.5, col: '#ffe27a' });
       for (const c of SIM.mapCards()) { const here = c.id === ST.loc, LV2 = SIM.LOCS[c.id], z = LV2.ZS.length, hw = c.w / 2, hh = c.h / 2, k = c.w / 380;
         const lock = SIM.lockedBy(ST, c.id), pct = Math.round(SIM.clearedOf(ST, c.id) * 100), shake = ST.ev.some((e) => e.k === 'locked' && e.id === c.id && GT - e.t < 0.3) ? 6 * Math.sin(GT * 70) : 0, cx2 = c.x + shake;
         L.shadow(cx2, c.y + hh - 10, hw, 30, 0.4); L.rrect(cx2 - hw, c.y - hh, c.w, c.h, 28 * k, here || lock ? [0.75, 0.7, 0.6] : [1, 0.95, 0.82], here || lock ? [0.6, 0.55, 0.45] : [0.88, 0.78, 0.58], 1);
