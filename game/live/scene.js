@@ -148,11 +148,11 @@
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
       Y.push([key, () => base(n, x, y, h, o)]); };
     /* the pickup sprite (farm truck, raid cars until they get own art): a body shadow + a dark spot where each wheel meets the ground */
-    const truckAt = (x, y, h, flip, o) => { const w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
+    const truckAt = (x, y, h, flip, o, spr = 'truck') => { const w = L.hsz(spr, h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
       const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
       { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62 * h / 240, 0.6); }
       for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6 * h / 240, 10 * h / 240, 0.8); }
-      Y.push([y, () => base('truck', x, y, h, Object.assign({ flip: f < 0 }, o))]); };
+      Y.push([y, () => base(spr, x, y, h, Object.assign({ flip: f < 0 }, o))]); };
     if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1, wall: [[440, 716], [479, 716], [920, 800], [1225, 677], [1265, 677]] }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
@@ -223,7 +223,7 @@
           const q = job ? Math.min(1, (GT - job.t0) / job.dur) : sec.hp / SIM.K.FENCE.hp, c = job ? [0.55, 0.8, 1] : q > 0.5 ? [0.45, 0.85, 0.35] : [0.95, 0.35, 0.25];
           L.rrect(bx2, by2, 140, 16, 8, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx2 + 3, by2 + 3, 134 * q, 10, 5, c, c.map((v) => v * 0.75), 1); }]); } }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
-    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
+    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {}, 'truck_home');   // our pickup is red; raid cars stay blue
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
       if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);
         { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
@@ -447,7 +447,7 @@
         L.label('a_' + b.x, label, b.x, b.y + (icon ? 26 : 0), { size: 28, al: 0.5, a: on ? 1 : 0.6 });
         if (sub) L.label('s_' + b.x, sub, b.x, b.y + b.r + 22, { size: 22, al: 0.5, a: 0.9, col: on ? '#fff4d8' : '#ff9a7a' }); };
       const cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
-      if (c.k === 'map') big(b1, T('map'), null, true, 'truck');
+      if (c.k === 'map') big(b1, T('map'), null, true, 'truck_home');
       if (c.k === 'locked') L.label('ctx', T('truck_locked'), W / 2, H / 2 + 160, { size: 34, al: 0.5, col: '#ffd9a0' });
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
@@ -528,7 +528,7 @@
     if (ST.travel) { const a = GT - ST.travel.t0, al = Math.min(1, a / 0.3) * Math.min(1, (2.4 - a) / 0.35);
       L.rrect(0, 0, W, H, 0, [0.12, 0.09, 0.06], [0.05, 0.04, 0.03], al);
       const to = SIM.LOCS[ST.travel.to], A = ASSETS.truck, iw = 360, ih = iw * A.h / A.w, bx = W / 2 - 300 + 600 * Math.min(1, a / 2.4);
-      L.sprite('truck', bx - iw / 2, H / 2 - 40 - ih / 2 + 4 * Math.sin(a * 30), { w: iw, h: ih, u: { alpha: al } });
+      L.sprite('truck_home', bx - iw / 2, H / 2 - 40 - ih / 2 + 4 * Math.sin(a * 30), { w: iw, h: ih, u: { alpha: al } });
       L.label('ld1', T('driving_to'), W / 2, H / 2 - 260, { size: 34, al: 0.5, a: al });
       L.label('ld2', to ? to.name : '', W / 2, H / 2 - 200, { size: 64, al: 0.5, a: al, col: '#ffe27a' });
       const tips = T('tips').split('|'), tip = tips[Math.floor(ST.travel.t0 * 7) % tips.length];
