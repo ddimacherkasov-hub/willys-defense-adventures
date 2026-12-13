@@ -92,6 +92,7 @@
   }
 
   const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
+  const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
@@ -119,6 +120,10 @@
     L.beginBG([0.45, 0.62, 0.25, 1]);
     { const T = 640; L.sprite(V.ground || 'ground_tex', 0, 0, { w: W, h: H, src: [cx / T, cy / T, (cx + W) / T, (cy + H) / T] }); }
     for (const [x, y, k] of V.DIRT) if (on(x, y, 900)) { const w = 900 * k, h = L.hsz('dirt_patch', 1) ? w / L.hsz('dirt_patch', 1) : w * 0.6; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
+    if (V.PATHS) for (const P of V.PATHS) for (let j = 0; j + 1 < P.length; j++) {   /* dirt paths (willy.md §13p): worn patches along the line */
+      const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 95);
+      for (let k = 0; k < n; k++) { const q = k / n, x = ax + (bx - ax) * q, y = ay + (by - ay) * q; if (!on(x, y, 200)) continue;
+        const r = h1s(x * 0.37 + y * 0.11), w = 230 + 60 * r, h = w * 0.55; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, flip: r > 0.5, u: { alpha: 0.85 } }); } }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
@@ -167,6 +172,12 @@
     V.GAS.forEach(([x, y], g) => { if (ST.gas[g] >= 0) return; prop('gas_can', x, y, 62, 26); });
     // raid containers (willy.md §13j): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
     if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y, f], i) => { const c = ST.cont[i]; if (!c || !on(x, y, 400)) return;
+      if (SIM.CT(type).furn) { const h = SIM.CT(type).h, ins = SIM.inBld(ST.x, ST.y) >= 0 && SIM.inBld(ST.x, ST.y) === SIM.inBld(x, y);   /* furniture is part of the building art (willy.md §13p) */
+        if (c.brokeT >= 0 || !ins) return;
+        if (Math.sin(t * 1.6 + i * 2.1) > 0.9) Y.push([ST.y + 2, () => L.star(sx(x) + 20, sy(y) - h * 0.8, 20, [1, 0.95, 0.7], (Math.sin(t * 1.6 + i * 2.1) - 0.9) * 10)]);   // a glint: something to find
+        if (c.srch > 0) Y.push([ST.y + 3, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
+          L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * Math.min(1, q), 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
+          L.label('srch', T('searching'), sx(x), by - 24, { size: 26, al: 0.5 }); }]); return; }
       const A = CART[type] || CART.crate, own = !!ASSETS[A[0]], n = own ? A[0] : A[1], h = DH[type] || 100;
       if (c.brokeT >= 0 && type !== 'car') { Y.push([y - 30, () => { const da = GT - c.brokeT;
           ['j_planks', 'j_plank', 'j_scrap'].forEach((d, j) => base(d, x + (j - 1) * h * 0.35, y + (j % 2) * 10, ASSETS[d].h * 0.22, { flip: (i + j) % 2 === 1, u: { alpha: 0.85 } }));
@@ -297,6 +308,27 @@
         Y.push([p.y + 31, () => {
           if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
             L.rrect(sx(p.x) - 77, sy(p.y) - 147, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
+    // the cornfield (willy.md §13p): tall stalks sway; whoever walks in them is hidden, the hero's own clump turns see-through
+    if (V.CORN) V.CORN.forEach(([x, y, k], i) => { if (!on(x, y, 300)) return; const h = 250 * k, near = Math.abs(ST.x - x) < 90 && ST.y < y + 10 && ST.y > y - 200;
+      Y.push([y, () => base('corn', x, y, h, { flip: i % 2 === 1, u: { alpha: near ? 0.45 : 1, sway: [0.012, 3, L.ph(t, 2.1, i), 1] } })]); });
+    // walk-in buildings (willy.md §13p): the outside view with a door that swings open; inside, the roof and front walls fade
+    if (V.BLDS) V.BLDS.forEach((g, bi) => { if (!on(g.x, g.y - 250, 900)) return;
+      const st = SCENE_BLD[g.id] || (SCENE_BLD[g.id] = { r: 0, d: 0, t: GT }), dt = Math.max(0, Math.min(0.1, GT - st.t)); st.t = GT;
+      const inside = SIM.inBld(ST.x, ST.y) === bi, D = ST.dog, near = Math.hypot(ST.x - g.door[0], ST.y - g.door[1]) < 170 || (D && Math.hypot(D.x - g.door[0], D.y - g.door[1]) < 130) || inside;
+      st.r += ((inside ? 1 : 0) - st.r) * Math.min(1, dt * 7); st.d += ((near ? 1 : 0) - st.d) * Math.min(1, dt * 6);
+      const art = (n, al, o = {}) => { const A = ASSETS[n]; if (!A || al <= 0.01) return; const c = A.crop, x0 = g.x + (c[0] - g.A.F[0]) * g.s, y0 = g.y + (c[1] - g.A.F[1]) * g.s, w = (c[2] - c[0]) * g.s, h = (c[3] - c[1]) * g.s, k = o.k ?? 1;
+        L.sprite(n, sx(x0 + (g.A.hinge === 'L' ? 0 : w * (1 - k))), sy(y0), { w: w * k, h, u: { alpha: al } }); };   /* raw-art mapping; k squashes the door leaf towards its hinge */
+      Y.push([g.B[1] - 60, () => { const seg = (a, b) => { for (let k = 0; k <= 9; k++) { const p = [a[0] + (b[0] - a[0]) * k / 9, a[1] + (b[1] - a[1]) * k / 9]; L.shadow(sx(p[0]) + 2, sy(p[1]) - 4, 34, 12, 0.4); } };
+        L.shadow(sx((g.L[0] + g.R[0]) / 2) + 10, sy((g.F[1] + g.B[1]) / 2) + 6, (g.R[0] - g.L[0]) * 0.55, (g.F[1] - g.B[1]) * 0.55, 0.45); seg(g.L, g.F); seg(g.F, g.R); }]);
+      if (st.r > 0.01) { Y.push([g.B[1], () => art('bld_' + g.id + '_in', st.r)]); Y.push([g.F[1] + 1, () => art('bld_' + g.id + '_rim', st.r)]);
+        for (const f of g.furn) { const A = ASSETS[f.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
+          Y.push([f.r ? f.y : g.B[1] + 1, () => { if (f.r) L.shadow(sx(f.x) + 6, sy(f.y) - 4, f.w * 0.42, f.w * 0.16, 0.35 * st.r);
+            L.sprite(f.n, sx(f.x) - f.w / 2, sy(f.y) - h, { w: f.w, h, flip: !!f.flip, u: { alpha: st.r } }); }]); } }
+      if (st.r < 0.99) { const P = [g.L, g.F, g.R]; let wy = null;   /* sorted by its front wall line, see-through while the hero is behind it */
+        for (let j = 0; j < 2; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1]; if (ST.x >= ax && ST.x <= bx) wy = ay + (by - ay) * (ST.x - ax) / (bx - ax); }
+        const front = wy != null && ST.y >= wy - 4, behind = wy != null && !front && !inside && ST.y > g.B[1] - 380 * g.s / 0.75, a = (1 - st.r) * (behind ? 0.55 : 1);
+        Y.push([front ? Math.min(g.F[1], ST.y - 1) : g.F[1], () => { art('bld_' + g.id, a); if (st.d > 0.01) { art('bld_' + g.id + '_doorway', a * Math.min(1, st.d * 3)); art('bld_' + g.id + '_door', a, { k: Math.cos(st.d * 1.3) }); } }]); } });
+    if (FARM && SIM.WATER_TOWER) { const [x, y] = SIM.WATER_TOWER; prop('bld_watertower', x, y, 700, 120); }   // the water tower: a landmark (willy.md §13p)
     // the shotgun waiting on the ground (willy.md §13g)
     if (FARM && ST.sgItem && on(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const [x0, y0] = SIM.SG_SPOT; Y.push([y0, () => { const x = sx(x0), y = sy(y0), A = ASSETS.shotgun, w = 120, h = w * A.h / A.w, b = 4 + 4 * Math.sin(t * 3);
       L.shadow(x, y + 2, 60, 12, 0.45); L.glow(x, y - 20 - b, 90, [1, 0.8, 0.35], 0.3 + 0.12 * Math.sin(t * 4), 3);
@@ -366,8 +398,8 @@
       if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 0.6) { const q = a / 0.6, b = SIM.BAG_BTN, x0 = ex, y0 = ey - 30, k = q * q;   /* the material flies into the backpack */
         const A = ASSETS[MATTX[e.item]], ih = 46 * (1 - 0.4 * q), iw = ih * A.w / A.h, fx = x0 + (b.x - x0) * k, fy = y0 + (b.y - y0) * k - 160 * Math.sin(Math.PI * q);
         L.sprite(MATTX[e.item], fx - iw / 2, fy - ih / 2, { w: iw, h: ih, u: { alpha: 1 - Math.max(0, q - 0.85) / 0.15 } }); }
-      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 1.1) { const q = a / 1.1; const row = ST.ev.filter((o) => o.k === 'collect' && o.item && SIM.MATS.includes(o.item) && o.t < e.t && e.t - o.t < 1.1).length;   /* several pickups stack up */
-        L.label('got' + (e.n || 1) + e.item, '+' + (e.n || 1) + ' ' + T('m_' + e.item), ex, ey - 40 - 70 * q - 42 * row, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#8dff8a' }); }
+      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 1.1) { const q = a / 1.1; const row = ST.ev.filter((o, oi) => o.k === 'collect' && o.item && SIM.MATS.includes(o.item) && (o.t < e.t || (o.t === e.t && oi < ST.ev.indexOf(e))) && e.t - o.t < 1.1).length;   /* several pickups stack up */
+        L.label('got' + row + (e.n || 1) + e.item, '+' + (e.n || 1) + ' ' + T('m_' + e.item), ex, ey - 40 - 70 * q - 42 * row, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#8dff8a' }); }
       if (e.k === 'bagfull' && a < 1.4) { const q = a / 1.4; L.label('bagfull', T('bag_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
       if (e.k === 'dropped' && a < 1.2) { const q = a / 1.2; L.puff(ex, ey + 110, 40 + 30 * q, DUST, 0.5 * (1 - q), e.t);
         L.label('dr' + e.n + e.item, '-' + e.n + ' ' + T('m_' + e.item), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffd9a0' }); }
@@ -431,7 +463,7 @@
       L.label('mob_t', T('mob'), lx + 432, 110, { size: 28, al: 0, a: 0.9 });
       if (buff) L.glow(lx + 210, 110, 230, [0.5, 1, 0.6], 0.25 + 0.1 * Math.sin(GT * 8), 2); }
     // top centre: clearing progress
-    const total = ST.z.length, dead = ST.z.filter((z) => z.deadT >= 0).length;
+    const total = ST.z.filter((z) => !z.outer).length, dead = ST.z.filter((z) => !z.outer && z.deadT >= 0).length;   // the 39 of the farm (the new fields' zombies are extra, willy.md §13p)
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
     // top right: minimap (world → box), coins under it
     /* the map of the current location: the minimap and, bigger, the full map (k scales the markers) */
@@ -441,6 +473,11 @@
       const sx2 = MW / (V.WORLD.x1 - V.WORLD.x0), sy2 = MH / (V.WORLD.y1 - V.WORLD.y0);
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.95);
       for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
+      if (V.PATHS) for (const P of V.PATHS) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 250);   /* paths, the cornfield, the buildings (willy.md §13p) */
+        for (let q = 0; q <= n; q++) L.rrect(px(ax + (bx - ax) * q / n) - 3 * k, py(ay + (by - ay) * q / n) - 3 * k, 6 * k, 6 * k, 3 * k, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.75); }
+      if (V.CORN && V.CORN.length) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of V.CORN) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+        L.rrect(px(x0), py(y0 - 100), (x1 - x0) * sx2, (y1 - y0 + 100) * sy2, 4 * k, [0.85, 0.72, 0.3], [0.7, 0.58, 0.22], 0.8); }
+      if (V.BLDS) for (const g of V.BLDS) L.rrect(px(g.L[0]), py(g.B[1]), (g.R[0] - g.L[0]) * sx2, Math.max(8 * k, (g.F[1] - g.B[1]) * sy2), 3 * k, [0.7, 0.5, 0.35], [0.5, 0.32, 0.2], 1);
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
       for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
       if (FARM && V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec) continue; const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]);

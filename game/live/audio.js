@@ -2,7 +2,7 @@
 // willy.md §13c, §13l. AUDIO.unlock() on the first touch/key (iOS); AUDIO.update(S) once per frame after the sim steps.
 (function (root) {
   let ctx = null, master = null, sfx = null, mus = null, amb = null, noiseBuf = null, seen = new WeakSet(), lastS = null;
-  const st = { menu: null, swingT: -9, hammer: 0, saw: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
+  const st = { fs: 0, menu: null, swingT: -9, hammer: 0, saw: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
   const rnd = (() => { let x = 12345; return () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
 
   function unlock() {
@@ -40,6 +40,12 @@
 
   // ---- the sounds, one per sim event ----
   const SND = {
+    // footsteps by surface (willy.md §13p): one short thud plus the surface's texture
+    step: (d, e, S) => { const s = surface(S, e), p = (st.fs ^= 1) ? 1 : 0.92;
+      if (s === 'wood') { tone(d, { type: 'triangle', f0: 150 * p, f1: 90, dur: 0.07, vol: 0.22 }); noise(d, { dur: 0.05, vol: 0.12, f0: 900 * p, q: 3 }); }
+      else if (s === 'stone') { noise(d, { dur: 0.05, vol: 0.2, type: 'highpass', f0: 2400 * p }); noise(d, { t: 0.02, dur: 0.07, vol: 0.12, f0: 3600, q: 2 }); tone(d, { f0: 120, f1: 70, dur: 0.05, vol: 0.1 }); }
+      else if (s === 'dirt') { noise(d, { dur: 0.09, vol: 0.45, type: 'lowpass', f0: 900 * p, f1: 300 }); noise(d, { t: 0.01, dur: 0.06, vol: 0.16, f0: 2000, q: 1.5 }); tone(d, { f0: 110 * p, f1: 60, dur: 0.06, vol: 0.14 }); }
+      else { noise(d, { dur: 0.12, vol: 0.3, f0: 3200 * p, f1: 1800, q: 0.8, a: 0.02 }); noise(d, { dur: 0.06, vol: 0.25, type: 'lowpass', f0: 500 }); } },
     shot: (d, e) => { if (e.sg) { noise(d, { dur: 0.35, vol: 0.65, type: 'lowpass', f0: 2600, f1: 300 }); tone(d, { f0: 110, f1: 40, dur: 0.3, vol: 0.5 }); }
       else { noise(d, { dur: 0.14, vol: 0.6, f0: 1800, f1: 700, q: 0.7 }); tone(d, { f0: 160, f1: 55, dur: 0.12, vol: 0.5 }); noise(d, { t: 0.01, dur: 0.05, vol: 0.25, type: 'highpass', f0: 5000 }); } },
     reload: (d) => { noise(d, { dur: 0.04, vol: 0.35, type: 'highpass', f0: 3000 }); noise(d, { t: 0.12, dur: 0.18, vol: 0.15, f0: 1500, f1: 3000, q: 2 }); },
@@ -94,7 +100,7 @@
       for (let i = 0; i < n; i++) { const f = base * (0.85 + 0.35 * rnd()), t = i * 0.085;
         tone(d, { type: 'triangle', f0: f, f1: f * (0.9 + 0.2 * rnd()), t, dur: 0.07, vol: 0.15, a: 0.01 }); noise(d, { t, dur: 0.05, vol: 0.04, f0: base * 6, q: 3 }); } },
   };
-  const THROTTLE = { docheal: 0.6, collect: 0.05, hit: 0.03, groan: 0.5, step: 99, chain: 99 };
+  const THROTTLE = { docheal: 0.6, collect: 0.05, hit: 0.03, groan: 0.5, chain: 99 };
 
   // ---- music: a quiet finger-picked guitar (Karplus-Strong plucks rendered once into buffers) ----
   let PL = {};
@@ -113,6 +119,12 @@
       PAT.forEach((k, i) => pluck(k === 0 ? ch[0] : ch[k], T0 + i * e8 + (i % 2 ? 0.012 : 0), k === 0 ? 0.5 : 0.28));
       st.nextBar += e8 * 8; st.bar++; } }
 
+  const SIMOK = () => root.SIM && root.SIM.lv;
+  function surface(S, e) { if (e && e.s) return e.s; if (!SIMOK() || !S || !e) return 'grass'; const V = root.SIM.lv(S);
+    if (V.BLDS) { const i = root.SIM.inBld ? root.SIM.inBld(e.x, e.y) : -1; if (i >= 0) { const id = V.BLDS[i].id; return id === 'cellar' || id === 'greenhouse' ? 'stone' : 'wood'; } }
+    for (const pl of V.PATHS || []) for (let i = 1; i < pl.length; i++) if (root.SIM.segDist({ a: pl[i - 1], b: pl[i] }, e.x, e.y) < 55) return 'dirt';
+    for (const [x, y, k] of V.DIRT || []) if (Math.hypot((e.x - x) / (380 * k), (e.y - y) / (210 * k)) < 1) return 'dirt';
+    return 'grass'; }
   function update(S) {
     if (!ctx || !S) return; if (ctx.state === 'suspended') return;
     if (S !== lastS) { lastS = S; for (const e of S.ev) seen.add(e); st.menu = S.menu; st.swingT = S.swingT; }   // a new game / a loaded save: do not replay its old events
@@ -144,5 +156,5 @@
     noiseBuf = ctx.createBuffer(1, 88200, 44100); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     SND[k](out(1, 0), Object.assign({ k, x: 0, y: 0, who: 1, key: 'mec1', i: 2, item: 'coin' }, e || {}), {}); const r = await ctx.startRendering(); [ctx, sfx, noiseBuf] = save;
     const b = r.getChannelData(0); let pk = 0, ss = 0, n = 0; for (const v of b) { pk = Math.max(pk, Math.abs(v)); ss += v * v; if (Math.abs(v) > 0.01) n++; } return { peak: +pk.toFixed(3), rms: +Math.sqrt(ss / b.length).toFixed(4), dur: +(n / 44100).toFixed(2) }; }
-  root.AUDIO = { probe, unlock, update, get ctx() { return ctx; }, get master() { return master; } };
+  root.AUDIO = { probe, surface, unlock, update, get ctx() { return ctx; }, get master() { return master; } };
 })(typeof window !== 'undefined' ? window : globalThis);

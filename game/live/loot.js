@@ -17,7 +17,14 @@
     toolbox: { hp: 60,  rolls: 2, r: 32, h: 70,  t: { coin: 10, scrap: 35, nail: 40, shells: 15 } },
     arcade:  { hp: 72,  rolls: 2, r: 40, h: 190, t: { coin: 85, scrap: 15 } },
     car:     { search: 2, rolls: 3, r: 95, h: 150, t: { coin: 20, scrap: 30, cloth: 15, food: 10, med: 10, shells: 15 } },
-    stash:   { hp: 120, rolls: 4, r: 40, h: 100, t: { coin: 15, plank: 15, scrap: 15, nail: 20, cloth: 10, med: 15, shells: 10 } } };
+    stash:   { hp: 120, rolls: 4, r: 40, h: 100, t: { coin: 15, plank: 15, scrap: 15, nail: 20, cloth: 10, med: 15, shells: 10 } },
+    // furniture inside walk-in buildings (willy.md §13p): drawn as part of the building art, searched by standing next to it
+    f_table:    { furn: 1, search: 1.2, rolls: 1, r: 40, h: 90,  t: { food: 55, coin: 15, med: 5, none: 25 } },
+    f_cupboard: { furn: 1, search: 1.6, rolls: 2, r: 34, h: 170, t: { food: 40, med: 15, cloth: 10, coin: 10, none: 25 } },
+    f_shelf:    { furn: 1, search: 1.6, rolls: 2, r: 30, h: 170, t: { nail: 30, scrap: 20, coin: 15, cloth: 10, shells: 5, none: 20 } },
+    f_bed:      { furn: 1, search: 1.4, rolls: 1, r: 50, h: 70,  t: { cloth: 40, coin: 30, med: 10, none: 20 } },
+    f_bench:    { furn: 1, search: 1.6, rolls: 2, r: 40, h: 100, t: { nail: 30, scrap: 30, plank: 20, shells: 5, none: 15 } },
+    f_hay:      { furn: 1, search: 1.2, rolls: 1, r: 40, h: 80,  t: { food: 45, cloth: 15, coin: 10, none: 30 } } };
   // what each location has more of: multiplies the item's weight before the roll
   const FOCUS = { farm: {}, suburb: { cloth: 1.5, food: 1.5, med: 1.3 }, gas: { scrap: 1.5, shells: 1.5, coin: 1.2 },
     industrial: { scrap: 1.6, nail: 1.8, plank: 1.5 }, park: { coin: 1.8, cloth: 1.4 } };

@@ -5,7 +5,7 @@
   const DT = 1 / 120, L = 16.0;
   // view: 1080 tall, as wide as the phone (no black side bars); the page sets WDA_AR before loading the sim
   const AR = Math.max(1.6, Math.min(2.25, (typeof window !== 'undefined' && window.WDA_AR) || 16 / 9));
-  const VIEW = { W: 2 * Math.round(1080 * AR / 2), H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 4200, y1: 2700 };
+  const VIEW = { W: 2 * Math.round(1080 * AR / 2), H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 6000, y1: 3800 };   // the farm, twice the old area (willy.md §13p)
   // hero / weapon / dog / zombie numbers (willy.md §6: the first zombies are weak, slow and soft-hitting)
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
     GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 300 },
@@ -53,10 +53,12 @@
     // the barn: two ground rectangles that follow the drawn walls (front with the doors, the side wall going back)
     { poly: [[479, 716], [920, 800], [1225, 677], [784, 593]] } ];   // the barn's ground parallelogram (matches the drawn walls)
   // zombie zones: [cx, cy, radius, count]; zone 0 is the tutorial trickle (willy.md §7)
-  const ZONES = [[1350, 1450, 260, 4], [2300, 950, 320, 7], [2500, 1850, 340, 8], [3400, 1100, 360, 10], [3700, 2050, 340, 10]];
+  const ZONES = [[1350, 1450, 260, 4], [2300, 950, 320, 7], [2500, 1850, 340, 8], [3400, 1100, 360, 10], [3700, 2050, 340, 10],
+    // the new fields (willy.md §13p): 'outer' zombies roam the farm's new half; they do not count for FARM CLEARED (the 39 do)
+    [5050, 3250, 420, 8, 1], [4850, 1750, 300, 5, 1], [2650, 2950, 300, 6, 1], [1150, 3250, 360, 6, 1], [5400, 1650, 220, 5, 1]];
   const h1 = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-  const zsOf = (zones) => { const out = []; zones.forEach(([cx, cy, r, n], zi) => { for (let i = 0; i < n; i++) { const a = h1(zi * 31 + i) * 6.283, d = r * Math.sqrt(h1(zi * 17 + i + 0.5));
-    out.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.8, zone: zi, kind: Math.floor(h1(zi * 7 + i * 3) * 5) }); } }); return out; };
+  const zsOf = (zones) => { const out = []; zones.forEach(([cx, cy, r, n, outer], zi) => { for (let i = 0; i < n; i++) { const a = h1(zi * 31 + i) * 6.283, d = r * Math.sqrt(h1(zi * 17 + i + 0.5));
+    out.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.8, zone: zi, kind: Math.floor(h1(zi * 7 + i * 3) * 5), outer: outer ? 1 : 0 }); } }); return out; };
   const ZS = zsOf(ZONES);
   // decor (no collision): dirt yards, fences, flowers, litter. [name, x, y, scale, flip]
   const DIRT = [[700, 1350, 1.1], [1850, 1200, 1.0], [2750, 1750, 1.05], [3550, 1450, 0.95], [1250, 2050, 0.8]];
@@ -108,8 +110,73 @@
   const segHit = (ax, ay, bx, by, cx, cy, dx, dy) => { const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx); if (!d) return false;
     const u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d, v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d; return u >= 0 && u <= 1 && v >= 0 && v <= 1; };
   const segDist = (f, x, y) => { const [ax, ay] = f.a, [bx, by] = f.b, ex = bx - ax, ey = by - ay, u = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey))); return Math.hypot(x - ax - ex * u, y - ay - ey * u); };
+  /* walk-in buildings (willy.md §13p): art = an outside view bld_<id> and a cutaway bld_<id>_in (+ its front rim bld_<id>_rim).
+     Geometry in the raw 1024 px art: ground corners L (left), F (front), R (right), B (back); door = [t0, t1] along L→F.
+     The cutaway is an EMPTY room: every piece of furniture is its own object (sprite fu_*), so rooms can be refurnished later
+     (a house the player furnishes, willy.md §13p). furn: [sprite, x, y (its ground point, raw px), width (raw px), flip, search
+     type or null, solid radius (raw px)]. In the world the F corner stands at x, y; s = world px per art px. */
+  /* furniture (willy.md §13p): every piece is its own object. FU = each sprite's width and depth (raw art px, the depth is how far it
+     sticks out from the wall it stands against). A building lists [sprite, wall, u, search type, solid r (raw px), gap]: wall 'L' or 'R'
+     = the left / right back wall, u = where along it (0 at the back corner B, 1 at L or R), the piece's back touches the wall (plus gap);
+     wall 'C' = free standing at [a, b]: a of the way along the right wall and b along the left wall, from B. */
+  const FU = { fu_stove: [95, 60], fu_bookshelf: [105, 42], fu_cupboard: [120, 48], fu_wardrobe: [105, 48], fu_bed: [250, 105], fu_table: [140, 0], fu_chair: [52, 0],
+    fu_rug: [160, 0], fu_workbench: [175, 62], fu_toolcab: [88, 44], fu_wallshelf: [125, 40], fu_barrel: [68, 58], fu_crates: [82, 70], fu_tyres: [92, 76], fu_nests: [140, 48], fu_potting: [148, 58] };
+  const BLD_ART = {   // ext corners from tools/bld_cut.py (B = the fitted cutaway's back corner); hinge: the door leaf's hinge side
+    house: { s: 0.75, L: [100, 605], F: [615, 875], R: [945, 610], B: [485, 352], door: [0.63, 0.825], hinge: 'R',
+      furn: [['fu_stove', 'L', 0.62, null, 40], ['fu_bookshelf', 'L', 0.32, 'f_shelf', 36], ['fu_cupboard', 'R', 0.3, 'f_cupboard', 42], ['fu_bed', 'R', 0.66, 'f_bed', 70],
+        ['fu_rug', 'C', [0.55, 0.62], null, 0], ['fu_table', 'C', [0.36, 0.5], 'f_table', 52], ['fu_chair', 'C', [0.44, 0.6], null, 20]] },
+    coop: { s: 0.6, L: [130, 663], F: [616, 876], R: [917, 693], B: [503, 491], door: [0.62, 0.83], hinge: 'L',
+      furn: [['fu_nests', 'R', 0.35, 'f_hay', 46], ['fu_nests', 'L', 0.45, 'f_hay', 46], ['fu_barrel', 'L', 0.86, null, 28], ['fu_crates', 'R', 0.8, 'f_shelf', 34]] },
+    toolshed: { s: 0.6, L: [130, 663], F: [616, 876], R: [917, 693], B: [503, 491], door: [0.62, 0.83], hinge: 'L',
+      furn: [['fu_workbench', 'R', 0.42, 'f_bench', 52], ['fu_wallshelf', 'L', 0.4, 'f_shelf', 38], ['fu_barrel', 'L', 0.84, null, 28], ['fu_crates', 'R', 0.85, 'f_shelf', 34]] },
+    cellar: { s: 0.6, L: [120, 700], F: [547, 880], R: [920, 667], B: [568, 502], door: [0.42, 0.61], hinge: 'L',
+      furn: [['fu_wallshelf', 'R', 0.32, 'f_cupboard', 38], ['fu_wallshelf', 'L', 0.38, 'f_cupboard', 38], ['fu_barrel', 'L', 0.82, null, 28], ['fu_barrel', 'R', 0.8, null, 28]] },
+    garage: { s: 0.85, L: [120, 656], F: [617, 876], R: [920, 693], B: [497, 485], door: [0.62, 0.83], hinge: 'R',
+      furn: [['fu_workbench', 'R', 0.3, 'f_bench', 52], ['fu_toolcab', 'L', 0.3, 'f_shelf', 32], ['fu_tyres', 'R', 0.78, null, 36], ['fu_barrel', 'L', 0.78, null, 28], ['fu_crates', 'C', [0.62, 0.42], 'f_shelf', 34]] },
+    greenhouse: { s: 0.75, L: [129, 707], F: [587, 927], R: [920, 720], B: [529, 550], door: [0.38, 0.63], hinge: 'R',
+      furn: [['fu_potting', 'R', 0.35, 'f_hay', 48], ['fu_potting', 'L', 0.45, 'f_hay', 48], ['fu_barrel', 'R', 0.82, null, 28], ['fu_crates', 'L', 0.88, 'f_shelf', 34]] },
+    trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
+      furn: [['fu_bed', 'R', 0.55, 'f_bed', 60], ['fu_cupboard', 'L', 0.35, 'f_cupboard', 40], ['fu_table', 'C', [0.32, 0.55], 'f_table', 44], ['fu_chair', 'C', [0.4, 0.66], null, 18]] } };
+  const BLDS = [{ id: 'house', x: 4750, y: 1500 }, { id: 'coop', x: 5450, y: 2250 }, { id: 'toolshed', x: 4600, y: 2350 }, { id: 'cellar', x: 5600, y: 1050 },
+    { id: 'garage', x: 3150, y: 3350 }, { id: 'greenhouse', x: 1700, y: 3350 }, { id: 'trailer', x: 650, y: 3500 }];   // F corner in the world
+  const WATER_TOWER = [5000, 760];   // a landmark: no way in, a crate at its foot (willy.md §13p)
+  const lerp2 = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
+  /* a piece of furniture → { n, x, y (world ground point = the middle of its front edge), w (world width), flip, ty (search type), r } */
+  const furnAt = (A, w, [n, wall, u, ty, r, gap = 6]) => { const [fw, fd] = FU[n] || [80, 40], s = A.s, B = A.B;
+    const unit = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy); return [dx / d, dy / d]; };
+    let p; if (wall === 'C') p = [B[0] + (A.R[0] - B[0]) * u[0] + (A.L[0] - B[0]) * u[1], B[1] + (A.R[1] - B[1]) * u[0] + (A.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
+    else { const end = wall === 'L' ? A.L : A.R, inward = unit(end, A.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
+    const q = w(p); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' ? 1 : 0, ty, r: r * s }; };
+  const BGEO = BLDS.filter((b) => BLD_ART[b.id]).map((b) => { const A = BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
+    const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], d0 = lerp2(L, F, A.door[0]), d1 = lerp2(L, F, A.door[1]);
+    return { id: b.id, A, s, x: b.x, y: b.y, w, L, F, R, B, d0, d1, door: lerp2(L, F, (A.door[0] + A.door[1]) / 2),
+      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)) }; });
+  const inQuad = (P, x, y) => { let sg = 0; for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    if (!c) continue; if (sg && Math.sign(c) !== sg) return false; sg = Math.sign(c); } return true; };
+  const inBld = (x, y) => BGEO.findIndex((g) => inQuad([g.L, g.F, g.R, g.B], x, y));   // which building a point is inside (-1: none)
+  for (const g of BGEO) { for (const [a, b] of g.walls) { const P = fencePoly({ a, b, i: -1 }, 11); delete P.fence; delete P.gate; SOLIDS.push(P); }
+    for (const c of [g.L, g.F, g.R, g.B, g.d0, g.d1]) SOLIDS.push({ x: c[0], y: c[1], r: 13 });   // walls with a doorway, posts at the corners
+    for (const f of g.furn) if (f.r) SOLIDS.push({ x: f.x, y: f.y - f.r * 0.5, r: f.r }); }   // furniture stands in the way
+  SOLIDS.push({ x: WATER_TOWER[0], y: WATER_TOWER[1] - 30, r: 70 });   // the water tower's legs
+  /* the farm's new half (willy.md §13p): dirt paths between the buildings, the cornfield, trees, rocks, bushes and litter.
+     Appended after the old decor, so saved CLEAR indices (S.clean) still point at the same things. */
+  const PATHS = [[[640, 1660], [640, 2300], [900, 2900], [1700, 3180], [3100, 3180], [4250, 2950], [4420, 2420]],
+    [[1980, 1130], [2800, 1250], [3800, 1350], [4480, 1560]], [[4700, 1560], [5150, 2000], [5250, 2180]], [[4900, 1320], [5250, 1150], [5390, 1000]],
+    [[900, 2950], [600, 3420]], [[5390, 1000], [5120, 850]], [[4250, 2950], [4500, 3000]]];
+  const CORN = []; for (let gx = 0; gx < 14; gx++) for (let gy = 0; gy < 8; gy++) { if (h1(gx * 3.3 + gy * 5.1) > 0.9) continue;   // a few gaps
+    CORN.push([4520 + gx * 98 + (h1(gx * 13 + gy) - 0.5) * 40, 2930 + gy * 95 + (h1(gx * 7 + gy * 3) - 0.5) * 30, 0.9 + 0.25 * h1(gx + gy * 11)]); }
+  const NEWT = [[4400, 650, 1.1], [5850, 1500, 1.0], [3700, 2850, 1.1], [2400, 3600, 1.0], [150, 2950, 1.2], [5850, 2600, 1.0], [3650, 3700, 0.9], [1000, 3650, 1.0], [2300, 2850, 0.9]];
+  for (const t of NEWT) { TREES.push(t); SOLIDS.push({ x: t[0], y: t[1] - 6, r: 30 * t[2] }); }
+  for (const r of [[5700, 400, 1.0], [2600, 3350, 0.9], [4100, 3500, 1.1], [1300, 2950, 0.8]]) { ROCKS.push(r); SOLIDS.push({ x: r[0], y: r[1] - 10, r: 56 * r[2] }); }
+  [[4300, 1900], [5750, 2000], [3500, 3050], [2050, 3550], [350, 3150], [5100, 3780 - 60], [5800, 900]].forEach(([x, y], i) => { const di = DECOR.length;
+    DECOR.push([i % 2 ? 'bush2' : 'bush', x, y, 0.42, i % 2]); SOLIDS.push({ x, y: y - 8, r: BLOCK[i % 2 ? 'bush2' : 'bush'], di }); });
+  [[5900, 3000], [2000, 3700], [4650, 400]].forEach(([x, y]) => DECOR.push(['sunflowers', x, y, 0.45, 0]));
+  for (let i = 0; i < 400 && DECOR.length < 4000; i++) { const east = i % 5 < 2, x = east ? 4250 + h1(i * 7 + 0.31) * 1700 : 200 + h1(i * 7 + 0.31) * 4000, y = east ? 300 + h1(i * 7 + 0.62) * 2500 : 2750 + h1(i * 7 + 0.62) * 950;
+    if (i >= 130 || inBld(x, y) >= 0 || (x > 4450 && y > 2880)) continue;   // not inside a building or the corn
+    DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.7) * JUNK.length)], x, y, 0.16 + 0.08 * h1(i * 5 + 0.9), h1(i * 5 + 0.4) > 0.5 ? 1 : 0, 1]); }
+  const FARM_CONT = [['crate', WATER_TOWER[0] + 130, WATER_TOWER[1] + 40, 0]].concat(BGEO.flatMap((g) => g.furn.filter((f) => f.ty).map((f) => [f.ty, f.x, f.y - f.r * 0.5, 0])));   // searchable furniture = containers
   const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BARN, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
-    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], FENCE, CLEAN, PLOTS: [{ id: 'workshop', x: 290, y: 960, lv: 1, cost: {}, bt: 10 },
+    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], FENCE, CLEAN, CONT: FARM_CONT, BLDS: BGEO, PATHS, CORN, PLOTS: [{ id: 'workshop', x: 290, y: 960, lv: 1, cost: {}, bt: 10 },
       { id: 'hospital', x: 1510, y: 880, lv: 1, cost: {}, bt: 10 },
       { id: 'garden', x: 980, y: 1130, lv: 1, flat: 1, cost: {}, bt: 10 },
       { id: 'house', x: 1180, y: 1430, lv: 2, cost: { plank: 5, nail: 3, cloth: 1 } },
@@ -141,7 +208,7 @@
     const dx = o.x - s.x, dy = (o.y - s.y) * 1.4, d = Math.hypot(dx, dy), rr = s.r + r;
     if (d < rr && d > 0) { o.x = s.x + dx / d * rr; o.y = s.y + dy / d * rr / 1.4; } } };
 
-  const mkZ = (z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0, kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 });
+  const mkZ = (z, i) => ({ i, outer: z.outer || 0, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0, kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 });
   // containers of a location (willy.md §13j): CONT = [[type, x, y, flip]]; state per container: hp, brokeT, srch (car search), rs (restocked)
   const CT = (type) => (LOOT && LOOT.C[type]) || { hp: 1, rolls: 0, r: 30, h: 80, t: {} };
   const mkCont = (V) => V.CONT.map(([type]) => ({ hp: CT(type).hp || 0, brokeT: -1, srch: 0, rs: 0, hitT: -9 }));
@@ -226,7 +293,7 @@
     const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: c.rs ? LOOT.K.RESTOCK_MUL : 1 }) : [];
     let p = 0; const R = CT(type).r;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT.K.MAXPIECES);
-      for (let j = 0; j < pieces; j++, p++) { const a = h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);
+      for (let j = 0; j < pieces; j++, p++) { const fu = CT(type).furn, a = fu ? Math.atan2(S.y - y, S.x - x) + (h1(ci * 3.3 + p * 1.7 + S.trip) - 0.5) * 1.6 : h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);   // furniture: spills towards the hero, not through a wall
         S.loot.push({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 }); } }
     S.ev.push({ k: 'cbreak', t, x, y, type, n: p });
   }
@@ -290,7 +357,7 @@
   const BAG_DROP = { id: 'drop', x: VIEW.W / 2 - 200, y: VIEW.H - 120, w: 320, h: 86 }, BAG_CLOSE = { id: 'close', x: VIEW.W / 2 + 200, y: VIEW.H - 120, w: 320, h: 86 };
   /* tasks (willy.md §13n): a chain; the first two not done are active; progress comes from the state (prog → [have, need]) */
   const QUESTS = [
-    { id: 'clear', xp: 50, prog: (S) => [farmKills(S), LOCS.farm.ZS.length] },
+    { id: 'clear', xp: 50, prog: (S) => [farmKills(S), LOCS.farm.ZS.filter((z) => !z.outer).length] },
     { id: 'meet', xp: 20, prog: (S) => [S.intro != null && S.intro >= INTRO.length ? 1 : 0, 1] },
     { id: 'stock', xp: 30, prog: (S) => [Math.min(5, (S.qc || {}).stored || 0), 5] },
     { id: 'ws', xp: 30, prog: (S) => [S.built.workshop ? 1 : 0, 1] }, { id: 'hosp', xp: 30, prog: (S) => [S.built.hospital ? 1 : 0, 1] },
@@ -302,7 +369,7 @@
     { id: 'base2', xp: 80, prog: (S) => [S.baseLv >= 2 ? 1 : 0, 1] }, { id: 'house', xp: 50, prog: (S) => [S.built.house ? 1 : 0, 1] },
     { id: 'upg', xp: 60, prog: (S) => [Object.values(S.blv || {}).some((v) => v >= 2) ? 1 : 0, 1] },
     { id: 'fence', xp: 100, prog: (S) => [(S.fence || []).filter((f) => f && f.hp > 0).length, LOCS.farm.FENCE.length] }];
-  const farmKills = (S) => { const zs = S.loc === 'farm' ? S.z : (S.away.farm || {}).z; return zs ? zs.filter((z) => z.deadT >= 0).length : 0; };
+  const farmKills = (S) => { const zs = S.loc === 'farm' ? S.z : (S.away.farm || {}).z; return zs ? zs.filter((z) => !z.outer && z.deadT >= 0).length : 0; };   // the 39 (the new fields' zombies are extra)
   const QAVAIL = { clear: () => true, fence3: (S) => S.clearT >= 0 && !!S.built.workshop, cont: (S) => S.trip > 0 || S.loc !== 'farm', fence: (S) => !!(S.qdone || {}).fence3 };   // the rest: once the farm is cleared
   const activeQ = (S) => QUESTS.filter((q) => !(S.qdone || {})[q.id] && (QAVAIL[q.id] || ((S2) => S2.clearT >= 0))(S)).slice(0, 2);
   const QUEST_PANEL = { x: 234 + 250, y: 200, w: 520, h: 110 };
@@ -327,7 +394,7 @@
   const inRect = (inp, b) => !!inp.click && Math.abs((inp.cx ?? -1e4) - b.x) < b.w / 2 && Math.abs((inp.cy ?? -1e4) - b.y) < b.h / 2;
   const miniRect = (V) => { const MW = 360, Wd = V.WORLD, MH = Math.round(MW * (Wd.y1 - Wd.y0) / (Wd.x1 - Wd.x0)); return { x: VIEW.W - 110 - MW / 2, y: 24 + MH / 2, w: MW + 20, h: MH + 20, MW, MH }; };
   /* how much of a location is cleared (0..1), and whether the map lets you go there: the previous raid location ≥ UNLOCK */
-  const clearedOf = (S, id) => { const zs = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs) return 0; return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
+  const clearedOf = (S, id) => { let zs = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs) return 0; zs = zs.filter((z) => !z.outer); return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
   const lockedBy = (S, id) => { const ord = (LOOT && LOOT.ORDER) || [], k = ord.indexOf(id); if (k <= 0) return null;
     const prev = ord.slice(0, k).reverse().find((q) => LOCS[q]); return prev && clearedOf(S, prev) < LOOT.K.UNLOCK ? prev : null; };
   /* what the briefing shows about a location: danger tier, zombies left, cleared %, containers not yet searched, loot focus */
@@ -353,10 +420,13 @@
     const t = S.t + DT;
     LV = LOCS[S.loc] || FARM;
     GONE = S.clean || null;
+    if (LV === FARM && S.loc === 'farm') {   // saves from before the bigger farm (willy.md §13p): the new zombies and the furniture join in
+      for (let i = S.z.length; i < FARM.ZS.length; i++) S.z.push(mkZ(FARM.ZS[i], i));
+      if (S.cont) for (let i = S.cont.length; i < FARM.CONT.length; i++) S.cont.push(mkCont({ CONT: [FARM.CONT[i]] })[0]); }
     if (S.splats && S.splats.length && (t - S.splats[0][2] > K.SPLAT || S.splats.some((q) => q[2] > t))) S.splats = S.splats.filter((q) => q[2] <= t && t - q[2] <= K.SPLAT);
     EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id] && !p.flat).map((p) => ({ x: p.x, y: p.y - 10, r: p.r || 85 })) : [];
     if (S.loc === 'farm' && S.fence) LV.FENCE.forEach((f, i) => { if (S.fence[i] && S.fence[i].hp > 0) EXTRA.push(fencePoly(f)); });   // standing fence sections block everyone
-    if (LV.CONT.length && S.cont) LV.CONT.forEach(([type, x, y], i) => { if (S.cont[i] && (S.cont[i].brokeT < 0 || type === 'car')) EXTRA.push({ x, y: y - 8, r: CT(type).r }); });   // intact containers and cars block the way
+    if (LV.CONT.length && S.cont) LV.CONT.forEach(([type, x, y], i) => { if (S.cont[i] && !CT(type).furn && (S.cont[i].brokeT < 0 || CT(type).search)) EXTRA.push({ x, y: y - 8, r: CT(type).r }); });   // intact containers and cars block the way
     if (S.travel) { const a = t - S.travel.t0;                             // loading screen: the world waits
       if (!S.travel.done && a >= 1.0) { S.travel.done = 1; enterLoc(S, S.travel.to); }
       if (a >= 2.4) S.travel = null; S.t = t; S.steps++; return S; }
@@ -479,7 +549,7 @@
         else c.srch = Math.max(0, c.srch - 2 * DT); }); }
     // ---- the shotgun on the ground; after the last zombie the survivors leave the barn (willy.md §13g) ----
     if (S.loc === 'farm' && S.sgItem && !down && Math.hypot(S.x - SG_SPOT[0], (S.y - SG_SPOT[1]) * 1.2) < 75) { S.sgItem = 0; S.hasSg = 1; S.ev.push({ k: 'found', t, x: SG_SPOT[0], y: SG_SPOT[1] - 40 }); }
-    if (S.clearT < 0 && S.loc === 'farm' && S.z.every((z) => !alive(z))) { S.clearT = t;
+    if (S.clearT < 0 && S.loc === 'farm' && S.z.every((z) => z.outer || !alive(z))) { S.clearT = t;
       S.talk = [{ t: t + 1.5, who: -1, key: 'door' }]; S.intro = 0; S.introT = t + 4.5; S.introF = null; }
     while (S.talk.length && t >= S.talk[0].t) { const e = S.talk.shift();
       if (e.key === 'door') { S.npc = NPCS.map((n, i) => ({ i, k: n.k, rig: n.rig, x: n.x, y: n.y, tx: n.tx, ty: n.ty, face: 1, dist: 0, sp: 0 })); S.ev.push({ k: 'door', t, x: 730, y: 780 }); }
@@ -568,7 +638,7 @@
     if (S.hospMed && blvOf(S, 'hospital') >= 2) { S.hospMed.t += DT * leadK(S); if (S.hospMed.t >= K.UPG.medEvery) { S.hospMed.t = 0; S.hospMed.n = Math.min(K.UPG.medMax, S.hospMed.n + 1); } }
     quests(S, t);
     if (!down && stat(S, 'regen') && t - Math.max(S.hurtT, S.shotT, S.swingT) > K.HERO.per.regenAfter && S.hp < maxHP(S)) S.hp = Math.min(maxHP(S), S.hp + K.HERO.per.regen * stat(S, 'regen') * DT);   // Regen: only after 2 s without hits, shots or swings
-    if (S.z.length && !(S.clr || {})[S.loc] && S.z.every((z) => !alive(z))) { S.clr = S.clr || {}; S.clr[S.loc] = 1; gainXP(S, K.HERO.xpClear, t); }   // a location cleared for the first time
+    if (S.z.length && !(S.clr || {})[S.loc] && S.z.every((z) => z.outer || !alive(z))) { S.clr = S.clr || {}; S.clr[S.loc] = 1; gainXP(S, K.HERO.xpClear, t); }   // a location cleared for the first time
     // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover ----
     for (const z of S.z) {
       if (!alive(z)) continue;
@@ -649,6 +719,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
