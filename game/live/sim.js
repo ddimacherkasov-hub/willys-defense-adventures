@@ -85,9 +85,9 @@
       let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); V.SOLIDS.push({ poly: P }); V.truckFlip = f < 0 ? 1 : 0; }
     return V; };
   const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BARN, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
-    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], PLOTS: [{ id: 'workshop', x: 290, y: 960, lv: 1, cost: { plank: 5, scrap: 3, nail: 3 } },
-      { id: 'hospital', x: 1510, y: 880, lv: 1, cost: { plank: 4, nail: 2, cloth: 3 } },
-      { id: 'garden', x: 980, y: 1130, lv: 1, flat: 1, cost: { plank: 3, nail: 1 } },
+    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], PLOTS: [{ id: 'workshop', x: 290, y: 960, lv: 1, cost: {}, bt: 10 },
+      { id: 'hospital', x: 1510, y: 880, lv: 1, cost: {}, bt: 10 },
+      { id: 'garden', x: 980, y: 1130, lv: 1, flat: 1, cost: {}, bt: 10 },
       { id: 'house', x: 1180, y: 1430, lv: 2, cost: { plank: 5, nail: 3, cloth: 1 } },
       { id: 'doghouse', x: 560, y: 1110, lv: 2, r: 40, cost: { plank: 2, nail: 1 } }] });   // base plots (willy.md §13h, §13j)
   const LOCS = { farm: FARM };
@@ -119,7 +119,7 @@
   const mkCont = (V) => V.CONT.map(([type]) => ({ hp: CT(type).hp || 0, brokeT: -1, srch: 0, rs: 0, hitT: -9 }));
   function create(loc) {
     const V = LOCS[loc] || FARM, START = V.START; LV = V;
-    return { loc: V.id, menu: null, blood: 'red', baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: null, mapOpen: 0, travel: null, away: {}, ctx: null,
+    return { loc: V.id, menu: null, blood: 'red', baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: [], mapOpen: 0, travel: null, away: {}, ctx: null,
       t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
       hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
@@ -384,12 +384,13 @@
     if (!down) { const V = LV, nearP = (x, y, r) => Math.hypot(S.x - x, (S.y - y) * 1.2) < r, act1 = tapped(inp, BTN.act1) || inp.slot === 5, act2 = tapped(inp, BTN.act2) || inp.slot === 6;
       if (S.loc === 'farm' && V.STORE && nearP(V.STORE[0], V.STORE[1], 190)) { const n = MATS.reduce((a, k) => a + S.bag[k], 0);
         if (n) { for (const k of MATS) { S.store[k] += S.bag[k]; S.bag[k] = 0; } S.ev.push({ k: 'stored', t, x: S.x, y: S.y - 160, n }); } }
-      if (S.buildT && t - S.buildT.t0 >= 3) { S.built[S.buildT.id] = 1; S.ev.push({ k: 'built', t, x: S.buildT.x, y: S.buildT.y - 120, id: S.buildT.id }); S.buildT = null; }
+      if (!Array.isArray(S.buildT)) S.buildT = S.buildT ? [S.buildT] : [];   // several plots can build at once (old saves held one)
+      S.buildT = S.buildT.filter((b) => { if (t - b.t0 < (b.dur || 3)) return true; S.built[b.id] = 1; S.ev.push({ k: 'built', t, x: b.x, y: b.y - 120, id: b.id }); return false; });
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
         if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.brief = null; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
       else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) { if ((p.lv || 1) > S.baseLv) continue;
-        if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = S.buildT && S.buildT.id === p.id; S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost), busy: busy ? 1 : 0 };
-          if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT = { id: p.id, t0: t, x: p.x, y: p.y }; S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
+        if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = (S.buildT || []).some((b) => b.id === p.id); S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost), busy: busy ? 1 : 0 };
+          if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
           else if (act1 && !busy) S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); break; }
         if (S.built[p.id] && p.id === 'workshop' && nearP(p.x + 60, p.y + 20, 220)) { S.ctx = { k: 'work', shells: canPay(S.store, K.WORK.shells), fix: canPay(S.store, K.WORK.fix) };
           if (act1) { if (S.ctx.shells) { pay(S.store, K.WORK.shells); S.shells += K.WORK.shellsN; S.ev.push({ k: 'gift', t, x: S.x, y: S.y - 160, n: K.WORK.shellsN }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); }

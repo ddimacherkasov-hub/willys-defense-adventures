@@ -203,7 +203,7 @@
       if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7);
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
-      else { const bt = ST.buildT && ST.buildT.id === p.id ? Math.min(1, (GT - ST.buildT.t0) / 3) : 0;
+      else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
         Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h });
           if (bt > 0) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
             L.rrect(sx(p.x) - 77, sy(p.y) - 147, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
@@ -378,7 +378,7 @@
         if (icon) { const A = ASSETS[icon], iw = 70, ih = iw * A.h / A.w; L.sprite(icon, b.x - iw / 2, b.y - 18 - ih / 2, { w: iw, h: ih, u: { alpha: on ? 1 : 0.5 } }); }
         L.label('a_' + b.x, label, b.x, b.y + (icon ? 26 : 0), { size: 28, al: 0.5, a: on ? 1 : 0.6 });
         if (sub) L.label('s_' + b.x, sub, b.x, b.y + b.r + 22, { size: 22, al: 0.5, a: 0.9, col: on ? '#fff4d8' : '#ff9a7a' }); };
-      const cost = (o) => Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ');
+      const cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
       if (c.k === 'map') big(b1, T('map'), null, true, 'truck');
       if (c.k === 'locked') L.label('ctx', T('truck_locked'), W / 2, H / 2 + 160, { size: 34, al: 0.5, col: '#ffd9a0' });
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : T('build'), cost(p.cost), c.ok && !c.busy, p.id);

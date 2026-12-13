@@ -7,7 +7,7 @@ STR.en = {
   jammed: 'JAMMED!',
   plot_hospital: 'BUILD A HOSPITAL', plot_garden: 'PLANT A GARDEN', plot_house: 'BUILD A HOUSE', plot_doghouse: 'BUILD A DOGHOUSE',
   built_hospital: 'HOSPITAL BUILT!', built_garden: 'GARDEN PLANTED!', built_house: 'HOUSE BUILT!', built_doghouse: 'DOGHOUSE BUILT!',
-  upgrade: 'UPGRADE', base_lv: 'BASE LEVEL', up_hint: 'Unlocks a house and a doghouse', food_n: 'FOOD',
+  upgrade: 'UPGRADE', base_lv: 'BASE LEVEL', up_hint: 'Unlocks a house and a doghouse', food_n: 'FOOD', free: 'FREE',
   paused: 'PAUSED', m_resume: 'RESUME', m_map: 'MAP', m_newgame: 'NEW GAME', blood: 'BLOOD', red: 'RED', slime: 'GREEN SLIME',
   new_q: 'START A NEW GAME?', new_sub: 'All progress on this phone will be lost.', yes: 'YES, START OVER', no: 'NO', tap_close: 'Tap anywhere to close', continue: 'Tap to continue',
   stored: 'STORED', need: 'NOT ENOUGH MATERIALS', mint: 'NOTHING TO FIX', repaired: 'ALL FIXED!', built_workshop: 'WORKSHOP BUILT!',
