@@ -1,0 +1,9 @@
+A hand-painted illustrated map of a small rural county, seen straight from above like a treasure map on slightly worn cream paper, in the same bright painted cel-shaded style and warm palette as Image 1, with simple tiny 3/4 illustrations of each place. Layout, wide landscape frame:
+- left middle: a farm with a red barn, hay bales and a fenced yard (this is home);
+- upper middle: a quiet suburb, a small grid of houses with gardens along one street;
+- upper right: a roadside gas station with pumps and a small shop beside a highway that runs across the top right;
+- lower right: an industrial zone with warehouses, shipping containers and a crane;
+- lower middle: a funfair with a Ferris wheel, striped tents and a roller coaster;
+- winding dirt roads connect the farm to every place; between them fields, small forests, a creek with a little bridge, a few hills.
+Each place sits clearly apart with empty paper or fields around it, so a label can be added later. Soft painted edges, a thin hand-drawn border.
+No text, no letters, no words, no numbers, no labels, no compass rose letters, no legend, no UI, no people, no zombies.

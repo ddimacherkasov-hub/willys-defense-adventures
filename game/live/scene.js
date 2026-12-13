@@ -3,7 +3,7 @@
 // shadows → Y-SORTED objects (barn, bales, tractor, rocks, trees, gas cans, loot, zombies, dog, hero) → canopies → FX → HUD.
 (function () {
   const S = (window.SCENE = {}), L = LIB, M = L.M, W = SIM.VIEW.W, H = SIM.VIEW.H;
-  S.REPEAT = ['ground_tex'];
+  S.REPEAT = ['ground_tex', ...Object.keys(window.ASSETS || {}).filter((n) => n.startsWith('ground_') && n !== 'ground_tex')];   // every location's ground tiles (willy.md §13j)
   const ASSETS = window.ASSETS;
   S.programs = () => { L.init(W, H); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
@@ -98,6 +98,10 @@
     cabinet: ['cabinet', 'crate', 0, [0.7, 0.5, 0.35, 0.5]], toolbox: ['toolbox', 'crate', 0, [0.9, 0.22, 0.18, 0.55]], arcade: ['arcade', 'crate', 0, [0.6, 0.3, 0.95, 0.55]],
     car: ['car', 'truck', 0, [0.55, 0.62, 0.75, 0.55]], stash: ['stash', 'crate', 0, [1, 0.8, 0.2, 0.65]] };
   const DH = { box: 62, trash: 95, crate: 120, cabinet: 150, toolbox: 70, arcade: 190, car: 210, stash: 100 };
+  // an item's icon centred at x, y, s px tall (loot.js item names; shells are code-drawn)
+  const itemIcon = (k, x, y, s) => { if (k === 'shells') { const q = s / 40; for (let i = 0; i < 3; i++) { const bx = x - 17 * q + i * 12 * q, by = y - 13 * q;
+      L.rrect(bx, by, 10 * q, 26 * q, 4 * q, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18 * q, 10 * q, 8 * q, 3 * q, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); } return; }
+    const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
   S.render = (t) => {
     const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc;
     let shk = 0;
@@ -383,8 +387,48 @@
         L.label('ctx2', T('up_hint'), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
       if (c.k === 'work') { big(b1, T('make_shells'), cost(K.WORK.shells), c.shells, 'shotgun'); big(b2, T('repair'), cost(K.WORK.fix), c.fix, 'mat_nails');
         L.label('ctx', T('workshop'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); } }
-    /* the map from the truck's hood: one card per location */
-    if (ST.mapOpen) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], 0.72);
+    /* the map from the truck's hood (willy.md §13j, 5a): the painted county map with a pin per location; tap a pin → the briefing (5b) */
+    if (ST.mapOpen && SIM.pinMode) { const R = SIM.MAP_RECT, PAPER = [0.96, 0.9, 0.76], INKC = '#3a2418';
+      if (L.qaReset) L.qaReset();                                           // the map covers the HUD: qa.mjs checks only what is visible from here
+      L.rrect(0, 0, W, H, 0, [0.07, 0.05, 0.04], [0.04, 0.03, 0.02], 0.9);
+      if (ASSETS[SIM.RAID.MAP]) L.sprite(SIM.RAID.MAP, R.x, R.y, { w: R.w, h: R.h }); else L.rrect(R.x, R.y, R.w, R.h, 20, PAPER, [0.85, 0.78, 0.6], 1);
+      const plate = (id, s, x, y, size, col) => { const w = L.labelW(id, s, { size }) + 34; L.rrect(x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.6, [1, 0.97, 0.88], [0.9, 0.82, 0.62], 0.92); L.label(id, s, x, y, { size, al: 0.5, col, out: '#fff4d8' }); };
+      plate('maptitle', T('map_title'), R.x + R.w * 0.2, R.y + R.h * 0.075, 52, INKC);
+      for (const c of SIM.mapCards()) { const here = c.id === ST.loc, info = SIM.raidInfo(ST, c.id), home = SIM.LOCS[c.id].home, lock = info.locked;
+        const shake = ST.ev.some((e) => e.k === 'locked' && e.id === c.id && GT - e.t < 0.3) ? 6 * Math.sin(GT * 70) : 0, x = c.x + shake, y = c.y, pulse = 0.5 + 0.5 * Math.sin(t * 4 + c.x);
+        const col = here ? [1, 1, 1] : lock ? [0.6, 0.58, 0.55] : home ? [0.45, 0.9, 0.5] : [1, 0.82, 0.3], dk = col.map((q) => q * 0.6);
+        if (!lock && !here) L.glow(x, y, 80 + 14 * pulse, col, 0.45 + 0.2 * pulse, 2.5);
+        L.shadow(x + 3, y + 6, 26, 12, 0.5); L.rrect(x - 22, y - 22, 44, 44, 22, col, dk, 1); L.ring(x, y, 27, 27, here ? [1, 0.85, 0.3] : [0.23, 0.14, 0.09], 0.95, 0.16);
+        const ly = c.label === 'up' ? y - 104 : y + 66, sub = here ? T('you_are_here') : lock ? T('locked') : home ? T('home') : info.visited ? T('cleared_pct', { n: info.pct }) : info.total + ' ' + T('zombies');
+        if (!ST.brief) { plate('pn' + c.id, c.name, x, ly, 30, INKC); plate('ps' + c.id, sub, x, ly + 42, 22, lock ? '#7a5a4a' : here ? '#5a4a3a' : '#7a2a1a'); } }   /* labels hide under the briefing */
+      const cb = SIM.MAP_CLOSE; btn(cb, true); L.label('mclose', '×', cb.x, cb.y, { size: 60, al: 0.5 });
+      /* the briefing panel */
+      if (ST.brief) { const info = SIM.raidInfo(ST, ST.brief), P = SIM.BRIEF.panel, x0 = P.x - P.w / 2, y0 = P.y - P.h / 2, RW = SIM.RAID.WARN, lx = x0 + 60, rx = x0 + 580;
+        L.rrect(0, 0, W, H, 0, [0, 0, 0], [0, 0, 0], 0.35); L.shadow(P.x, P.y + P.h / 2, P.w / 2, 40, 0.5);
+        L.rrect(x0, y0, P.w, P.h, 34, PAPER, [0.88, 0.8, 0.6], 1); L.rrect(x0 + 40, y0 + 112, P.w - 80, 4, 2, [0.55, 0.42, 0.3], [0.55, 0.42, 0.3], 0.6);
+        L.label('b_name', info.name, P.x, y0 + 64, { size: 58, al: 0.5, col: INKC, out: '#fff4d8' });
+        const row = (id, s, x, y, size = 32, col = INKC) => L.label(id, s, x, y, { size, al: 0, col, out: '#fff4d8' });
+        row('b_dg', T('danger'), lx, y0 + 168);
+        for (let i = 0; i < 4; i++) L.rrect(lx + 200 + i * 40, y0 + 154, 28, 28, 14, i < info.tier ? [0.9, 0.25, 0.2] : [0.8, 0.74, 0.62], i < info.tier ? [0.65, 0.1, 0.08] : [0.7, 0.64, 0.52], 1);
+        row('b_z', T('b_zombies', { n: info.alive, m: info.total }), lx, y0 + 228);
+        row('b_c', info.visited ? T('cleared_pct', { n: info.pct }) : T('b_new'), lx, y0 + 288);
+        row('b_k', T('b_cont', { n: info.contLeft, m: info.cont }), lx, y0 + 348);
+        row('b_m', T('b_more'), lx, y0 + 418, 30);
+        info.focus.forEach((k, i) => itemIcon(k, lx + 40 + i * 120, y0 + 488, 64));
+        row('b_w', T('b_with'), rx, y0 + 168);
+        [['med', ST.med], ['food', ST.food], ...(ST.hasSg ? [['shells', ST.shells + ST.sgAmmo]] : [])].forEach(([k, n], i) => { itemIcon(k, rx + 34 + i * 140, y0 + 236, 54);
+          L.label('bw' + k, '×' + n, rx + 70 + i * 140, y0 + 238, { size: 32, al: 0, col: n > 0 ? INKC : '#b04030', out: '#fff4d8' }); });
+        const wbar = (ic, c, y) => { const A = ASSETS[ic], iw = ic === 'pistol' ? 46 : 70, cl = c > 0.5 ? [0.45, 0.8, 0.35] : c > RW.cond ? [0.95, 0.75, 0.25] : [0.9, 0.3, 0.2];
+          L.sprite(ic, rx + 40 - iw / 2, y - iw * A.h / A.w / 2, { w: iw, h: iw * A.h / A.w }); L.rrect(rx + 100, y - 9, 300, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.8);
+          L.rrect(rx + 102, y - 7, 296 * Math.max(0.03, c), 14, 7, cl, cl, 1); };
+        wbar('pistol', ST.cond, y0 + 306); if (ST.hasSg) wbar('shotgun', ST.sgCond, y0 + 346); wbar('bat', ST.batCond, y0 + (ST.hasSg ? 386 : 346));
+        const warns = [ST.cond < RW.cond || (ST.hasSg && ST.sgCond < RW.cond) ? 'w_worn' : null, ST.hasSg && ST.shells + ST.sgAmmo === 0 ? 'w_noshells' : null, ST.hp < RW.hp ? 'w_hp' : null].filter(Boolean);
+        warns.forEach((k, i) => row('bx' + i, T(k), rx, y0 + 440 + i * 38, 26, '#b0502a'));
+        if (info.locked) L.label('b_lock', T('locked') + ': ' + T('need_clear', { n: Math.round(SIM.LOOT.K.UNLOCK * 100) }) + ' ' + SIM.LOCS[info.locked].name, P.x, y0 + 572, { size: 28, al: 0.5, col: '#a03a2a', out: '#fff4d8' });
+        const bb = (b, label, on, c0, c1) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.4); L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 30, on ? c0 : [0.62, 0.6, 0.56], on ? c1 : [0.5, 0.48, 0.45], 1);
+          L.label('bb' + label, label, b.x, b.y, { size: 46, al: 0.5, a: on ? 1 : 0.7 }); };
+        bb(SIM.BRIEF.back, T('back'), true, [0.7, 0.55, 0.4], [0.5, 0.37, 0.25]); bb(SIM.BRIEF.go, T('go'), !info.locked, [0.45, 0.8, 0.35], [0.25, 0.58, 0.2]); } }
+    else if (ST.mapOpen) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], 0.72);
       L.label('maptitle', T('map_title'), W / 2, 270, { size: 64, al: 0.5, col: '#ffe27a' });
       for (const c of SIM.mapCards()) { const here = c.id === ST.loc, LV2 = SIM.LOCS[c.id], z = LV2.ZS.length, hw = c.w / 2, hh = c.h / 2, k = c.w / 380;
         const lock = SIM.lockedBy(ST, c.id), pct = Math.round(SIM.clearedOf(ST, c.id) * 100), shake = ST.ev.some((e) => e.k === 'locked' && e.id === c.id && GT - e.t < 0.3) ? 6 * Math.sin(GT * 70) : 0, cx2 = c.x + shake;
@@ -444,8 +488,12 @@
     const brk = raid('suburb'); { const i = near(brk, 'box', 0, -220); for (let k = 0; k < 240 && brk.cont[i].brokeT < 0; k++) SIM.step(brk, { fire: 1 }); for (let k = 0; k < 14; k++) SIM.step(brk, {}); }
     const srch = raid('suburb'); { near(srch, 'car', 0, 120); for (let k = 0; k < 120; k++) SIM.step(srch, {}); }
     const map = run(10, () => ({})); map.t += 30; map.clearT = 0; map.mapOpen = 1;
+    /* the briefing (step 5b): a new place, a locked one, and the worst case for the warnings (worn guns, no shells, hurt) */
+    const brief = (id, f) => { const s = clone(map); s.brief = id; if (f) f(s); return s; };
+    const briefs = SIM.pinMode ? [['brief_suburb', brief('suburb')], ['brief_locked', brief('gas')],
+      ['brief_worst', brief('industrial', (s) => Object.assign(s, { hasSg: 1, shells: 0, sgAmmo: 0, cond: 0.1, sgCond: 0.05, batCond: 0.2, hp: 12, med: 0, food: 99 }))]] : [];
     const raids = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id]).map((id) => ['raid_' + id, raid(id)]);
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ['cont_break', brk], ['car_search', srch], ['map_locks', map]],
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };
