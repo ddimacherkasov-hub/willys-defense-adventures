@@ -363,6 +363,14 @@
         for (let j = 0; j < 12; j++) { const s = rnd(e.t, j), an = j / 12 * 6.283, d = 40 + 180 * Math.sqrt(q) * (0.6 + 0.4 * s);
           L.puff(ex + Math.cos(an) * d, ey - 40 + Math.sin(an) * d * 0.6 - 80 * q, (40 + 40 * s) * (0.5 + q), q < 0.25 ? [1, 0.75, 0.3] : [0.25, 0.22, 0.2], 0.8 * (1 - q), e.t + j); }
         L.ring(ex, ey, 60 + 240 * q, 30 + 110 * q, [1, 0.9, 0.6], 0.8 * (1 - q), 0.08); }
+      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 0.6) { const q = a / 0.6, b = SIM.BAG_BTN, x0 = ex, y0 = ey - 30, k = q * q;   /* the material flies into the backpack */
+        const A = ASSETS[MATTX[e.item]], ih = 46 * (1 - 0.4 * q), iw = ih * A.w / A.h, fx = x0 + (b.x - x0) * k, fy = y0 + (b.y - y0) * k - 160 * Math.sin(Math.PI * q);
+        L.sprite(MATTX[e.item], fx - iw / 2, fy - ih / 2, { w: iw, h: ih, u: { alpha: 1 - Math.max(0, q - 0.85) / 0.15 } }); }
+      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 1.1) { const q = a / 1.1; const row = ST.ev.filter((o) => o.k === 'collect' && o.item && SIM.MATS.includes(o.item) && o.t < e.t && e.t - o.t < 1.1).length;   /* several pickups stack up */
+        L.label('got' + (e.n || 1) + e.item, '+' + (e.n || 1) + ' ' + T('m_' + e.item), ex, ey - 40 - 70 * q - 42 * row, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#8dff8a' }); }
+      if (e.k === 'bagfull' && a < 1.4) { const q = a / 1.4; L.label('bagfull', T('bag_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
+      if (e.k === 'dropped' && a < 1.2) { const q = a / 1.2; L.puff(ex, ey + 110, 40 + 30 * q, DUST, 0.5 * (1 - q), e.t);
+        L.label('dr' + e.n + e.item, '-' + e.n + ' ' + T('m_' + e.item), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffd9a0' }); }
       if (e.k === 'collect' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 14 + 44 * (1 - (1 - q) ** 2); L.star(ex + Math.cos(an) * d, ey + Math.sin(an) * d, 10, [1, 0.9, 0.45], 1 - q); } }
       if (e.k === 'bark' && a < 0.5) L.ring(ex + 20, ey, 20 + 40 * a, 14 + 26 * a, [1, 1, 1], 0.6 * (1 - a / 0.5), 0.12);
       if ((e.k === 'heal' || e.k === 'eat') && a < 0.9) L.label('heal' + (Math.floor(e.t * 10) % 3), '+' + e.n, ex, ey - 70 * a, { size: 42, al: 0.5, a: 1 - a / 0.9, col: '#8dff8a' });
@@ -494,11 +502,12 @@
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food);
-    /* materials under the coins: what is in storage (big) and in the backpack (+green) (willy.md §13h) */
-    if (ST.store) { const mats = SIM.MATS, cw = 104, x0 = W - SAFE - mats.length * cw + 20, y0 = 372;
-      mats.forEach((k, i) => { const x = x0 + i * cw, A = ASSETS[MATTX[k]], ih = 50, iw = ih * A.w / A.h, bag = ST.bag[k];
-        L.sprite(MATTX[k], x - iw / 2, y0 - ih / 2, { w: iw, h: ih }); L.text(String(ST.store[k]), x + 30, y0 + 22, 30, 0.5);
-        if (bag) L.label('bag' + k, '+' + bag, x + 4, y0 - 34, { size: 24, al: 0.5, col: '#8dff8a' }); }); }
+    /* the backpack button under the coins: used slots / all slots; bumps when something lands in it (willy.md §13p) */
+    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), full = used >= K.BAG.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
+        A = ASSETS.backpack, ih = 92 * (got ? 1.12 : 1), iw = ih * A.w / A.h;
+      btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
+      L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
+      L.label('bagn', used + '/' + K.BAG.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* context buttons: MAP at the truck, BUILD on a plot, SHELLS / REPAIR at the workshop */
     if (ST.ctx && !ST.mapOpen && !ST.travel) { const c = ST.ctx, b1 = B.act1, b2 = B.act2;
       const big = (b, label, sub, on, icon) => { btn(b, on, on ? [1, 0.8, 0.35] : null);
@@ -617,7 +626,7 @@
         L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
         L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' ? 0.92 : 0.78);
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
@@ -655,6 +664,20 @@
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, can ? [0.45, 0.8, 0.35] : [0.62, 0.6, 0.56], can ? [0.25, 0.58, 0.2] : [0.5, 0.48, 0.45], 1);
           L.label('hb' + b.id, '+', b.x, b.y - 2, { size: 56, al: 0.5, a: can ? 1 : 0.5 }); }
         rb(SIM.HERO_CLOSE, T('m_resume'), true); }
+      if (ST.menu === 'bag') { const list = SIM.bagList(ST), sel = ST.bagSel ?? -1;
+        L.label('btitle', T('backpack'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
+        L.label('bsub', SIM.bagSlots(ST) + ' / ' + K.BAG.slots + ' ' + T('slots') + '  ·  ' + T('stack_of') + ' ' + K.BAG.stack, W / 2, 180, { size: 30, al: 0.5, col: '#d8c8a8' });
+        for (let i = 0; i < K.BAG.slots; i++) { const b = SIM.BAG_SLOT(i), it = list[i], on = i === sel && it;
+          L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 24, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.6);
+          if (on) L.ring(b.x, b.y, b.w / 2 + 8, b.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
+          if (it) { const A = ASSETS[MATTX[it.k]], ih = 92, iw = ih * A.w / A.h; L.sprite(MATTX[it.k], b.x - iw / 2, b.y - 20 - ih / 2, { w: iw, h: ih });
+            L.label('bsn' + i, T('m_' + it.k), b.x, b.y + 52, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+            L.rrect(b.x + b.w / 2 - 66, b.y - b.h / 2 + 8, 58, 40, 16, [0.3, 0.22, 0.15], [0.3, 0.22, 0.15], 0.9); L.label('bsc' + i, String(it.n), b.x + b.w / 2 - 37, b.y - b.h / 2 + 28, { size: 28, al: 0.5 }); }
+          else L.label('bse' + i, T('empty'), b.x, b.y, { size: 26, al: 0.5, a: 0.5 }); }
+        if (FARM && ST.store) { const y = H - 250; L.label('bst', T('in_barn') + ':', W / 2 - 330, y, { size: 30, al: 1, col: '#d8c8a8' });   /* what is already stored */
+          SIM.MATS.forEach((k, i) => { const x = W / 2 - 280 + i * 150, A = ASSETS[MATTX[k]], ih = 50, iw = ih * A.w / A.h; L.sprite(MATTX[k], x - iw / 2, y - ih / 2, { w: iw, h: ih }); L.text(String(ST.store[k]), x + 46, y + 4, 30, 0.5); }); }
+        const it = list[sel]; if (it) rb(SIM.BAG_DROP, T('drop') + ' ' + it.n, false, true); else L.label('bhint', T('tap_slot'), SIM.BAG_DROP.x, SIM.BAG_DROP.y, { size: 26, al: 0.5, a: 0.7 });
+        rb(SIM.BAG_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 340, { size: 80, al: 0.5, col: '#ffe27a' });
         for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : b.id === 'sound' || b.id === 'music' ? T(b.id) + ': ' + T(ST[b.id] === 0 ? 'off' : 'on') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
       if (ST.menu === 'confirm') { L.label('ctitle', T('new_q'), W / 2, H / 2 - 120, { size: 64, al: 0.5, col: '#ffe27a' });
