@@ -92,6 +92,11 @@
   }
 
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
+  // raid containers (willy.md §13i): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
+  const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
+    cabinet: ['cabinet', 'crate', 0, [0.7, 0.5, 0.35, 0.5]], toolbox: ['toolbox', 'crate', 0, [0.9, 0.22, 0.18, 0.55]], arcade: ['arcade', 'crate', 0, [0.6, 0.3, 0.95, 0.55]],
+    car: ['car', 'truck', 0, [0.55, 0.62, 0.75, 0.55]], stash: ['stash', 'crate', 0, [1, 0.8, 0.2, 0.65]] };
+  const DH = { box: 62, trash: 95, crate: 120, cabinet: 150, toolbox: 70, arcade: 190, car: 210, stash: 100 };
   S.render = (t) => {
     const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc;
     let shk = 0;
@@ -142,11 +147,27 @@
       const behind = Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 10 && ST.y > y - h * 0.9;          // fade when the hero walks behind it
       Y.push([y, () => base('tree', x, y, h, { pad: 0.04, u: { alpha: behind ? 0.5 : 1, sway: [0.004, 4, L.ph(t, 3.7, i), 1] } })]); });
     V.GAS.forEach(([x, y], g) => { if (ST.gas[g] >= 0) return; prop('gas_can', x, y, 62, 26); });
+    // raid containers (willy.md §13i): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
+    if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y, f], i) => { const c = ST.cont[i]; if (!c || !on(x, y, 400)) return;
+      const A = CART[type] || CART.crate, own = !!ASSETS[A[0]], n = own ? A[0] : A[1], h = DH[type] || 100;
+      if (c.brokeT >= 0 && type !== 'car') { Y.push([y - 30, () => { const da = GT - c.brokeT;
+          ['j_planks', 'j_plank', 'j_scrap'].forEach((d, j) => base(d, x + (j - 1) * h * 0.35, y + (j % 2) * 10, ASSETS[d].h * 0.22, { flip: (i + j) % 2 === 1, u: { alpha: 0.85 } }));
+          if (da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }
+      const hit = GT - c.hitT < 0.12, sh = hit ? 5 * Math.sin(GT * 90) : 0, done = c.brokeT >= 0;
+      const tint = hit ? [1, 1, 1, 0.7] : own ? [1, 1, 1, 0] : (A[3] || [1, 1, 1, 0]);
+      prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
+      if (!done && type === 'stash') Y.push([y + 1, () => L.glow(sx(x), sy(y) - h * 0.5, 110, [1, 0.8, 0.3], 0.25 + 0.1 * Math.sin(t * 3 + i), 3)]);
+      else if (!done && Math.sin(t * 1.3 + i * 2.1) > 0.97) Y.push([y + 1, () => L.star(sx(x) + h * 0.25, sy(y) - h * 0.85, 18, [1, 0.95, 0.7], (Math.sin(t * 1.3 + i * 2.1) - 0.97) * 33)]);   // a glint: there is loot inside
+      if (!done && c.srch > 0) Y.push([y + 2, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
+        L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * Math.min(1, q), 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
+        L.label('srch', T('searching'), sx(x), by - 24, { size: 26, al: 0.5 }); }]); });
     // loot: arcs out of the zombie, bobs, sparkles; carried by the dog until delivered
     for (const l of ST.loot) { if (l.got >= 0 || l.got === -2) continue; const u = Math.min(1, (GT - l.t0) / 0.45);
       const x = l.x + (l.x1 - l.x) * u, y = l.y + (l.y1 - l.y) * u, z = 120 * 4 * u * (1 - u) + (u >= 1 ? 6 + 4 * Math.sin(t * 4 + l.id) : 0);
       Y.push([y, () => { L.shadow(sx(x), sy(y), 16, 6, 0.35); L.glow(sx(x), sy(y) - z - 18, 44, [1, 0.75, 0.25], 0.25, 3.5);
         if (l.k === 'coin') L.sprite('coin', 0, 0, { m: M.of(M.t(sx(x), sy(y) - z - 18), M.s(Math.cos(t * 3 + l.id), 1)), w: 36, h: 36, pivot: [18, 18] });
+        else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
+          L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
@@ -244,6 +265,11 @@
       if (e.k === 'repaired' && a < 1.2) L.label('rep', T('repaired'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#8dff8a' });
       if (e.k === 'built' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * q, 40 + 50 * q, DUST, 0.6 * (1 - q), e.t + j);
         L.label('built', T('built_' + e.id), ex, ey - 60 * q, { size: 54, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
+      if (e.k === 'chit' && a < 0.2) { const q = a / 0.2; for (let j = 0; j < 3; j++) L.puff(ex + (rnd(e.t * 9, j) - 0.5) * 50, ey - 30 * q, 10 + 12 * q, DUST, 0.6 * (1 - q), e.t + j); }
+      if (e.k === 'cbreak' && a < 0.7) { const q = a / 0.7;   /* splinters fly, a dust ring; the loot pops out (sim) */
+        for (let j = 0; j < 10; j++) { const s = rnd(e.t * 5, j), an = j / 10 * 6.283 + s, d = 20 + 120 * Math.sqrt(q) * (0.5 + s);
+          L.solid(ex + Math.cos(an) * d, ey - 50 + Math.sin(an) * d * 0.6 + 90 * q * q, 22, 7, [0.55, 0.38, 0.22], an + 6 * q, 0, 2); }
+        L.ring(ex, ey, 40 + 110 * q, 20 + 50 * q, [1, 0.95, 0.8], 0.6 * (1 - q), 0.1); }
       if (e.k === 'reloaded' && a < 0.5) L.ring(ex, ey + 20, 30 + 30 * a, 20 + 20 * a, [1, 0.9, 0.6], 0.7 * (1 - a / 0.5), 0.1);
       if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + e.dmg, ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
@@ -279,6 +305,9 @@
       if (k < 1.5) L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 * sx2, H / 2 * sy2, [1, 1, 1], 0.35, 0.04);
       for (const z of ST.z) if (z.deadT < 0) dot(z.x, z.y, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1]);
       for (const l of ST.loot) if (l.got < 0) dot(l.x1, l.y1, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2]);
+      if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y], i) => { const c = ST.cont[i]; if (!c || c.brokeT >= 0) return;   /* raid containers still to loot (willy.md §13j) */
+        if (type === 'stash') { L.glow(px(x), py(y), 14 * k, [1, 0.85, 0.3], 0.6, 3); dot(x, y, 5, [1, 0.85, 0.3], [0.9, 0.6, 0.15]); }
+        else dot(x, y, 3, type === 'car' ? [0.75, 0.8, 0.9] : [0.75, 0.55, 0.32], type === 'car' ? [0.5, 0.55, 0.65] : [0.55, 0.38, 0.2]); });
       if (FARM && ST.sgItem && ST.clearT >= 0) { const pu = (6 + 2 * Math.sin(t * 5)) * k; L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16 * k, [1, 0.85, 0.3], 0.7, 3);
         L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
       if (V.TRUCK) L.rrect(px(V.TRUCK[0]) - 7 * k, py(V.TRUCK[1]) - 5 * k, 14 * k, 10 * k, 3 * k, [0.6, 0.8, 0.9], [0.4, 0.55, 0.65], 1);
@@ -347,11 +376,17 @@
     /* the map from the truck's hood: one card per location */
     if (ST.mapOpen) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], 0.72);
       L.label('maptitle', T('map_title'), W / 2, 130, { size: 64, al: 0.5, col: '#ffe27a' });
-      for (const c of SIM.mapCards()) { const here = c.id === ST.loc, LV2 = SIM.LOCS[c.id], z = LV2.ZS.length;
-        L.shadow(c.x, c.y + 190, 190, 30, 0.4); L.rrect(c.x - 190, c.y - 200, 380, 400, 28, here ? [0.75, 0.7, 0.6] : [1, 0.95, 0.82], here ? [0.6, 0.55, 0.45] : [0.88, 0.78, 0.58], 1);
-        const ic = LV2.BARN ? 'barn' : 'truck', A = ASSETS[ic], iw = 250, ih = iw * A.h / A.w; L.sprite(ic, c.x - iw / 2, c.y - 70 - ih / 2, { w: iw, h: ih, u: { alpha: here ? 0.6 : 1 } });
-        L.label('mc' + c.id, LV2.name, c.x, c.y + 90, { size: 36, al: 0.5, col: '#3a2418', out: '#fff4d8' });
-        L.label('mz' + c.id, here ? T('you_are_here') : (LV2.home ? T('home') : z + ' ' + T('zombies')), c.x, c.y + 145, { size: 26, al: 0.5, col: here ? '#5a4a3a' : '#7a2a1a', out: '#fff4d8' }); }
+      for (const c of SIM.mapCards()) { const here = c.id === ST.loc, LV2 = SIM.LOCS[c.id], z = LV2.ZS.length, hw = c.w / 2, hh = c.h / 2, k = c.w / 380;
+        const lock = SIM.lockedBy(ST, c.id), pct = Math.round(SIM.clearedOf(ST, c.id) * 100), shake = ST.ev.some((e) => e.k === 'locked' && e.id === c.id && GT - e.t < 0.3) ? 6 * Math.sin(GT * 70) : 0, cx2 = c.x + shake;
+        L.shadow(cx2, c.y + hh - 10, hw, 30, 0.4); L.rrect(cx2 - hw, c.y - hh, c.w, c.h, 28 * k, here || lock ? [0.75, 0.7, 0.6] : [1, 0.95, 0.82], here || lock ? [0.6, 0.55, 0.45] : [0.88, 0.78, 0.58], 1);
+        const ic = LV2.BARN ? 'barn' : 'truck', A = ASSETS[ic], iw = 250 * k, ih = iw * A.h / A.w; L.sprite(ic, cx2 - iw / 2, c.y - 70 * k - ih / 2, { w: iw, h: ih, u: { alpha: here || lock ? 0.5 : 1 } });
+        /* every text on a card shrinks to fit its width (5 cards on a narrow phone; qa.mjs: no overlaps) */
+        const fit = (id, s, y, size, o) => { const w = L.labelW(id, s, { size }), sz = w > c.w - 28 ? Math.floor(size * (c.w - 28) / w) : size; L.label(id, s, cx2, y, Object.assign({ size: sz, al: 0.5 }, o)); };
+        fit('mc' + c.id, LV2.name, c.y + 90 * k, 36, { col: '#3a2418', out: '#fff4d8' });
+        const sub = here ? T('you_are_here') : lock ? T('need_clear', { n: Math.round(SIM.LOOT.K.UNLOCK * 100) }) : LV2.home ? T('home') : pct > 0 ? T('cleared_pct', { n: pct }) : z + ' ' + T('zombies'), sc = here ? '#5a4a3a' : '#7a2a1a';
+        fit('mz' + c.id, sub, c.y + 140 * k, 26, { col: sc, out: '#fff4d8' });
+        if (lock) { fit('mn' + c.id, SIM.LOCS[lock].name, c.y + 140 * k + 30, 24, { col: sc, out: '#fff4d8' });
+          fit('ml' + c.id, T('locked'), c.y - 70 * k, 40, { col: '#ffe27a', out: '#3a2418' }); } }
       const cb = SIM.MAP_CLOSE; btn(cb, true); L.label('mclose', '×', cb.x, cb.y, { size: 64, al: 0.5 }); }
     /* loading screen between locations, with a tip (willy.md §13d) */
     if (ST.travel) { const a = GT - ST.travel.t0, al = Math.min(1, a / 0.3) * Math.min(1, (2.4 - a) / 0.35);
@@ -392,7 +427,15 @@
     for (let i = 0; i < 60; i++) SIM.step(s2, {});
     const zw = [], zs = SIM.K.Z.speed * (0.85 + 0.3 * (Math.sin(0 * 127.1 + 311.7) * 43758.5453 % 1 + 1) % 1), zper = 2, zn = Math.round(cycOf(ZN0, ZCYC) / zs / SIM.DT / 2), zcam = s2.cam.slice();
     for (let i = 0; i < zn; i++) { zw.push(Object.assign(clone(s2), { cam: zcam })); for (let k = 0; k < zper; k++) SIM.step(s2, {}); }
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared]],
+    /* raids (willy.md §13i): each location on arrival, a container breaking, a car search, the map with locks */
+    const raid = (id) => { const s = run(10, () => ({})); s.t += 30; s.clearT = 0; s.travel = { to: id, t0: s.t }; for (let i = 0; i < 120 * 2.6; i++) SIM.step(s, {}); return s; };
+    const near = (s, type, dx, dy) => { const V = SIM.LOCS[s.loc], i = V.CONT.findIndex(([t]) => t === type), [, x, y] = V.CONT[i];
+      s.z.forEach((z) => { z.deadT = -9; }); Object.assign(s, { x: x + dx, y: y + dy, vx: 0, vy: 0, cam: [x + dx - W / 2, y + dy - H / 2] }); return i; };
+    const brk = raid('suburb'); { const i = near(brk, 'box', 0, -220); for (let k = 0; k < 240 && brk.cont[i].brokeT < 0; k++) SIM.step(brk, { fire: 1 }); for (let k = 0; k < 14; k++) SIM.step(brk, {}); }
+    const srch = raid('suburb'); { near(srch, 'car', 0, 120); for (let k = 0; k < 120; k++) SIM.step(srch, {}); }
+    const map = run(10, () => ({})); map.t += 30; map.clearT = 0; map.mapOpen = 1;
+    const raids = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id]).map((id) => ['raid_' + id, raid(id)]);
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ['cont_break', brk], ['car_search', srch], ['map_locks', map]],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };

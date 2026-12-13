@@ -71,8 +71,10 @@
   /* ---------------- locations (willy.md §13h): the farm is built above; every other location is data in live/loc_<id>.js ----------------
      A location file registers LOC_DEFS[id] = { name, WORLD, START, TRUCK, ZONES, ROCKS, TREES, BALES, TRACTOR, GAS, DIRT, DECOR, SOLIDS, ground }
      (or a function ({ h1, K }) => that object). Solids are built from rocks, trees, bales, tractors, blocking decor and the truck. */
+  // raid loot (willy.md §13i): containers, drop tables, location focus — data and pure functions in live/loot.js
+  const LOOT = root.LOOT || (typeof require === 'function' ? (() => { try { return require('./loot.js'); } catch (e) { return null; } })() : null);
   const mkLevel = (d) => { const V = Object.assign({ name: String(d.id || '').toUpperCase(), BARN: null, BALES: [], TRACTOR: [], ROCKS: [], TREES: [], GAS: [], ZONES: [], DIRT: [],
-      DECOR: [], TUFTS: [], PLOTS: [], ground: 'ground_tex', TRUCK: null, WORLD: { x0: 0, y0: 0, x1: 4200, y1: 2700 }, START: [600, 1400] }, d);
+      DECOR: [], TUFTS: [], PLOTS: [], CONT: [], tier: 0, ground: 'ground_tex', TRUCK: null, WORLD: { x0: 0, y0: 0, x1: 4200, y1: 2700 }, START: [600, 1400] }, d);
     if (!d.ZS) V.ZS = zsOf(V.ZONES);
     V.SOLIDS = d.SOLIDS_DONE ? [...d.SOLIDS] : [...(d.SOLIDS || []),
       ...V.BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...V.TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
@@ -107,6 +109,9 @@
     if (d < rr && d > 0) { o.x = s.x + dx / d * rr; o.y = s.y + dy / d * rr / 1.4; } } };
 
   const mkZ = (z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0, kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 });
+  // containers of a location (willy.md §13i): CONT = [[type, x, y, flip]]; state per container: hp, brokeT, srch (car search), rs (restocked)
+  const CT = (type) => (LOOT && LOOT.C[type]) || { hp: 1, rolls: 0, r: 30, h: 80, t: {} };
+  const mkCont = (V) => V.CONT.map(([type]) => ({ hp: CT(type).hp || 0, brokeT: -1, srch: 0, rs: 0, hitT: -9 }));
   function create(loc) {
     const V = LOCS[loc] || FARM, START = V.START; LV = V;
     return { loc: V.id, menu: null, blood: 'red', bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: null, mapOpen: 0, travel: null, away: {}, ctx: null,
@@ -115,7 +120,7 @@
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
       ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
       z: V.ZS.map(mkZ),
-      b: [], loot: [], lid: 0, gas: V.GAS.map(() => -1), splats: [],
+      b: [], loot: [], lid: 0, gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V), trip: 0, swC: -1,
       dog: { x: START[0] - 90, y: START[1] + 40, vx: 0, vy: 0, m: 'follow', tgt: -1, face: 1, dist: 0, barkT: -9 },
       rules: {}, rule: null };
   }
@@ -124,9 +129,9 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'away', 'kills', 'med', 'food', 'lid']) n[k] = JSON.parse(JSON.stringify(S[k]));
-    const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats } : S.away.farm;
-    if (S.loc !== 'farm') n.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats };
+      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip']) n[k] = JSON.parse(JSON.stringify(S[k]));
+    const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
+    if (S.loc !== 'farm') n.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
     n.npc.forEach((q) => { q.x = q.tx; q.y = q.ty; }); n.talk = []; n.lines = [];
     Object.assign(n, { hp: K.HP / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; return n; };
@@ -150,14 +155,31 @@
     if (z.hp <= 0) { z.deadT = t; S.kills++; S.ev.push({ k: 'zdie', t, x: z.x, y: z.y, dx: dx / d, dy: dy / d, i: z.i });
       S.splats.push([z.x + dx / d * 20, z.y, t, z.i]); if (S.splats.length > 80) S.splats.shift();
       const n = 1 + (h1(z.i * 5.1) > 0.6 ? 1 : 0);
-      const salt = S.loc === 'farm' ? 0 : S.loc.length * 7.3, r = h1(z.i * 3.7 + 0.5 + salt), extra = r < 0.08 ? 'med' : r < 0.22 ? 'food' : null;
-      if (h1(z.i * 6.1 + 0.7 + salt) < 0.5) { const q = h1(z.i * 2.9 + 0.3 + salt), mk = q < 0.35 ? 'plank' : q < 0.65 ? 'scrap' : q < 0.85 ? 'nail' : 'cloth', a = h1(z.i + 7.7) * 6.283;   // materials (willy.md §13h)
-        S.loot.push({ id: S.lid++, k: mk, x: z.x, y: z.y, x1: z.x + Math.cos(a) * 64, y1: z.y + Math.sin(a) * 38, t0: t, got: -1, by: 0 }); }
-      if (extra) { const a = h1(z.i + 4.4) * 6.283; S.loot.push({ id: S.lid++, k: extra, x: z.x, y: z.y, x1: z.x + Math.cos(a) * 60, y1: z.y + Math.sin(a) * 36, t0: t, got: -1, by: 0 }); }
+      const salt = S.loc === 'farm' ? 0 : S.loc.length * 7.3;
+      /* materials (~50 %) and a medkit / food: LOOT.zombie (willy.md §13h numbers, location focus §13i) */
+      const drops = LOOT ? LOOT.zombie(h1, z.i, salt, S.loc) : [];
+      drops.forEach((k) => { const m = MATS.includes(k), a = h1(z.i + (m ? 7.7 : 4.4)) * 6.283;
+        S.loot.push({ id: S.lid++, k, x: z.x, y: z.y, x1: z.x + Math.cos(a) * (m ? 64 : 60), y1: z.y + Math.sin(a) * (m ? 38 : 36), t0: t, got: -1, by: 0 }); });
       for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 }); }
       showRule(S, 'rule3', t, S.x, S.y + 200); }   // under the hero's feet, never across him
   }
-  const take = (S, l) => { if (l.k === 'med') S.med++; else if (l.k === 'food') S.food++; else if (MATS.includes(l.k)) S.bag[l.k]++; else S.coins++; };
+  const take = (S, l) => { const n = l.n || 1; if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
+    else if (MATS.includes(l.k)) S.bag[l.k] += n; else S.coins += n; };
+  /* containers (willy.md §13i): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
+  function breakCont(S, ci, t) {
+    const c = S.cont[ci], [type, x, y] = LV.CONT[ci]; if (!c || c.brokeT >= 0) return; c.brokeT = t; c.srch = 0;
+    const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: c.rs ? LOOT.K.RESTOCK_MUL : 1 }) : [];
+    let p = 0; const R = CT(type).r;
+    for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT.K.MAXPIECES);
+      for (let j = 0; j < pieces; j++, p++) { const a = h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);
+        S.loot.push({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 }); } }
+    S.ev.push({ k: 'cbreak', t, x, y, type, n: p });
+  }
+  function hitCont(S, ci, dmg, t) { const c = S.cont[ci]; if (!c || c.brokeT >= 0 || !CT(LV.CONT[ci][0]).hp) return;
+    c.hp -= dmg; c.hitT = t; S.ev.push({ k: 'chit', t, x: LV.CONT[ci][1], y: LV.CONT[ci][2] - CT(LV.CONT[ci][0]).h * 0.5 }); if (c.hp <= 0) breakCont(S, ci, t); }
+  // the nearest intact breakable container (not a car) within R of x, y
+  function nearestC(S, x, y, R) { let best = -1, bd = R; LV.CONT.forEach(([type, cx, cy], i) => { const c = S.cont[i];
+    if (!c || c.brokeT >= 0 || !CT(type).hp) return; const d = Math.hypot(cx - x, (cy - y) * 1.15) - CT(type).r; if (d < bd) { bd = d; best = i; } }); return best; }
   function explode(S, gi, t) {
     if (S.gas[gi] >= 0) return; S.gas[gi] = t; const [gx, gy] = LV.GAS[gi];
     S.ev.push({ k: 'boom', t, x: gx, y: gy }); S.freeze = Math.max(S.freeze, 0.06);
@@ -176,8 +198,11 @@
     (inp.touches ? inp.touches.some(([x, y]) => onFire(x, y)) : (inp.press && onFire(inp.px ?? -1e4, inp.py ?? -1e4))));
 
   // map cards (screen space) and the travel between locations: truck → map → loading screen → the other location (willy.md §13d, §13h)
-  const mapCards = () => { const ids = Object.keys(LOCS), n = ids.length, gap = Math.min(560, (VIEW.W - 300) / Math.max(1, n));
-    return ids.map((id, i) => ({ id, name: LOCS[id].name, x: VIEW.W / 2 + (i - (n - 1) / 2) * gap, y: VIEW.H / 2 + 40, r: 190, hit: 200 })); };
+  /* one row of cards: the farm, then the raid locations in LOOT.ORDER (willy.md §13i), then any other location file */
+  const mapIds = () => { const ord = (LOOT && LOOT.ORDER) || [], ids = Object.keys(LOCS).filter((id) => id !== 'farm');
+    return ['farm', ...ids.sort((a, b) => ((ord.indexOf(a) + 1) || 99) - ((ord.indexOf(b) + 1) || 99))]; };
+  const mapCards = () => { const ids = mapIds(), n = ids.length, cw = Math.min(380, (VIEW.W - 220 - 24 * (n - 1)) / Math.max(1, n)), ch = Math.min(400, cw * 1.25), gap = cw + 24;
+    return ids.map((id, i) => ({ id, name: LOCS[id].name, x: VIEW.W / 2 + (i - (n - 1) / 2) * gap, y: VIEW.H / 2 + 40, w: cw, h: ch, r: cw / 2, hit: cw / 2 + 10 })); };
   const MAP_CLOSE = { x: VIEW.W / 2, y: VIEW.H - 120, r: 70, hit: 90 };
   // pause menu, big map, new game (willy.md §4, §13c): the world is frozen while a menu is open
   const PAUSE_BTN = { x: VIEW.W - 110 - 360 - 62, y: 70, r: 44, hit: 66 };
@@ -185,10 +210,17 @@
   const CONFIRM = [{ id: 'yes', x: VIEW.W / 2 - 220, y: VIEW.H / 2 + 120, w: 400, h: 96 }, { id: 'no', x: VIEW.W / 2 + 220, y: VIEW.H / 2 + 120, w: 400, h: 96 }];
   const inRect = (inp, b) => !!inp.click && Math.abs((inp.cx ?? -1e4) - b.x) < b.w / 2 && Math.abs((inp.cy ?? -1e4) - b.y) < b.h / 2;
   const miniRect = (V) => { const MW = 360, Wd = V.WORLD, MH = Math.round(MW * (Wd.y1 - Wd.y0) / (Wd.x1 - Wd.x0)); return { x: VIEW.W - 110 - MW / 2, y: 24 + MH / 2, w: MW + 20, h: MH + 20, MW, MH }; };
+  /* how much of a location is cleared (0..1), and whether the map lets you go there: the previous raid location ≥ UNLOCK */
+  const clearedOf = (S, id) => { const zs = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs) return 0; return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
+  const lockedBy = (S, id) => { const ord = (LOOT && LOOT.ORDER) || [], k = ord.indexOf(id); if (k <= 0) return null;
+    const prev = ord.slice(0, k).reverse().find((q) => LOCS[q]); return prev && clearedOf(S, prev) < LOOT.K.UNLOCK ? prev : null; };
   function enterLoc(S, id) {
-    const V = LOCS[id]; S.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats };
+    const V = LOCS[id]; S.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     S.loc = id; LV = V; const a = S.away[id];
-    if (a) Object.assign(S, a); else Object.assign(S, { z: V.ZS.map(mkZ), loot: [], gas: V.GAS.map(() => -1), splats: [] });
+    if (!V.home) S.trip = (S.trip || 0) + 1;                               // a new raid: loot seeds and restocks follow the trip number
+    if (a) Object.assign(S, a); else Object.assign(S, { z: V.ZS.map(mkZ), loot: [], gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V) });
+    if (!S.cont || S.cont.length !== V.CONT.length) S.cont = mkCont(V);
+    if (a && LOOT) S.cont.forEach((c, i) => { if (c.brokeT >= 0 && LOOT.restocks(id, i, S.trip)) Object.assign(c, { hp: CT(V.CONT[i][0]).hp || 0, brokeT: -1, srch: 0, rs: 1 }); });   // someone left stuff (×0.6)
     delete S.away[id];
     const [x, y] = V.START; Object.assign(S, { x, y, vx: 0, vy: 0, b: [], rule: null, relT: 0, cam: [x - VIEW.W / 2, y - VIEW.H / 2], camV: [0, 0] });
     Object.assign(S.dog, { x: x - 90, y: y + 40, vx: 0, vy: 0, m: 'follow' }); }
@@ -199,6 +231,7 @@
     const t = S.t + DT;
     LV = LOCS[S.loc] || FARM;
     EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id]).map((p) => ({ x: p.x, y: p.y - 10, r: 85 })) : [];
+    if (LV.CONT.length && S.cont) LV.CONT.forEach(([type, x, y], i) => { if (S.cont[i] && (S.cont[i].brokeT < 0 || type === 'car')) EXTRA.push({ x, y: y - 8, r: CT(type).r }); });   // intact containers and cars block the way
     if (S.travel) { const a = t - S.travel.t0;                             // loading screen: the world waits
       if (!S.travel.done && a >= 1.0) { S.travel.done = 1; enterLoc(S, S.travel.to); }
       if (a >= 2.4) S.travel = null; S.t = t; S.steps++; return S; }
@@ -213,7 +246,8 @@
     if (!S.mapOpen && !S.travel && (tapped(inp, PAUSE_BTN) || inp.menuKey)) { S.menu = 'pause'; return S; }
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
     if (S.mapOpen) { if (tapped(inp, MAP_CLOSE) || inp.slot === 5) S.mapOpen = 0;
-      else for (const c of mapCards()) if (c.id !== S.loc && tapped(inp, c)) { S.mapOpen = 0; S.travel = { to: c.id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: c.id }); }
+      else for (const c of mapCards()) if (c.id !== S.loc && tapped(inp, c)) { if (lockedBy(S, c.id)) { S.ev.push({ k: 'locked', t, x: S.x, y: S.y, id: c.id }); continue; }
+        S.mapOpen = 0; S.travel = { to: c.id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: c.id }); }
       inp = {}; }
     // delayed chain explosions
     for (const e of S.ev) if (e.k === 'chain' && !e.done && t >= e.t) { e.done = 1; explode(S, e.j, t); }
@@ -246,17 +280,25 @@
     S.fireCD = Math.max(0, S.fireCD - DT);
     const fw = FA(S), G = GK(fw), fc = condOf(S, fw), am = fw === 'sg' ? S.sgAmmo : S.ammo;
     const tgt = fire && !batMode ? nearestZ(S, S.x, S.y - 50, G.range) : null;
+    /* no zombie in range: FIRE aims at the nearest intact container instead (willy.md §13i: break it with a shot) */
+    const ctg = fire && !batMode && !tgt && LV.CONT.length ? nearestC(S, S.x, S.y, G.range * 0.7) : -1;
     if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
+    else if (ctg >= 0) { const [ty, cx, cy] = LV.CONT[ctg]; S.aim = Math.atan2(cy - CT(ty).h * 0.45 - (S.y - 62), cx - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (Math.abs(S.vx) > 30) S.faceX = Math.sign(S.vx);
     /* bat: swings by itself at a zombie in reach; with the bat in hand FIRE swings it (at a zombie a bit further, or into the air) */
     S.batCD = Math.max(0, S.batCD - DT);
     if (!down && S.batCD <= 0 && t - S.swingT > K.BAT.swing) { const z = nearestZ(S, S.x, S.y, K.BAT.reach * (batMode && fire ? 1.4 : 1));
-      if (z || (batMode && fire)) { S.swingT = t; S.swHit = 0; S.swZ = z ? S.z.indexOf(z) : -1; S.batCD = K.BAT.cd;
-        S.swAim = z ? Math.atan2(z.y - S.y, z.x - S.x) : (S.faceX > 0 ? 0 : Math.PI); S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1; } }
+      const ci = !z && batMode && fire && LV.CONT.length ? nearestC(S, S.x, S.y, K.BAT.reach * 1.4) : -1;   // no zombie: smash the container in reach
+      if (z || (batMode && fire)) { S.swingT = t; S.swHit = 0; S.swZ = z ? S.z.indexOf(z) : -1; S.swC = ci; S.batCD = K.BAT.cd;
+        S.swAim = z ? Math.atan2(z.y - S.y, z.x - S.x) : ci >= 0 ? Math.atan2(LV.CONT[ci][2] - S.y, LV.CONT[ci][1] - S.x) : (S.faceX > 0 ? 0 : Math.PI); S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1; } }
     if (!S.swHit && t - S.swingT >= K.BAT.wind) { S.swHit = 1; const z = S.z[S.swZ];
       if (z && alive(z) && Math.hypot(z.x - S.x, (z.y - S.y) * 1.15) < K.BAT.reach * (batMode ? 1.4 : 1) + 25) {
         hurtZ(S, z, K.BAT.dmg * (0.6 + 0.4 * S.batCond), z.x - S.x, z.y - S.y, K.BAT.kb, t); S.batCond = Math.max(0, S.batCond - 1 / K.BAT.wear);
-        S.ev.push({ k: 'bat', t, x: (S.x + z.x) / 2, y: (S.y + z.y) / 2 - 70, f: S.faceX }); } }
+        S.ev.push({ k: 'bat', t, x: (S.x + z.x) / 2, y: (S.y + z.y) / 2 - 70, f: S.faceX }); }
+      else if (S.swC >= 0 && S.cont[S.swC] && S.cont[S.swC].brokeT < 0) { const [ty, cx, cy] = LV.CONT[S.swC];
+        if (Math.hypot(cx - S.x, (cy - S.y) * 1.15) - CT(ty).r < K.BAT.reach * 1.4 + 25) {
+          hitCont(S, S.swC, K.BAT.dmg * (0.6 + 0.4 * S.batCond) * (LOOT ? LOOT.K.BAT : 1), t); S.batCond = Math.max(0, S.batCond - 1 / K.BAT.wear);
+          S.ev.push({ k: 'bat', t, x: (S.x + cx) / 2, y: (S.y + cy) / 2 - 60, f: S.faceX }); } } }
     const swinging = t - S.swingT < K.BAT.swing;
     if (swinging) S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1;
     if (fire && !batMode && S.fireCD <= 0 && S.relT <= 0 && am <= 0) { if (canReload(S, fw)) startReload(S, t, fw);
@@ -264,7 +306,7 @@
     if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - fc) ** 2) {
       S.shots++; S.jamT = t; S.fireCD = 0.6; S.ev.push({ k: 'jam', t, x: S.x, y: S.y - 150 }); }   // jammed: lose a beat, keep the bullet
     else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0) {
-      const w = 1 - fc, a0 = tgt ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + 0.3 * w), n = G.pellets || 1;
+      const w = 1 - fc, a0 = tgt || ctg >= 0 ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + 0.3 * w), n = G.pellets || 1;
       S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
       if (fw === 'sg') { S.sgCond = Math.max(0, S.sgCond - 1 / G.wear); S.sgAmmo--; } else { S.cond = Math.max(0, S.cond - 1 / G.wear); S.ammo--; }
       if ((fw === 'sg' ? S.sgAmmo : S.ammo) <= 0 && canReload(S, fw)) startReload(S, t, fw);   // empty: reloads by itself
@@ -278,8 +320,15 @@
       const n = 3; for (let s = 0; s < n; s++) {
         b.x += b.vx * DT / n; b.y += b.vy * DT / n;
         for (const z of S.z) if (alive(z) && Math.hypot(z.x - b.x, (z.y - 55) - b.y) < 38) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t); return false; }
-        for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(LV.GAS[g][0] - b.x, LV.GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; } }
+        for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(LV.GAS[g][0] - b.x, LV.GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; }
+        for (let ci = 0; ci < LV.CONT.length; ci++) { const [ty, cx, cy] = LV.CONT[ci], C = CT(ty), c = S.cont[ci];   // breakable containers stop bullets
+          if (C.hp && c && c.brokeT < 0 && Math.abs(cx - b.x) < C.r + 8 && Math.abs(cy - C.h * 0.45 - b.y) < C.h * 0.5 + 8) { hitCont(S, ci, b.dmg, t); return false; } } }
       return Math.hypot(b.x - b.x0, b.y - b.y0) < b.rg + 80; });
+    // ---- cars: stand still next to one to search it (willy.md §13i) ----
+    if (LV.CONT.length) { const still = !down && !fire && Math.hypot(S.vx, S.vy) < 40;
+      LV.CONT.forEach(([ty, cx, cy], i) => { const c = S.cont[i], C = CT(ty); if (!C.search || !c || c.brokeT >= 0) return;
+        if (still && Math.hypot(S.x - cx, (S.y - cy) * 1.2) < C.r + 80) { c.srch += DT; if (c.srch >= C.search) breakCont(S, i, t); }
+        else c.srch = Math.max(0, c.srch - 2 * DT); }); }
     // ---- the shotgun on the ground; after the last zombie the survivors leave the barn (willy.md §13g) ----
     if (S.loc === 'farm' && S.sgItem && !down && Math.hypot(S.x - SG_SPOT[0], (S.y - SG_SPOT[1]) * 1.2) < 75) { S.sgItem = 0; S.hasSg = 1; S.ev.push({ k: 'found', t, x: SG_SPOT[0], y: SG_SPOT[1] - 40 }); }
     if (S.clearT < 0 && S.loc === 'farm' && S.z.every((z) => !alive(z))) { S.clearT = t;
@@ -388,6 +437,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, PAUSE_BTN, MENU, CONFIRM, miniRect, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, PAUSE_BTN, MENU, CONFIRM, miniRect, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
