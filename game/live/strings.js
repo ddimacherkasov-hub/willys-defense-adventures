@@ -18,7 +18,7 @@ STR.en = {
   q_fence3: 'Build 3 fence sections', qi_fence3: 'Walk along the dashed lines around the base and tap BUILD.',
   q_raid: 'First raid', qi_raid: 'Tap the map on the pickup\'s hood and drive to the QUIET SUBURB.',
   q_cont: 'Break 5 containers', qi_cont: 'Boxes, crates and cars on raids hold loot. Shoot or bat them.',
-  q_lvl5: 'Reach level 5', qi_lvl5: 'Kill zombies, break containers, finish tasks. Tap LV to spend points.',
+  q_lvl5: 'Reach level 3', qi_lvl5: 'Kill zombies, break containers, finish tasks. Tap LV to spend points.',
   q_base2: 'Upgrade the base', qi_base2: 'Stand by the barn door and tap UPGRADE BASE.',
   q_house: 'Build the house', qi_house: 'A home for the survivors you\'ll rescue. The plot south of the garden.',
   q_upg: 'Upgrade a building', qi_upg: 'Walk to the workshop, hospital or garden and tap UPGRADE.',

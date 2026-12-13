@@ -708,7 +708,7 @@ ref2game чекає на картинку-референс. Якщо корис�
   8. Build 3 fence sections · 40 XP + 2 дошки
   9. First raid — поїхати пікапом у Quiet Suburb · 50 XP
   10. Break 5 containers · 40 XP + 10 монет
-  11. Reach level 5 · 60 XP
+  11. Reach level 3 · 60 XP
   12. Upgrade the base to level 2 · 80 XP
   13. Build the house · 50 XP
   14. Upgrade any building to level 2 · 60 XP
