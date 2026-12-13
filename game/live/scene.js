@@ -527,11 +527,40 @@
       if (lu && !ST.menu && GT >= t0) { const a = GT - t0, al = Math.min(1, a / 0.15) * Math.min(1, (2.2 - a) / 0.4), pop = 1 + 0.3 * Math.max(0, 1 - a / 0.2);
         L.glow(W / 2, H / 2 - 250, 360, [1, 0.85, 0.35], 0.35 * al, 2.5); L.label('lvup', T('lvl_up'), W / 2, H / 2 - 270, { size: 84 * pop, al: 0.5, a: al, col: '#ffd23a' });
         L.label('lvup2', T('lv_s') + ' ' + lu.lv + '  ·  ' + T('tap_lv'), W / 2, H / 2 - 195, { size: 32, al: 0.5, a: al }); } }
+    /* tasks (willy.md §13n): the tracker under the health bar, and the NEW TASK / TASK COMPLETE toasts */
+    const rewardOf = (q) => '+' + q.xp + ' XP' + (q.coins ? ', +' + q.coins + ' ' + T('coins_s') : '') + (q.mats ? Object.keys(q.mats).map((k) => ', +' + q.mats[k] + ' ' + T('m_' + k)).join('') : '');
+    if (!ST.mapOpen && !ST.travel && !ST.menu && ST.qdone) { const P = SIM.QUEST_PANEL, x0 = P.x - P.w / 2, act = SIM.activeQ(ST);
+      if (act.length) { L.rrect(x0, P.y - P.h / 2, P.w, 22 + act.length * 42, 16, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.55);
+        act.forEach((q, i) => { const [h, n] = q.prog(ST), y = P.y - P.h / 2 + 32 + i * 42, fresh = (ST.toasts || []).some((o) => o.id === q.id && o.k === 'new' && GT >= o.t && GT - o.t < 3.5);
+          if (fresh) L.glow(x0 + 26, y, 40, [1, 0.85, 0.35], 0.5 + 0.3 * Math.sin(t * 8), 2.5);
+          L.rrect(x0 + 14, y - 12, 24, 24, 6, [1, 0.95, 0.82], [0.8, 0.68, 0.48], 0.95);
+          L.label('qt' + i, T('q_' + q.id), x0 + 50, y, { size: 26, al: 0, col: fresh ? '#ffe27a' : '#fff4d8' });
+          if (n > 1) L.label('qp' + i, h + '/' + n, x0 + P.w - 16, y, { size: 26, al: 1, col: '#9fe6ff' }); }); } }
+    { const o = (ST.toasts || []).find((q) => GT >= q.t && GT - q.t < 3.5), Q = o && SIM.QUESTS.find((q) => q.id === o.id);
+      if (o && Q && !ST.menu && !ST.travel) { const a = GT - o.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.4), dy = -60 * Math.max(0, 1 - a / 0.25), y = 250 + dy, done = o.k === 'done';
+        const sub = done ? T('reward') + ': ' + rewardOf(Q) : T('qi_' + o.id), w = Math.max(560, L.labelW('tsub', sub, { size: 24 }) + 80);
+        L.shadow(W / 2, y + 62, w / 2, 20, 0.35 * al); L.rrect(W / 2 - w / 2, y - 58, w, 118, 28, done ? [0.85, 1, 0.75] : [1, 0.95, 0.8], done ? [0.55, 0.8, 0.45] : [0.9, 0.78, 0.5], 0.96 * al);
+        L.label('thd', T(done ? 'task_done' : 'new_task'), W / 2, y - 30, { size: 24, al: 0.5, a: al, col: done ? '#2f7a2a' : '#a0521a', out: '#fff4d8' });
+        L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
+        L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' ? 0.92 : 0.78);
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
+      if (ST.menu === 'quests') { const act = SIM.activeQ(ST), x0 = W / 2 - 560;
+        L.label('qtitle', T('tasks'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
+        act.forEach((q, i) => { const [h, n] = q.prog(ST), y = 260 + i * 200;
+          L.rrect(x0, y - 70, 1120, 170, 26, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
+          L.label('qlt' + i, T('q_' + q.id), x0 + 36, y - 30, { size: 42, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('qli' + i, T('qi_' + q.id), x0 + 36, y + 14, { size: 26, al: 0, col: '#6a4a30', out: '#fff4d8' });
+          L.rrect(x0 + 36, y + 46, 560, 20, 10, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 38, y + 48, 556 * Math.min(1, h / n), 16, 8, [0.45, 0.8, 0.35], [0.3, 0.6, 0.22], 1);
+          L.label('qlp' + i, h + ' / ' + n, x0 + 620, y + 56, { size: 26, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('qlr' + i, T('reward') + ': ' + rewardOf(q), x0 + 1084, y + 56, { size: 26, al: 1, col: '#a0521a', out: '#fff4d8' }); });
+        const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]);
+        if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
+          done.slice(-9).forEach((q, i) => L.label('qd' + i, '• ' + T('q_' + q.id), W / 2 - 520 + (i % 3) * 360, 760 + Math.floor(i / 3) * 50, { size: 26, al: 0, col: '#d8f0c0' })); }
+        L.label('qclose', T('tap_close'), W / 2, H - 60, { size: 28, al: 0.5, a: 0.8 }); }
       if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
         L.label('htitle', T('hero') + '  ·  ' + T('lv_s') + ' ' + lvl, W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
         L.rrect(W / 2 - 300, 170, 600, 22, 11, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.9); L.rrect(W / 2 - 297, 173, 594 * Math.min(1, (ST.xp || 0) / need), 16, 8, [0.55, 0.9, 1], [0.25, 0.6, 0.9], 1);

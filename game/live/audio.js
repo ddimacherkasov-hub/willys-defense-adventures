@@ -79,6 +79,7 @@
     need: (d) => notes(d, [330, 247], 0.12, { type: 'square', vol: 0.1, dur: 0.15 }),
     upgraded: (d) => SND.baseup(d), healed: (d) => notes(d, [659, 784, 1047], 0.08, { type: 'sine', vol: 0.16 }), medmade: (d) => SND.gift(d),
     fixstart: (d) => { for (let i = 0; i < 3; i++) noise(d, { t: i * 0.09, dur: 0.04, vol: 0.3, f0: 2600, q: 4 }); }, healstart: (d) => SND.heal(d),
+    qdone: (d) => notes(d, [659, 880, 1175], 0.08, { type: 'sine', vol: 0.18, dur: 0.4 }),
     lvlup: (d) => { notes(d, [523, 659, 784, 1047, 1319], 0.09, { vol: 0.22, dur: 0.7 }); notes(d, [262, 392], 0.2, { type: 'sine', vol: 0.15, dur: 1 }); },
     crit: (d) => { tone(d, { type: 'square', f0: 1400, f1: 700, dur: 0.08, vol: 0.12 }); }, miss: (d) => noise(d, { dur: 0.18, vol: 0.35, f0: 600, f1: 2600, q: 1.5, a: 0.04 }),
     statup: (d) => notes(d, [784, 1175], 0.06, { type: 'sine', vol: 0.15 }), xp: null,
