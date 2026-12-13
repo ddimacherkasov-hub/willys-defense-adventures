@@ -221,6 +221,7 @@
       if (ztT(z.t).cloud) { (S.clouds = S.clouds || []).push({ x: z.x, y: z.y, t0: t, lt: -9 }); S.ev.push({ k: 'cloud', t, x: z.x, y: z.y }); }   // the fatty bursts
       S.splats.push([z.x + dx / d * 20, z.y, t, z.i]); if (S.splats.length > 80) S.splats.shift();
       if (z.boss) bossDown(S, z, t);
+      if (!LV.home) { const c = clearedOf(S, S.loc); S.best = S.best || {}; if (c > (S.best[S.loc] || 0)) S.best[S.loc] = c; }   // the best clearing ever: map locks never close again (§13j 6e)
       if (z.minion) return;                                                 // a boss's crawlers drop nothing (no farming them)
       const n = 1 + (h1(z.i * 5.1) > 0.6 ? 1 : 0);
       const salt = S.loc === 'farm' ? 0 : S.loc.length * 7.3;
@@ -405,7 +406,7 @@
   /* how much of a location is cleared (0..1), and whether the map lets you go there: the previous raid location ≥ UNLOCK */
   const clearedOf = (S, id) => { const zs0 = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs0) return 0; const zs = zs0.filter(counts); return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
   const lockedBy = (S, id) => { const ord = (LOOT && LOOT.ORDER) || [], k = ord.indexOf(id); if (k <= 0) return null;
-    const prev = ord.slice(0, k).reverse().find((q) => LOCS[q]); return prev && clearedOf(S, prev) < LOOT.K.UNLOCK ? prev : null; };
+    const prev = ord.slice(0, k).reverse().find((q) => LOCS[q]); return prev && Math.max(clearedOf(S, prev), (S.best || {})[prev] || 0) < LOOT.K.UNLOCK ? prev : null; };   // once open, it stays open (§13j 6e)
   /* what the briefing shows about a location: danger tier, zombies left, cleared %, containers not yet searched, loot focus */
   const raidInfo = (S, id) => { const V = LOCS[id], a = id === S.loc ? S : S.away[id], total = V.ZS.length;
     const alive = a && a.z ? a.z.filter((z) => z.deadT < 0 && counts(z)).length : total, cont = a && a.cont && a.cont.length === V.CONT.length ? a.cont : null;
@@ -421,6 +422,10 @@
     if (a) Object.assign(S, a); else Object.assign(S, { z: V.ZS.map(mkZ), loot: [], gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V) });
     if (!S.cont || S.cont.length !== V.CONT.length) S.cont = mkCont(V);
     { const B = mkBoss(S, V); if (B) S.z = S.z.concat([B]); }
+    /* ~35 % of the killed zombies are back at their spots on a new trip (willy.md §13j 6e): full HP, own type, crawlers under the ground */
+    if (a && !V.home && RAID && RAID.RETURN) { const sd = LOOT ? LOOT.sid(id) * 0.017 : id.length;
+      S.z.forEach((z) => { if (z.deadT < 0 || z.boss || z.night || z.minion || h1(sd + z.i * 7.7 + S.trip * 13.1 + 0.41) >= RAID.RETURN) return; const T = ztT(z.t);
+        Object.assign(z, { x: z.hx, y: z.hy, hp: T.hp * zmul().hp, deadT: -1, m: T.wake ? 'under' : 'idle', t0: 0, kx: 0, ky: 0, hitT: -9, lt: 0, back: 1 }); }); }
     if (a && LOOT) S.cont.forEach((c, i) => { if (c.brokeT >= 0 && LOOT.restocks(id, i, S.trip)) Object.assign(c, { hp: CT(V.CONT[i][0]).hp || 0, brokeT: -1, srch: 0, rs: 1 }); });   // someone left stuff (×0.6)
     delete S.away[id];
     const [x, y] = V.START; Object.assign(S, { x, y, vx: 0, vy: 0, b: [], spit: [], clouds: [], lobs: [], rule: null, relT: 0, cam: [x - VIEW.W / 2, y - VIEW.H / 2], camV: [0, 0] });

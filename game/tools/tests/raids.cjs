@@ -52,4 +52,5 @@ ok(S.loc === 'farm', 'back on the farm');
 S.travel = { to: 'suburb', t0: S.t }; steps(S, 120 * 2.5);
 const rs = S.cont.filter((c) => c.rs && c.brokeT < 0).length;
 ok(S.trip === 2 && rs > 0 && rs < broken, 'trip 2: ' + rs + ' of ' + broken + ' broken containers restocked');
-ok(S.z.every((z) => z.deadT >= 0), 'zombies stay dead on the way back (location state kept)');
+{ const back = S.z.filter((z) => z.deadT < 0);   // willy.md §13j 6e: about 35 % of the killed ones are back, the rest stay dead
+  ok(back.length > 0 && back.length < S.z.length * 0.6 && back.every((z) => z.back && !z.boss), 'trip 2: ' + back.length + ' of ' + S.z.length + ' zombies back, the rest stay dead'); }

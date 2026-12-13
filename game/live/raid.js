@@ -23,6 +23,9 @@
     NOISE: { gun: 600, sg: 800, boom: 1000, cont: 450, speed: 0.85, look: 2.5, give: 10 },
     // a mini-boss killed (willy.md §13j 6d): XP, rolls of the gold-stash table, coins × the location tier; it never comes back
     BOSS: { xp: 150, rolls: 2, coins: 4 },
+    // a share of the killed zombies stands at its spot again on every new trip to a visited location (willy.md §13j 6e),
+    // like the containers' restock; not the boss, the night ones or Bongo's crawlers
+    RETURN: 0.35,
   };
   root.RAID = RAID;
   if (typeof module !== 'undefined') module.exports = RAID;
