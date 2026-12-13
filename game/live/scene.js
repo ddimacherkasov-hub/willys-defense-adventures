@@ -9,7 +9,7 @@
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
-  const blood = () => { try { return localStorage.getItem('wda.blood') === 'slime' ? [0.35, 0.75, 0.2] : [0.62, 0.05, 0.06]; } catch (e) { return [0.62, 0.05, 0.06]; } };
+  const blood = (b) => { if (b) return b === 'slime' ? [0.35, 0.75, 0.2] : [0.62, 0.05, 0.06]; try { return localStorage.getItem('wda.blood') === 'slime' ? [0.35, 0.75, 0.2] : [0.62, 0.05, 0.06]; } catch (e) { return [0.62, 0.05, 0.06]; } };
 
   // ---- cut-out rig (rigcut.py parts on one canvas, trimmed by prep: ASSETS[part].crop is its box on that canvas) ----
   // gx, gy: ground point on screen; Hpx: drawn height; face: +1 right / -1 left. o: { p cycle phase (cycles), run 0..1,
@@ -93,7 +93,7 @@
 
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
   S.render = (t) => {
-    const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc;
+    const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc;
     let shk = 0;
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue;
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
@@ -265,21 +265,31 @@
     const total = ST.z.length, dead = ST.z.filter((z) => z.deadT >= 0).length;
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
     // top right: minimap (world → box), coins under it
-    { const MW = 360, MH = Math.round(MW * (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0)), mx = W - SAFE - MW, my = 24;
+    /* the map of the current location: the minimap and, bigger, the full map (k scales the markers) */
+    const drawMap = (mx, my, MW, MH, k) => {
       const px = (x) => mx + (x - V.WORLD.x0) / (V.WORLD.x1 - V.WORLD.x0) * MW, py = (y) => my + (y - V.WORLD.y0) / (V.WORLD.y1 - V.WORLD.y0) * MH;
-      L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.9); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.92);
-      for (const [x, y, k] of V.DIRT) L.rrect(px(x) - 40 * k, py(y) - 22 * k, 80 * k, 44 * k, 14 * k, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
-      if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w / (V.WORLD.x1 - V.WORLD.x0) * MW, 18, 3, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
-      for (const [x, y, s] of V.TREES) L.rrect(px(x) - 6 * s, py(y) - 10 * s, 12 * s, 12 * s, 6 * s, [0.18, 0.36, 0.14], [0.12, 0.28, 0.1], 0.9);
-      L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 / (V.WORLD.x1 - V.WORLD.x0) * MW, H / 2 / (V.WORLD.y1 - V.WORLD.y0) * MH, [1, 1, 1], 0.35, 0.04);
-      for (const z of ST.z) if (z.deadT < 0) L.rrect(px(z.x) - 3.5, py(z.y) - 3.5, 7, 7, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1], 1);
-      for (const l of ST.loot) if (l.got < 0) L.rrect(px(l.x1) - 2.5, py(l.y1) - 2.5, 5, 5, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2], 1);
-      if (FARM && ST.sgItem && ST.clearT >= 0) { const pu = 6 + 2 * Math.sin(t * 5); L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16, [1, 0.85, 0.3], 0.7, 3);
+      const dot = (x, y, r, c0, c1) => L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1);
+      const sx2 = MW / (V.WORLD.x1 - V.WORLD.x0), sy2 = MH / (V.WORLD.y1 - V.WORLD.y0);
+      L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.95);
+      for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
+      if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
+      for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
+      for (const [x, y, q] of V.TREES) dot(x, y, 6 * (q || 1), [0.18, 0.36, 0.14], [0.12, 0.28, 0.1]);
+      for (const [x, y, q] of V.ROCKS) dot(x, y, 4 * (q || 1), [0.6, 0.62, 0.6], [0.45, 0.47, 0.45]);
+      if (k < 1.5) L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 * sx2, H / 2 * sy2, [1, 1, 1], 0.35, 0.04);
+      for (const z of ST.z) if (z.deadT < 0) dot(z.x, z.y, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1]);
+      for (const l of ST.loot) if (l.got < 0) dot(l.x1, l.y1, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2]);
+      if (FARM && ST.sgItem && ST.clearT >= 0) { const pu = (6 + 2 * Math.sin(t * 5)) * k; L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16 * k, [1, 0.85, 0.3], 0.7, 3);
         L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
-      if (V.TRUCK) L.rrect(px(V.TRUCK[0]) - 7, py(V.TRUCK[1]) - 5, 14, 10, 3, [0.6, 0.8, 0.9], [0.4, 0.55, 0.65], 1);
-      if (FARM) for (const n of ST.npc) L.rrect(px(n.x) - 4.5, py(n.y) - 4.5, 9, 9, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95], 1);
-      L.rrect(px(ST.dog.x) - 4, py(ST.dog.y) - 4, 8, 8, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25], 1);
-      L.glow(px(ST.x), py(ST.y), 18, [1, 1, 1], 0.6, 3); L.rrect(px(ST.x) - 6, py(ST.y) - 6, 12, 12, 6, [1, 1, 1], [0.85, 0.9, 1], 1);
+      if (V.TRUCK) L.rrect(px(V.TRUCK[0]) - 7 * k, py(V.TRUCK[1]) - 5 * k, 14 * k, 10 * k, 3 * k, [0.6, 0.8, 0.9], [0.4, 0.55, 0.65], 1);
+      if (FARM) for (const n of ST.npc) dot(n.x, n.y, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95]);
+      dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
+      L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); };
+    { const MW = 360, MH = Math.round(MW * (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0)), mx = W - SAFE - MW, my = 24;
+      drawMap(mx, my, MW, MH, 1);
+      /* pause button left of the minimap */
+      { const b = SIM.PAUSE_BTN; L.shadow(b.x, b.y + 5, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], 0.75);
+        L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], 0.5, 0.08); L.rrect(b.x - 15, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); L.rrect(b.x + 5, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); }
       const coins = '×' + (ST.bank + ST.coins), cw = coins.length * 56 * 0.62;   /* right-aligned to the safe edge, the coin rides left of the number */
       L.text(coins, W - SAFE, my + MH + 48, 56, 1); L.sprite('coin', W - SAFE - cw - 76, my + MH + 14, { w: 66, h: 66 }); }
     if (ST.hp <= 0) L.label('down', T('down'), W / 2, H / 2 - 120, { size: 64, al: 0.5 });
@@ -352,6 +362,19 @@
       L.label('ld2', to ? to.name : '', W / 2, H / 2 - 200, { size: 64, al: 0.5, a: al, col: '#ffe27a' });
       const tips = T('tips').split('|'), tip = tips[Math.floor(ST.travel.t0 * 7) % tips.length];
       L.label('ld3', tip, W / 2, H / 2 + 170, { size: 32, al: 0.5, a: al, col: '#f4ead2' }); }
+    /* pause menu, new-game confirm, the big map (willy.md §13c) */
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' ? 0.92 : 0.78);
+      const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
+        L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
+        L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
+      if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 290, { size: 80, al: 0.5, col: '#ffe27a' });
+        for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
+      if (ST.menu === 'confirm') { L.label('ctitle', T('new_q'), W / 2, H / 2 - 120, { size: 64, al: 0.5, col: '#ffe27a' });
+        L.label('csub', T('new_sub'), W / 2, H / 2 - 40, { size: 32, al: 0.5 }); rb(SIM.CONFIRM[0], T('yes'), false, true); rb(SIM.CONFIRM[1], T('no'), true); }
+      if (ST.menu === 'bigmap') { const ar = (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0), MW = Math.min(W - 360, (H - 230) / ar), MH = MW * ar;
+        L.label('bmt', V.name, W / 2, 62, { size: 52, al: 0.5, col: '#ffe27a' });
+        drawMap(W / 2 - MW / 2, 110, MW, MH, MW / 360 * 0.55);
+        L.label('bmh', T('tap_close'), W / 2, H - 40, { size: 28, al: 0.5, a: 0.85 }); } }
   };
 
   // QA hooks (engine.md §7, willy.md §12): worst-case HUD, a fight, the dog carrying, the farm cleared
