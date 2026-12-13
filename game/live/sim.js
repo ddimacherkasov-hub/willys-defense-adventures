@@ -34,7 +34,8 @@
   const SOLIDS = [
     ...BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
     ...ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * s })), ...TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * s })),
-    ...[0, 1, 2, 3, 4].map((i) => ({ x: BARN.x + 64 + i * 128, y: BARN.y - 40, r: 80 })) ];
+    // the barn: two ground rectangles that follow the drawn walls (front with the doors, the side wall going back)
+    { poly: [[479, 716], [920, 800], [1225, 677], [784, 593]] } ];   // the barn's ground parallelogram (matches the drawn walls)
   // zombie zones: [cx, cy, radius, count]; zone 0 is the tutorial trickle (willy.md §7)
   const ZONES = [[1350, 1450, 260, 4], [2300, 950, 320, 7], [2500, 1850, 340, 8], [3400, 1100, 360, 10], [3700, 2050, 340, 10]];
   const h1 = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -49,13 +50,29 @@
   [[1050, 1050], [2950, 1250], [3750, 2300]].forEach(([x, y]) => DECOR.push(['pumpkins', x, y, 0.5, 0]));
   [[450, 1150], [2500, 600], [1250, 2500], [3950, 1650], [2050, 2450]].forEach(([x, y], i) => DECOR.push([i % 2 ? 'bush2' : 'bush', x, y, 0.42, i % 2]));
   [[1550, 1100], [2600, 1350], [3300, 1700]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
-  [[1200, 1200], [1700, 1000], [2900, 2100], [600, 1800], [3500, 800]].forEach(([x, y], i) => DECOR.push([['crate', 'bucket', 'feed_sack', 'crate', 'bucket'][i], x, y, 0.32, i % 2]));
+  [[1200, 1200], [1700, 1000], [2900, 2100], [600, 1800], [3500, 800]].forEach(([x, y], i) => { const n = ['crate', 'bucket', 'feed_sack', 'crate', 'bucket'][i];
+    DECOR.push([n, x, y, { crate: 0.32, bucket: 0.2, feed_sack: 0.25 }[n], i % 2]); });
+  // standing decor blocks the way like rocks and trees (willy.md: crates, buckets, sacks, lamp posts, bushes)
+  const BLOCK = { crate: 40, bucket: 24, feed_sack: 28, lamp_post: 14, bush: 42, bush2: 44 };
+  for (const [n, x, y] of DECOR) if (BLOCK[n]) SOLIDS.push({ x, y: y - 8, r: BLOCK[n] });
   const JUNK = ['j_can', 'j_can2', 'j_plank', 'j_planks', 'j_wrench', 'j_fork', 'j_straw', 'j_feather', 'j_shoe', 'j_scrap', 'j_tyre', 'j_bag'];
   for (let i = 0; i < 160; i++) DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.1) * JUNK.length)], 200 + h1(i * 5 + 1) * 3800, 300 + h1(i * 5 + 2) * 2300, 0.16 + 0.08 * h1(i * 5 + 3), h1(i * 5 + 4) > 0.5 ? 1 : 0, 1]);
   const TUFTS = []; for (let i = 0; i < 0; i++) TUFTS.push([150 + h1(i * 3 + 1) * 3900, 250 + h1(i * 3 + 2) * 2350, Math.floor(h1(i * 3 + 3) * 3), 50 + 40 * h1(i + 0.3)]);
 
   const clampW = (o, m = 40) => { o.x = Math.max(WORLD.x0 + m, Math.min(WORLD.x1 - m, o.x)); o.y = Math.max(WORLD.y0 + 160, Math.min(WORLD.y1 - 40, o.y)); };
-  const collide = (o, r) => { for (const s of SOLIDS) { const dx = o.x - s.x, dy = (o.y - s.y) * 1.4, d = Math.hypot(dx, dy), rr = s.r + r;
+  const collide = (o, r) => { for (const s of SOLIDS) {
+    if (s.poly) { const P = s.poly, n = P.length; let inside = true, best = null;   // convex polygon: push out to the nearest edge (+ r)
+      for (let i = 0; i < n; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % n], ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
+        const u = Math.max(0, Math.min(1, ((o.x - ax) * ex + (o.y - ay) * ey) / L2)), qx = ax + ex * u, qy = ay + ey * u, d = Math.hypot(o.x - qx, o.y - qy);
+        if ((ex * (o.y - ay) - ey * (o.x - ax)) > 0) inside = false;
+        if (!best || d < best.d) best = { d, qx, qy, nx: -ey / Math.sqrt(L2), ny: ex / Math.sqrt(L2) }; }   // outward normal
+      if (inside) { o.x = best.qx + best.nx * r; o.y = best.qy + best.ny * r; }
+      else if (best.d < r) { const k = r / (best.d || 1); o.x = best.qx + (o.x - best.qx) * k; o.y = best.qy + (o.y - best.qy) * k; }
+      continue; }
+    if (s.rect) { const ry = r * 0.7, l = s.x0 - r, rt = s.x1 + r, tp = s.y0 - ry, bt = s.y1 + ry;   // push out along the shallowest side
+      if (o.x > l && o.x < rt && o.y > tp && o.y < bt) { const m = Math.min(o.x - l, rt - o.x, o.y - tp, bt - o.y);
+        if (m === o.x - l) o.x = l; else if (m === rt - o.x) o.x = rt; else if (m === o.y - tp) o.y = tp; else o.y = bt; } continue; }
+    const dx = o.x - s.x, dy = (o.y - s.y) * 1.4, d = Math.hypot(dx, dy), rr = s.r + r;
     if (d < rr && d > 0) { o.x = s.x + dx / d * rr; o.y = s.y + dy / d * rr / 1.4; } } };
 
   function create() {
@@ -219,7 +236,7 @@
     return Object.assign({}, S, { loop, q });
   }
   const demoCheck = (S) => S.kills >= 3;
-  const selfCheck = () => { const f = []; for (const z of ZS) for (const s of SOLIDS) if (Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
+  const selfCheck = () => { const f = []; for (const z of ZS) for (const s of SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
     create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;

@@ -118,11 +118,14 @@
     const Y = [];
     const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; const w = L.hsz(n, h);   /* contact shadow: centred under the footprint, a soft wide pool + a dark core where it touches */
       const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
-      L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7);   /* light from the upper left: it peeks out lower right */
+      if (o && o.building) {   /* the base is drawn as a V: front wall from the left corner down to the near corner, side wall back up */
+        const seg = (ax, ay, bx, by) => { for (let k = 0; k <= 7; k++) { const q = k / 7; L.shadow(sx(x) + w * (ax + (bx - ax) * q) + 6, sy(y) - h * (ay + (by - ay) * q) + 3, w * 0.065, 15, 0.6); } };
+        seg(-0.45, 0.15, 0.1, 0); seg(0.1, 0, 0.48, 0.22); }
+      else { L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7); }   /* light from the upper left: it peeks out lower right */
       const hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
       Y.push([y, () => base(n, x, y, h, o)]); };
-    { const b = SIM.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330); }
+    { const b = SIM.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1 }); }
     SIM.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     SIM.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
       L.shadow(sx(x) + w * 0.18, sy(y) - 230 * 0.14, w * 0.45, 40, 0.6); L.shadow(sx(x) + w * 0.38, sy(y) - 230 * 0.24, w * 0.22, 18, 0.75); L.shadow(sx(x) - w * 0.33, sy(y) - 230 * 0.2, w * 0.15, 13, 0.7); } prop('tractor', x, y, 230, 120); });
