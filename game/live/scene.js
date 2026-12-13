@@ -3,9 +3,18 @@
 // shadows → Y-SORTED objects (barn, bales, tractor, rocks, trees, gas cans, loot, zombies, dog, hero) → canopies → FX → HUD.
 (function () {
   const S = (window.SCENE = {}), L = LIB, M = L.M, W = SIM.VIEW.W, H = SIM.VIEW.H;
-  S.REPEAT = ['ground_tex', ...Object.keys(window.ASSETS || {}).filter((n) => /^(ground_|road_)/.test(n) && n !== 'ground_tex')];   // every location's ground tiles and road strips (willy.md §13j)
+  S.REPEAT = ['ground_tex', 'dirt_tex', ...Object.keys(window.ASSETS || {}).filter((n) => /^(ground_|road_)/.test(n) && n !== 'ground_tex')];   // every location's ground tiles and road strips (willy.md §13j)
   const ASSETS = window.ASSETS;
-  S.programs = () => { L.init(W, H); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  /* dirt paths (willy.md §13p): a distance mask of the path lines + the seamless dirt_tex, both in world space, so joins have no seams */
+  const PATHFS = `
+uniform sampler2D u_dirt, u_mask; uniform vec2 u_cam, u_wo, u_wsz; uniform float u_ts, u_hw;
+void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz).r * 128.0;
+  float R = u_hw + (vnoise(w / 30.0) - 0.5) * 18.0 + (vnoise(w / 8.0) - 0.5) * 5.0, e = R - d;   // ragged edge, same noise everywhere
+  float m = clamp(e / 2.0 + 0.5, 0.0, 1.0), rim = clamp(1.0 - abs(e - 3.0) / 3.5, 0.0, 1.0), inner = clamp(e / 20.0, 0.0, 1.0);
+  float sh = clamp(1.0 - abs(e + 4.0) / 7.0, 0.0, 1.0) * 0.2;   // soft shade on the grass just outside
+  vec3 c = texture(u_dirt, w / u_ts).rgb * (0.92 + 0.08 * inner); c = mix(c, vec3(0.35, 0.24, 0.12), 0.45 * rim);
+  o = vec4(c * m, m + sh * (1.0 - m)); }`;
+  S.programs = () => { L.init(W, H, { paths: PATHFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -98,10 +107,17 @@
         Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; }   /* Chaikin corners */
       const R = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = R[R.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
         for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } out.push(R); }
-    /* ends: at a door = full width (the building covers it); on another path = narrows to that path's dirt middle, so no edge cuts across it; loose = narrows to a point */
-    const kind = (q, R0) => (V.BLDS || []).some((g) => Math.hypot(g.door[0] - q[0], g.door[1] - q[1]) < 160) ? 1 : out.some((R) => R !== R0 && R.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 70)) ? 0.6 : 0.5;
-    for (const R of out) { R.fa = kind(R[0], R); R.fb = kind(R[R.length - 1], R); R.len = 0; for (let i = 1; i < R.length; i++) R.len += Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1]); }
     PATHC.set(V, out); return out; };
+  const PMASK = new Map();   /* per location: distance to the nearest path line, 1/4 of the world size, 0..128 world px in R */
+  const pathMask = (V) => { if (PMASK.has(V)) return PMASK.get(V); const Wd = V.WORLD, K = 4, RM = 128, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K), D = new Float32Array(w * h).fill(RM);
+    for (const P of pathLines(V)) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - RM - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + RM - Wd.x0) / K));
+      const j0 = Math.max(0, Math.floor((Math.min(ay, by) - RM - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + RM - Wd.y0) / K));
+      for (let gy = j0; gy <= j1; gy++) { const y = Wd.y0 + (gy + 0.5) * K; for (let gx = i0; gx <= i1; gx++) { const x = Wd.x0 + (gx + 0.5) * K;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.hypot(ax + dx * t - x, ay + dy * t - y), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 3] = 255; }
+    c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('pathmask_' + (V.id || 'farm'), cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K] }; PMASK.set(V, r); return r; };
   const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
@@ -146,15 +162,8 @@
       L.sprite(n, sx(a), sy(y) - rh / 2, { w: b - a, h: rh, src: [(a - x0) / tw, 0, (b - x0) / tw, 1] }); }
     /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
-    if (V.PATHS) { const PW = 150, TL = L.hsz('path_strip', PW);   /* dirt paths (willy.md §13p): one seamless strip along a smoothed line */
-      for (const core of [0, 1]) for (const P of pathLines(V)) { let u = 0, dd = 0;   /* 2nd pass: only the dirt middle, so crossings merge with no edges on top */
-        const v0 = core ? 0.24 : 0, v1 = core ? 0.76 : 1, h = PW * (v1 - v0);
-        for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], len = Math.hypot(bx - ax, by - ay);
-          if (on((ax + bx) / 2, (ay + by) / 2, len + 200)) { const rot = Math.atan2(by - ay, bx - ax), c = Math.cos(rot), sn = Math.sin(rot), u0 = u % 1, u1 = u0 + len / TL;
-            const m = dd + len / 2, tp = (k0, d) => k0 + (1 - k0) * Math.min(1, Math.max(0, d / 240)), hk = h * Math.min(tp(P.fa, m - 20), tp(P.fb, P.len - m - 20));   /* ends narrow */
-            const piece = (x, y, l, s0, s1) => L.sprite('path_strip', sx(x), sy(y) - hk / 2, { w: l + 3, h: hk, rot, pivot: [0, hk / 2], src: [s0, v0, s1, v1] });
-            if (u1 <= 1) piece(ax, ay, len, u0, u1); else { const l1 = (1 - u0) * TL; piece(ax, ay, l1, u0, 1); piece(ax + c * l1, ay + sn * l1, len - l1, 0, u1 - 1); } }
-          u += len / TL; dd += len; } } }
+    if (V.PATHS && V.PATHS.length) { const pm = pathMask(V);   /* dirt paths (willy.md §13p): one shader pass over the screen, no strips, no seams */
+      G.full(L.P.paths, { u_dirt: G.tex('dirt_tex'), u_mask: pm.t, u_cam: [cx, cy], u_wo: pm.o, u_wsz: pm.sz, u_ts: 640, u_hw: 56 }); }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
