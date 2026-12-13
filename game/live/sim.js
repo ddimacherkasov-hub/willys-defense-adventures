@@ -244,7 +244,8 @@
     return { i, outer: z.outer || 0, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, t: ty, hp: T.hp * zmul().hp, m: T.wake ? 'under' : 'idle', t0: 0, kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 }; };
   /* the location's mini-boss (willy.md §13j 6d): stands by the gold stash; S.bossK[loc] once it is dead, and then never again */
   const mkBoss = (S, V) => { const B = V.BOSS; if (!B || !ztT(B.t).boss || (S.bossK || {})[V.id] || (S.z || []).some((z) => z.boss)) return null;
-    return Object.assign(mkZ({ x: B.x, y: B.y, kind: 3, zone: -1, t: B.t }, (S.z || []).length), { boss: 1, m: 'idle', cd: {}, gcd: 0 }, { hp0: ztT(B.t).hp * zmul().hp }); };
+    return Object.assign(mkZ({ x: B.x, y: B.y, kind: 3, zone: -1, t: B.t }, (S.z || []).length), { boss: 1, m: 'idle', cd: {}, gcd: 0 }, { hp: ztT(B.t).hp * bzmul().hp, hp0: ztT(B.t).hp * bzmul().hp }); };
+  const bzmul = () => (ZT && ZT.bmul ? ZT.bmul(LV.tier) : zmul());   // bosses: linear growth per tier
   const counts = (z) => !z.night && !z.boss && !z.minion && !z.evz && !z.outer;   // night zombies, the boss, its minions, a survivor's guards, the farm's outer fields: not in CLEARED
   const hidden = (z) => z.m === 'under';                                   // a crawler still under the ground: not a target, not solid
   // containers of a location (willy.md §13j): CONT = [[type, x, y, flip]]; state per container: hp, brokeT, srch (car search), rs (restocked)
@@ -391,7 +392,7 @@
     return al > -30 && al < len + 30 && pp < w / 2 + 30; };
   const circleAt = (z, A) => [z.x + Math.cos(z.atk.a) * A.off, z.y + Math.sin(z.atk.a) * A.off / 1.15];   // where a circle attack lands
   function bossStep(S, z, T, t, d, dx, dy, down, NSP) {
-    let vx = 0, vy = 0; const u = d || 1, hd = Math.hypot(z.hx - z.x, z.hy - z.y), A = z.atk ? T.atk[z.atk.j] : null, ZM = zmul(); z.cd = z.cd || {};
+    let vx = 0, vy = 0; const u = d || 1, hd = Math.hypot(z.hx - z.x, z.hy - z.y), A = z.atk ? T.atk[z.atk.j] : null, ZM = bzmul(); z.cd = z.cd || {};
     const notice = () => { z.m = 'chase'; z.t0 = t; z.gcd = Math.max(z.gcd || 0, t + 0.8); S.ev.push({ k: 'bossup', t, x: z.x, y: z.y - 160, i: z.i }); };
     if (z.m === 'idle') { const w = t * 0.5 + z.i; vx = Math.cos(w) * 10; if (!down && d < T.aggro) notice(); }
     else if (z.m === 'home') { if (hd > 30) { vx = (z.hx - z.x) / hd * T.speed; vy = (z.hy - z.y) / hd * T.speed; z.face = Math.sign(vx) || z.face; } else z.m = 'idle';
@@ -456,7 +457,7 @@
     S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); }
   function bossDown(S, z, t) { (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null;
     S.ev.push({ k: 'bossdown', t, x: z.x, y: z.y - 160, ty: z.t });
-    const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1 }))) : [];
+    const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1, full: 1 }))) : [];
     items.push({ k: 'coin', n: BOSSR.coins * Math.max(1, LV.tier || 1) }); let p = 0;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT ? LOOT.K.MAXPIECES : 8);
       for (let j = 0; j < pieces; j++, p++) { const a = h1(z.i * 1.3 + p * 1.7) * 6.283, dd = 70 + 80 * h1(z.i + p * 2.9);

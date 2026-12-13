@@ -26,8 +26,12 @@
     f_bench:    { furn: 1, search: 1.6, rolls: 2, r: 40, h: 100, t: { nail: 30, scrap: 30, plank: 20, shells: 5, none: 15 } },
     f_hay:      { furn: 1, search: 1.2, rolls: 1, r: 40, h: 80,  t: { food: 45, cloth: 15, coin: 10, none: 30 } } };
   // what each location has more of: multiplies the item's weight before the roll
-  const FOCUS = { farm: {}, suburb: { cloth: 1.5, food: 1.5, med: 1.3 }, gas: { scrap: 1.5, shells: 1.5, coin: 1.2 },
-    industrial: { scrap: 1.6, nail: 1.8, plank: 1.5 }, park: { coin: 1.8, cloth: 1.4 } };
+  // (balance pass 2026-12-13, willy.md §13j: fitted to the full-clear targets table; `empty` = share of rolls that find nothing)
+  const FOCUS = { farm: {},
+    suburb: { plank: 1.8, scrap: 1.01, nail: 0.96, cloth: 1.75, food: 1.23, med: 0.82, shells: 0.37, coin: 0.86, empty: 0.4 },
+    gas: { plank: 0.93, scrap: 1.33, nail: 0.75, cloth: 1.06, food: 0.97, med: 0.81, shells: 0.96, coin: 1.34, empty: 0.41 },
+    industrial: { plank: 1.4, scrap: 1.49, nail: 1.37, cloth: 0.93, food: 0.86, med: 0.69, shells: 0.65, coin: 0.98, empty: 0.39 },
+    park: { plank: 0.84, scrap: 0.82, nail: 0.89, cloth: 1.27, food: 0.95, med: 0.83, shells: 0.97, coin: 1.7, empty: 0.27 } };
   // raid order on the map; the next one opens when the previous is cleared to UNLOCK
   const ORDER = ['suburb', 'gas', 'industrial', 'park'];
   const K = { BAT: 1.5, RESTOCK: 0.35, RESTOCK_MUL: 0.6, UNLOCK: 0.6, NIGHT: 1.5, MAXPIECES: 8 };
@@ -46,6 +50,7 @@
     const ws = weights(c.t, FOCUS[o.loc]), m = qmul(o.tier) * (o.mul || 1), base = sid(o.loc) * 0.013 + (o.i || 0) * 3.17 + (o.trip || 0) * 11.3, out = [];
     for (let j = 0; j < c.rolls; j++) {
       const k = pick(ws, h(base + j * 1.91)); if (k === 'none') continue;
+      if (!o.full && FOCUS[o.loc] && FOCUS[o.loc].empty && h(base + j * 4.77 + 0.9) < FOCUS[o.loc].empty) continue;   // a location's share of empty rolls (balance, willy.md §13j)
       const I = ITEMS[k], b = I.q[0] + Math.floor(h(base + j * 2.37 + 0.5) * (I.q[1] - I.q[0] + 1));
       const n = k === 'shells' ? I.q[0] : Math.floor(b * m + h(base + j * 5.13 + 0.25));    // stochastic rounding: unbiased
       if (n > 0) out.push({ k, n }); }
@@ -63,9 +68,9 @@
 
   // expected haul (for the balance report): per item, a full sweep of the containers + the zombies
   function expected(loc, tier, cont, zombies) {
-    const E = {}; const add = (k, v) => { E[k] = (E[k] || 0) + v; };
+    const E = {}; const add = (k, v) => { E[k] = (E[k] || 0) + v; }, keep = 1 - ((FOCUS[loc] || {}).empty || 0);
     for (const [type] of cont) { const c = C[type], ws = weights(c.t, FOCUS[loc]), tot = ws.reduce((a, [, w]) => a + w, 0);
-      for (const [k, w] of ws) { if (k === 'none') continue; const I = ITEMS[k], en = k === 'shells' ? I.q[0] : (I.q[0] + I.q[1]) / 2 * qmul(tier); add(k, c.rolls * w / tot * en); } }
+      for (const [k, w] of ws) { if (k === 'none') continue; const I = ITEMS[k], en = k === 'shells' ? I.q[0] : (I.q[0] + I.q[1]) / 2 * qmul(tier); add(k, keep * c.rolls * w / tot * en); } }
     const f = FOCUS[loc] || {}, zw = weights(ZMAT, f), zt = zw.reduce((a, [, w]) => a + w, 0);
     add('coin', zombies * 1.4); for (const [k, w] of zw) add(k, zombies * ZMATP * w / zt);
     add('med', zombies * ZMED * (f.med || 1)); add('food', zombies * ZFOOD * (f.food || 1));
