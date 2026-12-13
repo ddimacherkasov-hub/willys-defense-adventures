@@ -18,6 +18,9 @@
     // day / dusk (s), zombie speed at night, reinforcements every `every` s (1–2), not closer than `far` to the hero, at most
     // `cap` alive (§11), a share `stalk` of them night stalkers; containers broken at night give LOOT.K.NIGHT
     NIGHT: { day: 180, dusk: 60, speed: 1.15, every: 12, far: 900, cap: 40, stalk: 0.25 },
+    // noise draws zombies (willy.md §13j step 6c): the radius of each loud sound (the bat and searching a car are quiet);
+    // an idle zombie inside walks to the spot at `speed` × its own, looks around `look` s there, gives up after `give` s
+    NOISE: { gun: 600, sg: 800, boom: 1000, cont: 450, speed: 0.85, look: 2.5, give: 10 },
   };
   root.RAID = RAID;
   if (typeof module !== 'undefined') module.exports = RAID;

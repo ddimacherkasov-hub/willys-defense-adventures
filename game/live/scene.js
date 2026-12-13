@@ -202,7 +202,7 @@
       if (z.m === 'under') { Y.push([z.y - 20, () => { const x = sx(z.x), y = sy(z.y);   /* a crawler waits: a low mound of dug-up earth */
         L.shadow(x, y, 36, 11, 0.35); for (let j = 0; j < 4; j++) L.puff(x - 24 + j * 16, y - 4 - 3 * Math.sin(j * 2.1 + z.i), 14 + 4 * rnd(z.i, j), [0.42, 0.33, 0.22], 0.75, z.i + j); }]); continue; }
       Y.push([z.y, () => {
-        const n = ZN[z.kind], x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
+        const n = ZN[z.kind], x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : z.m === 'inv' ? (z.lt ? 0 : 0.8) : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
         const wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / T.windup) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
         const rise = z.m === 'rise' ? Math.min(1, (GT - z.t0) / T.rise) : 1;   // a crawler coming out of the ground
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
@@ -214,6 +214,8 @@
           u: { tint: hit ? [1, 1, 1, 0.75] : (ZTINT[ty] || [1, 1, 1, 0]), alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
         if (wind > 0 && ty !== 'spitter') L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
+        if (z.m === 'inv' && !dead) { const a = GT - z.t0, pop = Math.min(1, a / 0.18), fade = z.lt ? Math.max(0, 1 - (GT - z.lt) / 2.5) : 1;   // heard a noise: a "?" over the head (willy.md §13j 6c)
+          L.label('zq', '?', x + z.face * 6, y - (ty === 'crawler' ? 90 : 172 * look) - 14 * pop - 4 * Math.sin(GT * 5 + z.i), { size: 46, al: 0.5, a: pop * (0.35 + 0.65 * fade), col: '#ffe08a', out: '#3a2418' }); }
         if (z.m === 'rise') for (let j = 0; j < 5; j++) L.puff(x + (rnd(z.i, j) - 0.5) * 80, y - 10 - 30 * rise * rnd(z.i, j + 7), 18 + 20 * rise, DUST, 0.7 * (1 - rise * 0.6), z.i + j);
       }]); }
     // spitter globs: a green ball in the air with its shadow on the ground (visible, dodgeable)
@@ -391,6 +393,8 @@
       if (e.k === 'shot' && a < 0.07) { L.glow(ex, ey, 60, [1, 0.85, 0.45], 0.9 * (1 - a / 0.07), 3); L.star(ex, ey, 30, [1, 0.95, 0.7], 1 - a / 0.07); }
       if (e.k === 'hit' && a < 0.3) { const q = a / 0.3; for (let j = 0; j < 5; j++) { const s = rnd(e.t * 7, j), an = Math.atan2(e.dy, e.dx) + (s - 0.5) * 1.6, d = 20 + 70 * q * (0.5 + s);
         L.puff(ex + Math.cos(an) * d, ey + Math.sin(an) * d * 0.7 + 60 * q * q, 7 * (1 - q) + 3, BL, 0.9 * (1 - q), e.t + j); } }
+      if (e.k === 'noise' && a < 0.9) { const q = a / 0.9, r = e.r * (0.15 + 0.85 * Math.sqrt(q));   // the noise spreads: a faint ring on the ground, who you just called
+        L.ring(ex, ey, r, r / 1.15, [1, 0.95, 0.85], 0.2 * (1 - q), 0.02); }
       if (e.k === 'rise' && a < 0.5) { const q = a / 0.5; L.ring(ex, ey, 30 + 70 * q, 14 + 24 * q, DUST, 0.6 * (1 - q), 0.15); }
       if (e.k === 'spit' && a < 0.25) { const q = a / 0.25; L.puff(ex + e.f * 20, ey - 30, 20 + 20 * q, [0.55, 0.95, 0.3], 0.7 * (1 - q), e.t); }
       if (e.k === 'splat' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 10 + 50 * q;
@@ -783,10 +787,16 @@
       const live = nite.z.filter((q) => q.deadT < 0).slice(0, 3); live.forEach((q, k) => Object.assign(q, { x: x + 260 + k * 90, y: y - 80 + k * 70, m: 'chase', face: -1 }));
       nite.z.push(Object.assign({}, live[0], { i: nite.z.length, t: 'stalker', night: 1, x: x - 280, y: y + 60, face: 1, m: 'windup', t0: nite.t - 0.3 }));
       nite.ev.push({ k: 'nightfall', t: nite.t - 0.8, x, y }); }
+    /* noise (willy.md §13j 6c): one shot, the ring spreads, three zombies outside their aggro heard it and come over with a "?" */
+    const loud = SIM.LOCS.gas && SIM.RAID && SIM.RAID.NOISE ? raid('gas') : null;
+    if (loud) { loud.z.forEach((q) => { q.deadT = 0; }); const W0 = SIM.LOCS.gas.WORLD, x = (W0.x0 + W0.x1) / 2, y = (W0.y0 + W0.y1) / 2 + 100;
+      Object.assign(loud, { x, y, vx: 0, vy: 0, faceX: 1, cam: [x - W / 2, y - H / 2 - 40] });   /* past the gun's reach (560), inside the shot's noise (600) */
+      [[590, 0], [-585, 40], [300, 440]].forEach(([dx, dy], k) => Object.assign(loud.z[k], { x: x + dx, y: y + dy, deadT: -1, hp: 24, m: 'idle', face: dx > 0 ? -1 : 1 }));
+      SIM.step(loud, { fire: 1 }); loud.b = []; for (let k = 0; k < 40; k++) SIM.step(loud, {}); loud.toasts = []; }
     /* each location's landmark building: the hero stands in front of the first footprint (art check, willy.md §13j step 5) */
     const lands = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].SOLIDS.some((q) => q.rect)).map((id) => { const s = raid(id), R = SIM.LOCS[id].SOLIDS.find((q) => q.rect);
       s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };

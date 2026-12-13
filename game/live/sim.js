@@ -236,6 +236,7 @@
       for (let j = 0; j < pieces; j++, p++) { const a = h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);
         S.loot.push({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 }); } }
     S.ev.push({ k: 'cbreak', t, x, y, type, n: p });
+    if (CT(type).hp) noise(S, x, y, NOISE && NOISE.cont, t);   // smashing is loud, a car search is quiet
   }
   function hitCont(S, ci, dmg, t) { const c = S.cont[ci]; if (!c || c.brokeT >= 0 || !CT(LV.CONT[ci][0]).hp) return;
     c.hp -= dmg; c.hitT = t; S.ev.push({ k: 'chit', t, x: LV.CONT[ci][1], y: LV.CONT[ci][2] - CT(LV.CONT[ci][0]).h * 0.5 }); if (c.hp <= 0) breakCont(S, ci, t); }
@@ -244,7 +245,7 @@
     if (!c || c.brokeT >= 0 || !CT(type).hp) return; const d = Math.hypot(cx - x, (cy - y) * 1.15) - CT(type).r; if (d < bd) { bd = d; best = i; } }); return best; }
   function explode(S, gi, t) {
     if (S.gas[gi] >= 0) return; S.gas[gi] = t; const [gx, gy] = LV.GAS[gi];
-    S.ev.push({ k: 'boom', t, x: gx, y: gy }); S.freeze = Math.max(S.freeze, 0.06);
+    S.ev.push({ k: 'boom', t, x: gx, y: gy }); S.freeze = Math.max(S.freeze, 0.06); noise(S, gx, gy, NOISE && NOISE.boom, t);
     for (const z of S.z) { const d = Math.hypot(z.x - gx, z.y - gy); if (d < K.GAS.r) hurtZ(S, z, K.GAS.dmg, z.x - gx, z.y - gy, K.GAS.kb * (1 - d / K.GAS.r), t); }
     LV.GAS.forEach(([x, y], j) => { if (j !== gi && S.gas[j] < 0 && Math.hypot(x - gx, y - gy) < K.GAS.r) S.ev.push({ k: 'chain', t: t + 0.18, j }); });
     if (Math.hypot(S.x - gx, S.y - gy) < K.GAS.r * 0.6) hurtHero(S, 10, t, gx, gy);
@@ -274,6 +275,12 @@
   const pinMode = !!(RAID && mapIds().every((id) => RAID.PINS[id]));
   // time passes in a raid (willy.md §13j 6b): day → dusk → night; NIGHT numbers in live/raid.js
   const NIGHT = (RAID && RAID.NIGHT) || null;
+  /* noise draws zombies (willy.md §13j 6c): an idle zombie inside the circle walks over to check; raids only, the farm is as in main */
+  const NOISE = (RAID && RAID.NOISE) || null;
+  function noise(S, x, y, r, t) { if (!NOISE || !r || (LOCS[S.loc] || {}).home) return; S.ev.push({ k: 'noise', t, x, y, r });
+    for (const z of S.z) { if (!alive(z) || (z.m !== 'idle' && z.m !== 'inv') || Math.hypot(z.x - x, (z.y - y) * 1.15) > r) continue;
+      if (z.m === 'idle') S.ev.push({ k: 'heard', t, x: z.x, y: z.y - 120, i: z.i });
+      Object.assign(z, { m: 'inv', t0: t, nx: x, ny: y, lt: 0 }); } }
   const raidT = (S, t) => (S.rt0 === null || S.rt0 === undefined || (LOCS[S.loc] || {}).home ? null : (t ?? S.t) - S.rt0);
   const nightF = (S, t) => { const r = raidT(S, t); return r === null || !NIGHT ? 0 : Math.max(0, Math.min(1, (r - NIGHT.day) / NIGHT.dusk)); };
   const MAP_RECT = (() => { const AR = (RAID && RAID.MAP_AR) || 16 / 9, mw = Math.min(VIEW.W, VIEW.H * AR), mh = mw / AR; return { x: (VIEW.W - mw) / 2, y: (VIEW.H - mh) / 2, w: mw, h: mh }; })();
@@ -473,7 +480,7 @@
       const mx = S.x + Math.cos(a1) * 58, my = S.y - 62 + Math.sin(a1) * 30;
       for (let j = 0; j < n; j++) { const a = a1 + (n > 1 ? (j / (n - 1) - 0.5) * G.spread + (h1(S.shots * 3.1 + j) - 0.5) * 0.06 : 0), sp = G.speed * (n > 1 ? 0.9 + 0.2 * h1(S.shots + j * 1.7) : 1);
         S.b.push({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: t, x0: mx, y0: my, dmg: G.dmg * (0.6 + 0.4 * (1 - w)) * accK(S, j), crit: critOf(S, j), kb: G.kb, rg: G.range, sg: n > 1 ? 1 : 0 }); }
-      S.ev.push({ k: 'shot', t, x: mx, y: my, a: a1, sg: n > 1 ? 1 : 0 });
+      S.ev.push({ k: 'shot', t, x: mx, y: my, a: a1, sg: n > 1 ? 1 : 0 }); noise(S, S.x, S.y, NOISE && NOISE[fw === 'sg' ? 'sg' : 'gun'], t);   // the bat is quiet
     }
     // ---- bullets: travel, hit the first zombie or gas can on the way ----
     S.b = S.b.filter((b) => {
@@ -596,6 +603,11 @@
       if (z.m === 'rise') { if (t - z.t0 > T.rise) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 60, i: z.i }); } }   // dust, then it crawls out
       else if (z.m === 'idle') { const w = t * 0.4 + z.i * 1.7; vx = Math.cos(w) * 18; vy = Math.sin(w * 1.3) * 12;
         if (!down && d < T.aggro) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 90, i: z.i }); } }
+      else if (z.m === 'inv') { const ux = z.nx - z.x, uy = z.ny - z.y, u = Math.hypot(ux, uy);   // heard a noise: walk over, look around, stay there
+        if (!down && d < T.aggro) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 90, i: z.i }); }
+        else if (!z.lt && u > 50 && t - z.t0 < NOISE.give) { const s = T.speed * (0.85 + 0.3 * h1(z.i)) * NOISE.speed * NSP; vx = ux / u * s; vy = uy / u * s; z.face = Math.sign(ux) || z.face; }
+        else { if (!z.lt) { z.lt = t; z.lf = z.face || 1; } z.face = (((t - z.lt) / 0.8 | 0) % 2 ? -1 : 1) * z.lf;   // turns its head left, right
+          if (t - z.lt > NOISE.look) { z.m = 'idle'; z.lt = 0; } } }
       else if (z.m === 'chase') { let s = T.speed * (0.85 + 0.3 * h1(z.i));
         if (T.burst) { const ph = ((t + z.i * 0.37) / T.burstT) % 1; s *= ph < 0.6 ? T.burst[0] : T.burst[1]; }   // the runner dashes, then slows
         s *= NSP;
