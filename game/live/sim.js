@@ -14,8 +14,8 @@
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
     FENCE: { hp: 100, cost: { plank: 2, nail: 1 }, time: 5, fixPer: 50, fixSec: 6 },   // the base fence (willy.md §13m)
-    HERO: { xpZ: 10, xpCont: 3, xpClear: 100, base: 60, pow: 1.35, maxLv: 100, cap: 20,   // hero levels (willy.md §13m): XP, the curve, effects per point
-      per: { health: 8, agility: 0.025, accuracy: 0.03, crit: 0.01, luck: 0.04, luckMat: 0.01, tough: 0.025, toughMax: 0.5, regen: 0.25, regenAfter: 6, evasion: 0.015, evaMax: 0.3, lead: 0.04 } },
+    HERO: { xpZ: 10, xpCont: 3, xpClear: 100, base: 250, pow: 1.35, maxLv: 100, cap: 50, ptsPer: 3, ver: 2,   // hero levels (willy.md §13m): XP, the curve, effects per point
+      per: { health: 5, agility: 0.01, accuracy: 0.005, headshot: 0.005, luck: 0.01, luckMat: 0.01, tough: 0.005, regen: 0.1, regenAfter: 2, evasion: 0.005, lead: 0.01 } },
     UPG: { workshop: { plank: 6, scrap: 4, nail: 3 }, hospital: { plank: 4, nail: 2, cloth: 4 }, garden: { plank: 4, nail: 2 }, time: 10, maxLv: 2,   // building level 2 (willy.md §13k)
       healSec: 10, healSec2: 6, medEvery: 120, medMax: 2, gardenEvery2: 60, gardenMax2: 5 },   // workshop prices (willy.md §13h)
     NPC: { near: 170, walk: 110, heal: 12, repair: 0.05, gift: 10, make: 6, makeT: 45 },
@@ -136,7 +136,7 @@
   const mkCont = (V) => V.CONT.map(([type]) => ({ hp: CT(type).hp || 0, brokeT: -1, srch: 0, rs: 0, hitT: -9 }));
   function create(loc) {
     const V = LOCS[loc] || FARM, START = V.START; LV = V;
-    return { loc: V.id, menu: null, blood: 'red', sound: 1, music: 1, intro: 0, introT: 0, introF: null, baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, fence: [], xp: 0, lvl: 1, pts: 0, stats: {}, clr: {}, qdone: {}, qseen: {}, qc: { stored: 0, cont: 0 }, toasts: [], blv: {}, hospMed: { n: 0, t: 0 }, fixJob: null, healJob: null, buildT: [], mapOpen: 0, travel: null, away: {}, ctx: null,
+    return { loc: V.id, menu: null, blood: 'red', sound: 1, music: 1, intro: 0, introT: 0, introF: null, baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, fence: [], xp: 0, lvl: 1, pts: 0, stats: {}, statsV: K.HERO.ver, clr: {}, qdone: {}, qseen: {}, qc: { stored: 0, cont: 0 }, toasts: [], blv: {}, hospMed: { n: 0, t: 0 }, fixJob: null, healJob: null, buildT: [], mapOpen: 0, travel: null, away: {}, ctx: null,
       t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
       hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
@@ -151,7 +151,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'xp', 'lvl', 'pts', 'stats', 'clr', 'qdone', 'qseen', 'qc', 'blood', 'sound', 'music', 'intro', 'introT', 'introF']) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qc', 'blood', 'sound', 'music', 'intro', 'introT', 'introF']) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -232,11 +232,11 @@
     if (Math.hypot(S.x - gx, S.y - gy) < K.GAS.r * 0.6) hurtHero(S, 10, t, gx, gy);
   }
   const accK = (S, j) => 1 + K.HERO.per.accuracy * stat(S, 'accuracy');
-  const critOf = (S, j) => h1(S.shots * 7.3 + j * 1.9 + S.steps * 0.013) < K.HERO.per.crit * stat(S, 'accuracy') ? 1 : 0;
+  const critOf = (S, j) => h1(S.shots * 7.3 + j * 1.9 + S.steps * 0.013) < K.HERO.per.headshot * stat(S, 'headshot') ? 1 : 0;
   function hurtHero(S, dmg, t, fx, fy) {
     if (S.hp <= 0 || t - S.hurtT < K.IFRAME) return;
-    if (h1(t * 13.1 + S.steps * 0.37) < Math.min(K.HERO.per.evaMax, K.HERO.per.evasion * stat(S, 'evasion'))) { S.hurtT = t; S.ev.push({ k: 'miss', t, x: S.x, y: S.y - 140 }); return; }   // Evasion
-    dmg *= 1 - Math.min(K.HERO.per.toughMax, K.HERO.per.tough * stat(S, 'toughness'));   // Toughness
+    if (h1(t * 13.1 + S.steps * 0.37) < K.HERO.per.evasion * stat(S, 'evasion')) { S.hurtT = t; S.ev.push({ k: 'miss', t, x: S.x, y: S.y - 140 }); return; }   // Evasion
+    dmg *= 1 - K.HERO.per.tough * stat(S, 'toughness');   // Toughness
     S.hp = Math.max(0, S.hp - dmg); S.hurtT = t;
     const dx = S.x - fx, dy = S.y - fy, d = Math.hypot(dx, dy) || 1; S.vx += dx / d * 260; S.vy += dy / d * 260;
     S.ev.push({ k: 'hurt', t, x: S.x, y: S.y - 60, dmg }); if (S.hp <= 0) { S.downT = t; S.ev.push({ k: 'down', t, x: S.x, y: S.y }); }
@@ -267,8 +267,11 @@
   const PAUSE_BTN = { x: VIEW.W - 110 - 360 - 62, y: 70, r: 44, hit: 66 };
   // hero levels (willy.md §13m): tap the LV badge → the HERO menu, one row per stat with a [+]
   const LV_BTN = { x: 166, y: 76, r: 56, hit: 70 };
-  const STATS = ['health', 'agility', 'accuracy', 'luck', 'toughness', 'evasion', 'leadership'];
-  const HERO_ROWS = () => STATS.map((id, i) => ({ id, x: VIEW.W / 2 + 330, y: 300 + i * 92, w: 92, h: 80 }));
+  const STATS = ['health', 'regen', 'agility', 'accuracy', 'headshot', 'luck', 'toughness', 'evasion', 'leadership'];
+  const HERO_VIEW = { y0: 256, y1: VIEW.H - 150 }, HERO_STEP = 92;   // the scrolling window of the HERO list
+  const heroMaxScroll = () => Math.max(0, STATS.length * HERO_STEP - (HERO_VIEW.y1 - HERO_VIEW.y0));
+  const HERO_ROWS = (S) => STATS.map((id, i) => ({ id, x: VIEW.W / 2 + 330, y: HERO_VIEW.y0 + 46 + i * HERO_STEP - ((S && S.heroScroll) || 0), w: 92, h: 80 }))
+    .map((b) => Object.assign(b, { vis: b.y - 40 >= HERO_VIEW.y0 - 1 && b.y + 40 <= HERO_VIEW.y1 + 1 }));
   const HERO_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H - 90, w: 360, h: 86 };
   /* tasks (willy.md §13n): a chain; the first two not done are active; progress comes from the state (prog → [have, need]) */
   const QUESTS = [
@@ -289,7 +292,8 @@
   const activeQ = (S) => QUESTS.filter((q) => !(S.qdone || {})[q.id] && (QAVAIL[q.id] || ((S2) => S2.clearT >= 0))(S)).slice(0, 2);
   const QUEST_PANEL = { x: 234 + 250, y: 200, w: 520, h: 110 };
   const toast = (S, k, id, t) => { S.toasts = (S.toasts || []).filter((q) => t - q.t < 4); const last = S.toasts[S.toasts.length - 1]; S.toasts.push({ k, id, t: Math.max(t, last ? last.t + 3.6 : t) }); };
-  function quests(S, t) { const silent = !S.qdone; if (silent) { S.qdone = {}; S.qc = S.qc || { stored: 0, cont: 0 }; S.qseen = {}; }
+  function quests(S, t) { if (S.statsV !== K.HERO.ver) { S.statsV = K.HERO.ver; S.stats = {}; S.pts = K.HERO.ptsPer * ((S.lvl || 1) - 1); S.hp = Math.min(S.hp, maxHP(S)); }   // old saves: refund the points under the new numbers (willy.md §13m)
+  const silent = !S.qdone; if (silent) { S.qdone = {}; S.qc = S.qc || { stored: 0, cont: 0 }; S.qseen = {}; }
     for (let guard = 0; guard < QUESTS.length; guard++) { let moved = false;
       for (const q of activeQ(S)) { const [h, n] = q.prog(S);
         if (!S.qseen[q.id]) { S.qseen[q.id] = 1; if (!silent && h < n) toast(S, 'new', q.id, t); }
@@ -302,7 +306,7 @@
   const maxHP = (S) => K.HP + K.HERO.per.health * stat(S, 'health');
   const leadK = (S) => 1 + K.HERO.per.lead * stat(S, 'leadership');
   const gainXP = (S, n, t) => { if (!S.lvl) S.lvl = 1; S.xp = (S.xp || 0) + n; S.ev.push({ k: 'xp', t, x: S.x, y: S.y - 200, n: Math.round(n) });
-    while (S.lvl < K.HERO.maxLv && S.xp >= xpNeed(S.lvl)) { S.xp -= xpNeed(S.lvl); S.lvl++; S.pts = (S.pts || 0) + 1; S.ev.push({ k: 'lvlup', t, x: S.x, y: S.y - 240, lv: S.lvl }); } };
+    while (S.lvl < K.HERO.maxLv && S.xp >= xpNeed(S.lvl)) { S.xp -= xpNeed(S.lvl); S.lvl++; S.pts = (S.pts || 0) + K.HERO.ptsPer; S.ev.push({ k: 'lvlup', t, x: S.x, y: S.y - 240, lv: S.lvl }); } };
   const MENU = () => ['resume', 'map', 'sound', 'music', 'blood', 'newgame'].map((id, i) => ({ id, x: VIEW.W / 2, y: VIEW.H / 2 - 230 + i * 102, w: 560, h: 86 }));
   const CONFIRM = [{ id: 'yes', x: VIEW.W / 2 - 220, y: VIEW.H / 2 + 120, w: 400, h: 96 }, { id: 'no', x: VIEW.W / 2 + 220, y: VIEW.H / 2 + 120, w: 400, h: 96 }];
   const inRect = (inp, b) => !!inp.click && Math.abs((inp.cx ?? -1e4) - b.x) < b.w / 2 && Math.abs((inp.cy ?? -1e4) - b.y) < b.h / 2;
@@ -346,14 +350,15 @@
           else if (b.id === 'sound') S.sound = S.sound === 0 ? 1 : 0; else if (b.id === 'music') S.music = S.music === 0 ? 1 : 0; }
         if (inp.menuKey) S.menu = null; }
       else if (S.menu === 'quests') { if (inp.click || inp.menuKey || inp.questKey) S.menu = null; }
-      else if (S.menu === 'hero') { for (const b of HERO_ROWS()) if (inRect(inp, b) && (S.pts || 0) > 0 && stat(S, b.id) < K.HERO.cap) {
+      else if (S.menu === 'hero') { S.heroScroll = Math.max(0, Math.min(heroMaxScroll(), (S.heroScroll || 0) + (inp.scroll || 0) + (inp.wheel || 0) * HERO_STEP));
+        for (const b of HERO_ROWS(S)) if (b.vis && inRect(inp, b) && (S.pts || 0) > 0 && stat(S, b.id) < K.HERO.cap) {
           S.stats = S.stats || {}; S.stats[b.id] = stat(S, b.id) + 1; S.pts--; if (b.id === 'health') S.hp += K.HERO.per.health; S.ev.push({ k: 'statup', t, x: S.x, y: S.y, id: b.id }); }
         if (inRect(inp, HERO_CLOSE) || inp.menuKey || inp.heroKey) S.menu = null; }
       else if (S.menu === 'bigmap') { if (inp.click || inp.menuKey || inp.mapKey) S.menu = null; }
       else if (S.menu === 'confirm') { if (inRect(inp, CONFIRM[0])) { S.newGame = 1; S.menu = null; } else if (inRect(inp, CONFIRM[1]) || inp.menuKey) S.menu = 'pause'; }
       return S; }
     if (!S.mapOpen && !S.travel && (tapped(inp, PAUSE_BTN) || inp.menuKey)) { S.menu = 'pause'; return S; }
-    if (!S.mapOpen && !S.travel && (tapped(inp, LV_BTN) || inp.heroKey)) { S.menu = 'hero'; return S; }
+    if (!S.mapOpen && !S.travel && (tapped(inp, LV_BTN) || inp.heroKey)) { S.menu = 'hero'; S.heroScroll = 0; return S; }
     if (!S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { S.menu = 'quests'; return S; }
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
     if (S.mapOpen) { const go = (id) => { S.mapOpen = 0; S.brief = null; S.travel = { to: id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: id }); };
@@ -533,7 +538,7 @@
     if (S.healJob && S.hp <= 0) S.healJob = null;
     if (S.hospMed && blvOf(S, 'hospital') >= 2) { S.hospMed.t += DT * leadK(S); if (S.hospMed.t >= K.UPG.medEvery) { S.hospMed.t = 0; S.hospMed.n = Math.min(K.UPG.medMax, S.hospMed.n + 1); } }
     quests(S, t);
-    if (!down && stat(S, 'toughness') && t - S.hurtT > K.HERO.per.regenAfter && S.hp < maxHP(S)) S.hp = Math.min(maxHP(S), S.hp + K.HERO.per.regen * stat(S, 'toughness') * DT);   // Toughness: slow regen
+    if (!down && stat(S, 'regen') && t - Math.max(S.hurtT, S.shotT, S.swingT) > K.HERO.per.regenAfter && S.hp < maxHP(S)) S.hp = Math.min(maxHP(S), S.hp + K.HERO.per.regen * stat(S, 'regen') * DT);   // Regen: only after 2 s without hits, shots or swings
     if (S.z.length && !(S.clr || {})[S.loc] && S.z.every((z) => !alive(z))) { S.clr = S.clr || {}; S.clr[S.loc] = 1; gainXP(S, K.HERO.xpClear, t); }   // a location cleared for the first time
     // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover ----
     for (const z of S.z) {
@@ -611,6 +616,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

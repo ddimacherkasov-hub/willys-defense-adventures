@@ -561,20 +561,24 @@
         if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
           done.slice(-9).forEach((q, i) => L.label('qd' + i, '• ' + T('q_' + q.id), W / 2 - 520 + (i % 3) * 360, 760 + Math.floor(i / 3) * 50, { size: 26, al: 0, col: '#d8f0c0' })); }
         L.label('qclose', T('tap_close'), W / 2, H - 60, { size: 28, al: 0.5, a: 0.8 }); }
-      if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
+      if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(ST), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
         L.label('htitle', T('hero') + '  ·  ' + T('lv_s') + ' ' + lvl, W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
         L.rrect(W / 2 - 300, 170, 600, 22, 11, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.9); L.rrect(W / 2 - 297, 173, 594 * Math.min(1, (ST.xp || 0) / need), 16, 8, [0.55, 0.9, 1], [0.25, 0.6, 0.9], 1);
         L.label('hxp', Math.floor(ST.xp || 0) + ' / ' + need + ' XP', W / 2, 220, { size: 26, al: 0.5 });
         L.label('hpts', T('points') + ': ' + (ST.pts || 0), W / 2 + 470, 220, { size: 34, al: 0.5, col: ST.pts > 0 ? '#ffd23a' : '#c8b89a' });
-        const eff = { health: '+' + P.health + ' HP', agility: '+' + P.agility * 100 + '% ' + T('e_speed'), accuracy: '+' + P.accuracy * 100 + '% ' + T('e_dmg') + ', +' + P.crit * 100 + '% ' + T('e_crit'),
-          luck: '+' + P.luck * 100 + '% ' + T('e_coins') + ', +' + P.luckMat * 100 + '% ' + T('e_mats'), toughness: '-' + P.tough * 100 + '% ' + T('e_hurt') + ', ' + T('e_regen'),
-          evasion: '+' + P.evasion * 100 + '% ' + T('e_dodge'), leadership: '+' + P.lead * 100 + '% ' + T('e_npc') };
-        for (const b of R) { const v = SIM.stat(ST, b.id), can = ST.pts > 0 && v < K.HERO.cap, flash = ST.ev.some((e) => e.k === 'statup' && e.id === b.id && GT - e.t < 0.4);
+        const pc = (v) => +(v * 100).toFixed(2) + '%';
+        const eff = { health: '+' + P.health + ' HP', regen: '+' + P.regen + ' ' + T('e_hps'), agility: '+' + pc(P.agility) + ' ' + T('e_speed'), accuracy: '+' + pc(P.accuracy) + ' ' + T('e_dmg'),
+          headshot: '+' + pc(P.headshot) + ' ' + T('e_hs'), luck: '+' + pc(P.luck) + ' ' + T('e_coins') + ', +' + pc(P.luckMat) + ' ' + T('e_mats'), toughness: '-' + pc(P.tough) + ' ' + T('e_hurt'),
+          evasion: '+' + pc(P.evasion) + ' ' + T('e_dodge'), leadership: '+' + pc(P.lead) + ' ' + T('e_npc') };
+        const ms = SIM.heroMaxScroll(), sc = ST.heroScroll || 0;
+        if (ms > 0) { const y0 = 256, y1 = H - 150, th = (y1 - y0) * (y1 - y0) / (y1 - y0 + ms), tx = W / 2 + 470;   /* the scrollbar */
+          L.rrect(tx, y0, 10, y1 - y0, 5, [0.3, 0.25, 0.2], [0.3, 0.25, 0.2], 0.6); L.rrect(tx, y0 + (y1 - y0 - th) * sc / ms, 10, th, 5, [1, 0.85, 0.5], [0.9, 0.7, 0.35], 0.95); }
+        for (const b of R) { if (!b.vis) continue; const v = SIM.stat(ST, b.id), can = ST.pts > 0 && v < K.HERO.cap, flash = ST.ev.some((e) => e.k === 'statup' && e.id === b.id && GT - e.t < 0.4);
           L.rrect(x0, b.y - 40, 1060, 80, 20, flash ? [1, 0.9, 0.6] : [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.93);
           L.label('hn' + b.id, T('s_' + b.id), x0 + 30, b.y - 10, { size: 34, al: 0, col: '#3a2418', out: '#fff4d8' });
           L.label('he' + b.id, T('per_pt') + ': ' + eff[b.id], x0 + 30, b.y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' });
-          L.rrect(x0 + 560, b.y - 9, 220, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 562, b.y - 7, 216 * v / K.HERO.cap, 14, 7, [0.95, 0.7, 0.25], [0.8, 0.5, 0.15], 1);
-          L.label('hv' + b.id, v + '/' + K.HERO.cap, x0 + 850, b.y, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+          L.rrect(x0 + 520, b.y - 9, 220, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 522, b.y - 7, 216 * v / K.HERO.cap, 14, 7, [0.95, 0.7, 0.25], [0.8, 0.5, 0.15], 1);
+          L.label('hv' + b.id, v + '/' + K.HERO.cap, x0 + 815, b.y, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' });
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, can ? [0.45, 0.8, 0.35] : [0.62, 0.6, 0.56], can ? [0.25, 0.58, 0.2] : [0.5, 0.48, 0.45], 1);
           L.label('hb' + b.id, '+', b.x, b.y - 2, { size: 56, al: 0.5, a: can ? 1 : 0.5 }); }
         rb(SIM.HERO_CLOSE, T('m_resume'), true); }
