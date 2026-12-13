@@ -2,7 +2,7 @@
 // willy.md §13c, §13l. AUDIO.unlock() on the first touch/key (iOS); AUDIO.update(S) once per frame after the sim steps.
 (function (root) {
   let ctx = null, master = null, sfx = null, mus = null, amb = null, noiseBuf = null, seen = new WeakSet(), lastS = null;
-  const st = { menu: null, swingT: -9, hammer: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
+  const st = { menu: null, swingT: -9, hammer: 0, saw: 0, bird: 0, nextBar: 0, bar: 0, last: {}, sayEnd: 0 };
   const rnd = (() => { let x = 12345; return () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
 
   function unlock() {
@@ -79,6 +79,12 @@
     need: (d) => notes(d, [330, 247], 0.12, { type: 'square', vol: 0.1, dur: 0.15 }),
     upgraded: (d) => SND.baseup(d), healed: (d) => notes(d, [659, 784, 1047], 0.08, { type: 'sine', vol: 0.16 }), medmade: (d) => SND.gift(d),
     fixstart: (d) => { for (let i = 0; i < 3; i++) noise(d, { t: i * 0.09, dur: 0.04, vol: 0.3, f0: 2600, q: 4 }); }, healstart: (d) => SND.heal(d),
+    qdone: (d) => notes(d, [659, 880, 1175], 0.08, { type: 'sine', vol: 0.18, dur: 0.4 }),
+    lvlup: (d) => { notes(d, [523, 659, 784, 1047, 1319], 0.09, { vol: 0.22, dur: 0.7 }); notes(d, [262, 392], 0.2, { type: 'sine', vol: 0.15, dur: 1 }); },
+    crit: (d) => { tone(d, { type: 'square', f0: 1400, f1: 700, dur: 0.08, vol: 0.12 }); }, miss: (d) => noise(d, { dur: 0.18, vol: 0.35, f0: 600, f1: 2600, q: 1.5, a: 0.04 }),
+    statup: (d) => notes(d, [784, 1175], 0.06, { type: 'sine', vol: 0.15 }), xp: null,
+    fhit: (d) => { tone(d, { f0: 240, f1: 90, dur: 0.1, vol: 0.4 }); noise(d, { dur: 0.08, vol: 0.3, f0: 1800, q: 2 }); },
+    fbreak: (d) => { SND.cbreak(d); tone(d, { f0: 160, f1: 50, dur: 0.3, vol: 0.5 }); }, cleaned: (d, e) => { noise(d, { dur: 0.25, vol: 0.45, f0: 300, f1: 1800, q: 1.2, a: 0.03 }); if (e.give) SND.collect(d, { item: e.give }); }, fbuilt: (d) => SND.built(d), ffixed: (d) => SND.repaired(d),
     onebuild: (d) => SND.need(d), locked: (d) => SND.need(d), mint: (d) => SND.need(d),
     repaired: (d) => { for (let i = 0; i < 4; i++) noise(d, { t: i * 0.07, dur: 0.03, vol: 0.2, f0: 3000, q: 5 }); notes(d, [1047], 0, { type: 'sine', t: 0.3, vol: 0.14 }); },
     swap: (d) => { noise(d, { dur: 0.04, vol: 0.25, f0: 2000, q: 2 }); noise(d, { t: 0.08, dur: 0.04, vol: 0.2, f0: 1200, q: 2 }); },
@@ -125,7 +131,9 @@
       if (vol > 0.02) f(out(vol, dx / 1100), e, S); }
     // the hammer while a building goes up, birds on the farm
     if (S.loc === 'farm' && S.buildT && S.buildT.length && !S.menu && S.t >= st.hammer) { const b = S.buildT[0], d = Math.hypot(b.x - S.x, (b.y - S.y) * 1.3);
-      st.hammer = S.t + 0.42 + 0.1 * rnd(); if (d < 1500) SND.knock(out(0.7 * (1 - d / 1500), (b.x - S.x) / 1100)); }
+      st.hammer = S.t + 0.42 + 0.1 * rnd(); if (d < 1500) SND.knock(out(0.7 * (1 - d / 1500), (b.x - S.x) / 1100));
+      if (S.t >= st.saw) { st.saw = S.t + 1.6 + 0.8 * rnd(); if (d < 1500) { const o = out(0.55 * (1 - d / 1500), (b.x - S.x) / 1100);   /* the saw: three strokes, push and pull */
+        for (let i = 0; i < 3; i++) noise(o, { t: 0.08 + i * 0.22, dur: 0.18, vol: 0.32, f0: i % 2 ? 2200 : 1500, f1: i % 2 ? 1500 : 2400, q: 4, a: 0.03 }); } } }
     if (S.loc === 'farm' && !S.menu && S.t >= st.bird) { st.bird = S.t + 3 + 5 * rnd(); const p = (rnd() - 0.5) * 1.6, b = 2600 + 900 * rnd(), n = 2 + Math.floor(3 * rnd());
       for (let i = 0; i < n; i++) tone(out(0.5, p), { f0: b, f1: b * 1.25, t: i * 0.11, dur: 0.07, vol: 0.05, a: 0.01 }); }
   }

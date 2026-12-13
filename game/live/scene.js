@@ -91,7 +91,9 @@
     }, { r: 1.6, col: INK });
   }
 
-  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };   /* drawn heights of the base buildings */
+  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
+  const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
+  const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
   // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
   const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
@@ -109,7 +111,7 @@
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
       if (e.k === 'hurt' && a < 0.25) shk = Math.max(shk, 6 * (1 - a / 0.25)); }
     const cx = ST.cam[0] + shk * Math.sin(GT * 91), cy = ST.cam[1] + shk * Math.sin(GT * 117);
-    const sx = (x) => x - cx, sy = (y) => y - cy;
+    const sx = (x) => x - cx, sy = (y) => y - cy, h1s = (v) => { const q = Math.sin(v * 127.1) * 43758.5453; return q - Math.floor(q); };
 
     // ===== ground =====
     const on = (x, y, m = 300) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m * 1.6;
@@ -124,10 +126,10 @@
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
-    for (const [n, x, y, k, f, flat] of V.DECOR) if (flat && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f });
+    const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
     // blood / slime decals: they stay on the ground (code-drawn; willy.md §2 blood toggle)
-    for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25);
-      for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g, BL, 0.85, i + j); }
+    for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25), dry = Math.max(0, Math.min(1, (SIM.K.SPLAT - a) / 8));   /* dries up over the last 8 s */
+      for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g * (0.6 + 0.4 * dry), BL, 0.85 * dry, i + j); }
     // the current rule, written on the ground in big letters (falls in, then stays)
     if (ST.rule) { const a = GT - ST.rule.t, drop = Math.max(0, 1 - a / 0.35), al = Math.min(1, a / 0.2) * (a > 9 ? Math.max(0, 1 - (a - 9) / 1.5) : 1);
       const rw = L.labelW('rule', T(ST.rule.k), { size: 64 }) / 2, over = Math.abs(ST.x - ST.rule.x) < rw + 40 && ST.y > ST.rule.y - 50 && ST.y < ST.rule.y + 170;
@@ -141,23 +143,28 @@
       const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
       if (o && o.building) {   /* the base is drawn as a V: front wall from the left corner down to the near corner, side wall back up */
         const seg = (ax, ay, bx, by) => { for (let k = 0; k <= 7; k++) { const q = k / 7; L.shadow(sx(x) + w * (ax + (bx - ax) * q) + 6, sy(y) - h * (ay + (by - ay) * q) + 3, w * 0.065, 15, 0.6); } };
-        seg(-0.45, 0.15, 0.1, 0); seg(0.1, 0, 0.48, 0.22); }
+        const V3 = o.building === 1 ? [-0.45, 0.15, 0.1, 0, 0.48, 0.22] : o.building;   /* [left x, left up, front x, front up, right x, right up] in sprite widths / heights */
+        L.shadow(sx(x) + w * V3[2], sy(y) - h * (V3[1] + V3[5]) * 0.3, w * 0.42, h * (V3[1] + V3[5]) * 0.3 + 10, 0.55);
+        seg(V3[0], V3[1], V3[2], V3[3]); seg(V3[2], V3[3], V3[4], V3[5]); }
       else { L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7); }   /* light from the upper left: it peeks out lower right */
-      const hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
+      let key = y, hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
+      if (o && o.wall) { const P = o.wall; let wy = null;   /* a slanted building: the wall line at the hero's x decides in front / behind (not one corner) */
+        for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1]; if (ST.x >= Math.min(ax, bx) && ST.x <= Math.max(ax, bx)) wy = ay + (by - ay) * (ST.x - ax) / (bx - ax); }
+        if (wy != null) { const front = ST.y >= wy - 4; if (front) key = Math.min(y, ST.y - 1); hid = !front && ST.y > wy - h * 0.95; } else hid = false; }
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
-      Y.push([y, () => base(n, x, y, h, o)]); };
+      Y.push([key, () => base(n, x, y, h, o)]); };
     /* the pickup sprite (farm truck, raid cars until they get own art): a body shadow + a dark spot where each wheel meets the ground */
-    const truckAt = (x, y, h, flip, o) => { const w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
+    const truckAt = (x, y, h, flip, o, spr = 'truck') => { const w = L.hsz(spr, h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
       const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
       { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62 * h / 240, 0.6); }
       for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6 * h / 240, 10 * h / 240, 0.8); }
-      Y.push([y, () => base('truck', x, y, h, Object.assign({ flip: f < 0 }, o))]); };
-    if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1 }); }
+      Y.push([y, () => base(spr, x, y, h, Object.assign({ flip: f < 0 }, o))]); };
+    if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1, wall: [[440, 716], [479, 716], [920, 800], [1225, 677], [1265, 677]] }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
       L.shadow(sx(x) + w * 0.18, sy(y) - 230 * 0.14, w * 0.45, 40, 0.6); L.shadow(sx(x) + w * 0.38, sy(y) - 230 * 0.24, w * 0.22, 18, 0.75); L.shadow(sx(x) - w * 0.33, sy(y) - 230 * 0.2, w * 0.15, 13, 0.7); } prop('tractor', x, y, 230, 120); });
     V.ROCKS.forEach(([x, y, s]) => prop('boulder', x, y, 100 * s, 66 * s));
-    for (const [n, x, y, k, f, flat] of V.DECOR) if (!flat) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f });
+    V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (!flat && !(FARM && (ST.clean || {})[di])) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f }); });
     V.TREES.forEach(([x, y, s], i) => { if (!on(x, y, 600)) return; const h = 420 * s, w = L.hsz('tree', h);
       L.shadow(sx(x) + 70 * s, sy(y) - 8, 150 * s, 55 * s, 0.32);
       const behind = Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 10 && ST.y > y - h * 0.9;          // fade when the hero walks behind it
@@ -213,21 +220,98 @@
     for (const g of ST.spit || []) { if (!on(g.x, g.y)) continue; Y.push([g.y, () => { const x = sx(g.x), y = sy(g.y), a = GT - g.t0;
       L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, [0.55, 1, 0.3], 0.6, 2.5);
       L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.45, 0.85, 0.2], 0.95, g.t0 * 10); L.puff(x - g.vx * 0.03, y - 64 - g.vy * 0.03, 11, [0.6, 0.95, 0.35], 0.6, g.t0 * 10 + 1); }]); }
+    /* construction (fence sections, buildings, upgrades): a hammer knocks with sparks, a saw cuts with sawdust (willy.md §13m) */
+    const GATE = SCENE_GATE;
+    /* buildings under construction / upgrade: hidden under a scaffold and a tarp, dust bursts out of it, wood chips fly (willy.md §13m) */
+    const coverFx = (x, y, w, age, sd) => { const A = ASSETS.build_cover, pop = Math.min(1, age / 0.35), s = pop < 1 ? 1 - Math.pow(1 - pop, 3) * Math.cos(pop * 5) : 1;
+      const knock = (GT * 2.6 + sd) % 1, sh = knock < 0.1 ? 3 * (1 - knock / 0.1) * Math.sin(knock * 90) : 0;   /* the tarp jolts on every hammer blow */
+      const ww = w * s, hh = ww * A.h / A.w * (1 + 0.012 * Math.sin(GT * 2.1 + sd));
+      L.shadow(x + 10, y + 4, ww * 0.52, ww * 0.13, 0.4 * s);
+      L.sprite('build_cover', x - ww / 2 + sh, y - hh + 8, { w: ww, h: hh });
+      if (pop < 1) for (let j = 0; j < 6; j++) L.puff(x - ww * 0.5 + ww * j / 5, y - 20, 50 + 40 * pop, DUST, 0.7 * (1 - pop), sd + j);
+      for (let j = 0; j < 6; j++) { const a = (GT * 0.8 + j / 6 + sd * 0.37) % 1, side = j % 2 ? 1 : -1, r = L.rnd(j, Math.floor(GT * 0.8 + j / 6 + sd * 0.37));   /* dust rolls out of the gaps */
+        L.puff(x + side * ww * (0.3 + 0.2 * a) + side * 30 * r, y - hh * (0.15 + 0.45 * r) - 60 * a, 26 + 60 * a, DUST, 0.5 * Math.sin(Math.PI * a), sd * 7 + j); }
+      for (let j = 0; j < 5; j++) { const a = (GT * 1.25 + j / 5 + sd * 0.53) % 1, side = j % 2 ? 1 : -1, r = L.rnd(j + 11, Math.floor(GT * 1.25 + j / 5 + sd * 0.53));   /* chips and splinters fly out */
+        L.solid(x + side * (ww * (0.2 + 0.2 * r) + 150 * a), y - hh * (0.45 + 0.25 * r) - 190 * a + 300 * a * a, 12, 5, j % 3 ? [0.78, 0.55, 0.3] : [0.55, 0.36, 0.2], a * 9 * side, 6, 2.5, Math.min(1, 4 * (1 - a))); } };
+    const toolsFx = (x, y, sd) => { const ph = (GT * 2.6 + sd) % 1, hit = ph < 0.18, sw = hit ? 1 - ph / 0.18 : (ph - 0.18) / 0.82;
+      const HA = ASSETS.hammer, hh = 104, hw = hh * HA.w / HA.h, ang = -0.25 - 1.05 * Math.pow(sw, 0.7);   /* lifted slowly, struck fast */
+      L.shadow(x + 10, y + 150, 46, 10, 0.25); L.sprite('hammer', 0, 0, { m: M.of(M.t(x - 40, y + 10), M.r(ang)), w: hw, h: hh, pivot: [hw * 0.12, hh * 0.88] });
+      if (ph < 0.08) { for (let j = 0; j < 4; j++) L.star(x + 34 + 26 * Math.cos(j * 1.6 + sd), y - 20 + 16 * Math.sin(j * 1.6 + sd), 16, [1, 0.92, 0.6], 1 - ph / 0.08); }
+      const SA = ASSETS.saw, sh = 78, sw2 = sh * SA.w / SA.h, o = 16 * Math.sin(GT * 11 + sd);
+      L.sprite('saw', 0, 0, { m: M.of(M.t(x + 110 + o * 0.85, y + 70 - o * 0.5), M.r(-0.35)), w: sw2, h: sh, pivot: [sw2 / 2, sh / 2] });
+      for (let j = 0; j < 5; j++) { const a = (GT * 1.7 + j / 5 + sd) % 1; L.solid(x + 96 + 12 * Math.sin(j * 7 + sd), y + 100 + 50 * a, 6, 5, [0.95, 0.82, 0.55], 0, 0, 0, 1 - a); } };
+    // the base fence (willy.md §13m): front pieces along the level sides, single planks stepping along the steep side, thick posts at corners and gate ends
+    if (FARM && V.FENCE && ST.clearT >= 0) { const FH = 128, FA = ASSETS.fence_front, PA = ASSETS.fence_plank, BA = ASSETS.fence_beam, PH = FH;
+      const steep = (f) => Math.abs(f.b[1] - f.a[1]) > Math.abs(f.b[0] - f.a[0]) * 0.8;
+      const key = (f, yy) => { const [ax, ay] = f.a, [bx, by] = f.b, ex = bx - ax, ey = by - ay, u = ((ST.x - ax) * ex + (ST.y - ay) * ey) / (ex * ex + ey * ey);
+        if (u < -0.05 || u > 1.05 || SIM.segDist(f, ST.x, ST.y) > 200) return yy;
+        const front = (ex >= 0 ? 1 : -1) * (ex * (ST.y - ay) - ey * (ST.x - ax)) > 0;   /* the hero on the inner / south side stands in front */
+        return front ? Math.min(yy, ST.y - 1) : Math.max(yy, ST.y + 1); };
+      /* one front piece from p to q (world), upright, height k·FH; flip mirrors it */
+      const piece = (spr, p, q, k, flip, al) => { const x0 = sx(flip ? q[0] : p[0]), y0 = sy(flip ? q[1] : p[1]), x1 = sx(flip ? p[0] : q[0]), y1 = sy(flip ? p[1] : q[1]), A = ASSETS[spr];
+        L.sprite(spr, 0, 0, { m: M.of(M.t(x0, y0 + 5), [(x1 - x0) / A.w, (y1 - y0) / A.w, 0, FH * k / A.h, 0, 0]), w: A.w, h: A.h, pivot: [0, A.h], u: { alpha: al } }); };
+      const plank = (x, y, k, tilt, al) => { const h = FH * k * 1.02, w = FH * PA.w / PA.h * 1.35;
+        L.sprite('fence_plank', 0, 0, { m: M.of(M.t(sx(x), sy(y) + 5), M.r(tilt)), w, h, pivot: [w / 2, h], u: { alpha: al }, src: [0, Math.max(0, 1 - k), 1, 1] }); };
+      const beam = (p, q, z) => { const x0 = sx(p[0]), y0 = sy(p[1]) - FH * z, x1 = sx(q[0]), y1 = sy(q[1]) - FH * z, bh = FH * BA.h / FA.h;
+        L.sprite('fence_beam', 0, 0, { m: M.of(M.t(x0, y0), [(x1 - x0) / BA.w, (y1 - y0) / BA.w, 0, bh / BA.h, 0, 0]), w: BA.w, h: BA.h, pivot: [0, BA.h / 2] }); };
+      /* a section at progress q (0..1 built), state: 0 intact, 1 damaged, 2 smashed */
+      /* a gate swings on its hinge: open while the hero or the dog is near (zombies never get through: sim) */
+      const drawGate = (f, q) => { const near = [ST, ST.dog].some((o) => o && Math.hypot(o.x - f.x, o.y - f.y) < 190), g = GATE[f.i] = GATE[f.i] || { o: 0, t: GT };
+        g.o += ((near && q >= 1 ? 1 : 0) - g.o) * Math.min(1, (GT - g.t) * 7); g.t = GT;
+        const H = f.i === 16 ? f.b : f.a, T0 = f.i === 16 ? f.a : f.b, len = Math.hypot(T0[0] - H[0], T0[1] - H[1]), a0 = Math.atan2(T0[1] - H[1], T0[0] - H[0]), ang = a0 + 1.25 * g.o * q;
+        const E = [H[0] + len * Math.cos(ang), H[1] + len * Math.sin(ang)], g2 = { a: H, b: E, i: f.i, x: (H[0] + E[0]) / 2, y: (H[1] + E[1]) / 2 };
+        if (!steep(g2)) { const lo = Math.max(H[1], E[1]); Y.push([key(f, lo), () => { L.shadow(sx(g2.x) + 6, sy(lo) + 4, Math.abs(sx(E[0]) - sx(H[0])) / 2 + 8, 12, 0.5); piece('gate_front', H, E, 0.25 + 0.75 * Math.min(1, q), false, 1); }]); }
+        else drawSec(Object.assign({}, g2, { gate: 0 }), q, 0); };
+      const drawSec = (f, q, state) => { if (f.gate && state < 2) { drawGate(f, q); return; } const [ax, ay] = f.a, [bx, by] = f.b, len = Math.hypot(bx - ax, by - ay), at = (u) => [ax + (bx - ax) * u, ay + (by - ay) * u];
+        if (!steep(f)) { const n = Math.max(1, Math.round(len / 160));
+          for (let j = 0; j < n; j++) { const u0 = j / n, u1 = (j + 1) / n, grow = Math.max(0, Math.min(1, q * n - j)); if (grow <= 0) break;
+            const r = h1s(f.i * 7.3 + j), spr = state === 0 ? 'fence_front' : state === 1 ? (r < 0.6 ? 'fence_front_broken' : 'fence_front') : 'fence_front_broken';
+            const k = state === 2 ? 0.34 + 0.12 * r : 0.25 + 0.75 * grow, p = at(u0 - 0.012), qq = at(u1 + 0.012), my = Math.max(p[1], qq[1]);
+            Y.push([key(f, my), () => { L.shadow(sx((p[0] + qq[0]) / 2) + 6, sy(my) + 4, Math.abs(sx(qq[0]) - sx(p[0])) / 2 + 8, 12, 0.5); piece(spr, p, qq, k, (f.i + j) % 2 === 1, 1); }]); } }
+        else { const n = Math.max(3, Math.round(len / 21)), P = [];
+          for (let j = 0; j <= n; j++) P.push(at(j / n));
+          P.forEach(([x, y], j) => { const grow = Math.max(0, Math.min(1, q * (n + 1) - j)); if (grow <= 0) return; const r = h1s(f.i * 5.1 + j * 1.7);
+            let k = 0.92 + 0.08 * r, tilt = 0; if (state === 1 && r < 0.35) { k = 0.45 + 0.2 * r; tilt = (r - 0.17) * 1.2; } if (state === 2) { if (j % 2) return; k = 0.25 + 0.2 * r; tilt = (r - 0.5) * 0.6; }
+            k *= 0.25 + 0.75 * grow;
+            Y.push([key(f, y), () => { L.shadow(sx(x) + 5, sy(y) + 3, 16, 7, 0.45); plank(x, y, k, tilt, 1);
+              if (state < 2 && j < n && q >= 1) { const Q = P[j + 1]; beam([x, y], Q, 0.3); if (!(state === 1 && r < 0.5)) beam([x, y], Q, 0.72); } }]); }); } };
+      /* thick posts where the fence turns or ends (corners, gates, the world edge): the pieces butt into them */
+      const ends = []; for (const f of V.FENCE) for (const p of [f.a, f.b]) { let e = ends.find((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 3); if (!e) ends.push(e = { p, fs: [] }); e.fs.push(f); }
+      for (const e of ends) { const dirs = e.fs.map((f) => Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0])), turn = e.fs.length < 2 || e.fs.some((f) => f.gate) || Math.abs(Math.sin(dirs[0] - dirs[1])) > 0.2;
+        if (!turn || !on(e.p[0], e.p[1], 400)) continue; const up = e.fs.some((f) => { const s = (ST.fence || [])[f.i]; return s && s.hp > 0; }); if (!up) continue;
+        const [x, y] = e.p; Y.push([y + 2, () => { L.shadow(sx(x) + 6, sy(y) + 3, 30, 11, 0.55); const w = 30, h = FH * 1.18, PA2 = ASSETS.fence_post;
+          const pw = Math.max(w, h * PA2.w / PA2.h * 1.5); L.sprite('fence_post', sx(x) - pw / 2, sy(y) + 6 - h, { w: pw, h }); }]); }
+      for (const f of V.FENCE) { if (!on(f.x, f.y, 500)) continue; const sec = (ST.fence || [])[f.i], [ax, ay] = f.a, [bx, by] = f.b;
+        const job = [].concat(ST.buildT || []).find((b) => b.fence === f.i);
+        if (!sec) { Y.push([f.y - 200, () => { for (let j = 0; j < 14; j++) { const q = (j + 0.5) / 14; L.solid(sx(ax + (bx - ax) * q) - 9, sy(ay + (by - ay) * q) - 3, 18, 6, [1, 0.95, 0.8], 0, 0, 0, job ? 0.5 : 0.35); } }]);
+          if (job) { const q = Math.min(1, (GT - job.t0) / job.dur), cx = ax + (bx - ax) * q, cy = ay + (by - ay) * q; drawSec(f, q, 0);
+            Y.push([Math.max(ay, by) + 30, () => { L.puff(sx(cx), sy(cy) - 10, 36, DUST, 0.45, GT); toolsFx(sx(cx), sy(cy) - FH * 0.85, f.i); }]); }
+          continue; }
+        if (sec.hp <= 0) { drawSec(f, 1, 2); Y.push([f.y + 12, () => ['j_planks', 'j_plank'].forEach((d, j) => base(d, f.x + (j - 0.5) * 80, f.y + 22, ASSETS[d].h * 0.2, { flip: j === 1 }))]); }
+        else drawSec(f, 1, sec.hp < SIM.K.FENCE.hp * 0.5 ? 1 : 0);
+        if (job && sec.hp > 0) Y.push([Math.max(ay, by) + 30, () => toolsFx(sx(f.x), sy(f.y) - FH * 0.85, f.i)]);
+        if (sec && sec.hp > 0 && (job || (sec.hp < SIM.K.FENCE.hp && Math.hypot(ST.x - f.x, ST.y - f.y) < 520))) Y.push([f.y + 5, () => { const bx2 = sx(f.x) - 70, by2 = sy(f.y) - PH - 40;
+          const q = job ? Math.min(1, (GT - job.t0) / job.dur) : sec.hp / SIM.K.FENCE.hp, c = job ? [0.55, 0.8, 1] : q > 0.5 ? [0.45, 0.85, 0.35] : [0.95, 0.35, 0.25];
+          L.rrect(bx2, by2, 140, 16, 8, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx2 + 3, by2 + 3, 134 * q, 10, 5, c, c.map((v) => v * 0.75), 1); }]); } }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
-    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
+    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {}, 'truck_home');   // our pickup is red; raid cars stay blue
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
-      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7);
+      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300, ub0 = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up);
+        if (ub0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, hh) * 1.08), GT - ub0.t0, 5.1)]);   /* under repair: the tarp hides it */
+        else prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);
         { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
           const job = ub ? [(GT - ub.t0) / ub.dur, [1, 0.85, 0.4]] : p.id === 'workshop' && ST.fixJob ? [(GT - ST.fixJob.t0) / ST.fixJob.dur, [0.55, 0.8, 1]] : p.id === 'hospital' && ST.healJob ? [ST.healJob.p / ST.healJob.dur, [0.5, 0.95, 0.5]] : null;
           Y.push([p.y + 60, () => { const bx = sx(p.x) - 80, by = sy(p.y) + 42;   /* at the building's feet, clear of the HUD */
-            if (job) { const q = Math.max(0, Math.min(1, job[0])); if (ub) L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT);
+            if (job) { const q = Math.max(0, Math.min(1, job[0])); 
               L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * q, 12, 6, job[1], job[1].map((v) => v * 0.75), 1); }
             if (lv >= 2) { L.rrect(sx(p.x) - 34, by + 24, 68, 34, 17, [1, 0.88, 0.45], [0.85, 0.6, 0.25], 0.95); L.label('lv' + p.id, T('lv_s') + lv, sx(p.x), by + 41, { size: 22, al: 0.5, col: '#3a2418', out: '#fff4d8' }); } }]); }
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
-        Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h });
-          if (bt > 0) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
+        Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);
+        if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
+        Y.push([p.y + 31, () => {
+          if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
             L.rrect(sx(p.x) - 77, sy(p.y) - 147, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
     // the shotgun waiting on the ground (willy.md §13g)
     if (FARM && ST.sgItem && on(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const [x0, y0] = SIM.SG_SPOT; Y.push([y0, () => { const x = sx(x0), y = sy(y0), A = ASSETS.shotgun, w = 120, h = w * A.h / A.w, b = 4 + 4 * Math.sin(t * 3);
@@ -304,6 +388,14 @@
         for (let j = 0; j < 12; j++) { const s = rnd(e.t, j), an = j / 12 * 6.283, d = 40 + 180 * Math.sqrt(q) * (0.6 + 0.4 * s);
           L.puff(ex + Math.cos(an) * d, ey - 40 + Math.sin(an) * d * 0.6 - 80 * q, (40 + 40 * s) * (0.5 + q), q < 0.25 ? [1, 0.75, 0.3] : [0.25, 0.22, 0.2], 0.8 * (1 - q), e.t + j); }
         L.ring(ex, ey, 60 + 240 * q, 30 + 110 * q, [1, 0.9, 0.6], 0.8 * (1 - q), 0.08); }
+      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 0.6) { const q = a / 0.6, b = SIM.BAG_BTN, x0 = ex, y0 = ey - 30, k = q * q;   /* the material flies into the backpack */
+        const A = ASSETS[MATTX[e.item]], ih = 46 * (1 - 0.4 * q), iw = ih * A.w / A.h, fx = x0 + (b.x - x0) * k, fy = y0 + (b.y - y0) * k - 160 * Math.sin(Math.PI * q);
+        L.sprite(MATTX[e.item], fx - iw / 2, fy - ih / 2, { w: iw, h: ih, u: { alpha: 1 - Math.max(0, q - 0.85) / 0.15 } }); }
+      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 1.1) { const q = a / 1.1; const row = ST.ev.filter((o) => o.k === 'collect' && o.item && SIM.MATS.includes(o.item) && o.t < e.t && e.t - o.t < 1.1).length;   /* several pickups stack up */
+        L.label('got' + (e.n || 1) + e.item, '+' + (e.n || 1) + ' ' + T('m_' + e.item), ex, ey - 40 - 70 * q - 42 * row, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#8dff8a' }); }
+      if (e.k === 'bagfull' && a < 1.4) { const q = a / 1.4; L.label('bagfull', T('bag_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
+      if (e.k === 'dropped' && a < 1.2) { const q = a / 1.2; L.puff(ex, ey + 110, 40 + 30 * q, DUST, 0.5 * (1 - q), e.t);
+        L.label('dr' + e.n + e.item, '-' + e.n + ' ' + T('m_' + e.item), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffd9a0' }); }
       if (e.k === 'collect' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 14 + 44 * (1 - (1 - q) ** 2); L.star(ex + Math.cos(an) * d, ey + Math.sin(an) * d, 10, [1, 0.9, 0.45], 1 - q); } }
       if (e.k === 'bark' && a < 0.5) L.ring(ex + 20, ey, 20 + 40 * a, 14 + 26 * a, [1, 1, 1], 0.6 * (1 - a / 0.5), 0.12);
       if ((e.k === 'heal' || e.k === 'eat') && a < 0.9) L.label('heal' + (Math.floor(e.t * 10) % 3), '+' + e.n, ex, ey - 70 * a, { size: 42, al: 0.5, a: 1 - a / 0.9, col: '#8dff8a' });
@@ -315,7 +407,7 @@
       if (e.k === 'door' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 4; j++) L.puff(ex - 60 + 40 * j, ey - 10 * q, 30 + 40 * q, DUST, 0.5 * (1 - q), e.t + j); }
       if (e.k === 'shot' && e.sg && a < 0.12) { const q = a / 0.12; L.glow(ex, ey, 110, [1, 0.8, 0.4], 0.9 * (1 - q), 3); L.puff(ex + Math.cos(e.a) * 40 * q, ey + Math.sin(e.a) * 20 * q, 26 + 40 * q, [0.85, 0.82, 0.78], 0.5 * (1 - q), e.t); }
       if (e.k === 'stored' && a < 1.4) L.label('stored', '+' + e.n + ' ' + T('stored'), ex, ey - 50 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#bfe9ff' });
-      if (e.k === 'upgraded' && a < 1.4) { const q = a / 1.4; L.glow(ex, ey + 60, 220 * (0.5 + q), [1, 0.85, 0.4], 0.45 * (1 - q), 3);
+      if (e.k === 'upgraded' && a < 1.4) { const q = a / 1.4; if (a < 1.2) for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * a, 40 + 50 * a / 1.2, DUST, 0.6 * (1 - a / 1.2), e.t + j); L.glow(ex, ey + 60, 220 * (0.5 + q), [1, 0.85, 0.4], 0.45 * (1 - q), 3);
         L.label('built', T('n_' + e.id) + ' ' + T('lv_s') + ' ' + e.lv + '!', ex, ey - 60 * q, { size: 50, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'healed' && a < 1.3) L.label('healed', T('healed'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.3)), col: '#8dff8a' });
       if (e.k === 'medmade' && a < 1.4) L.label('medmade', '+' + e.n + ' ' + T('m_med'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
@@ -329,6 +421,15 @@
       if (e.k === 'baseup' && a < 2) { const q = a / 2; L.glow(ex, ey + 120, 300 * (0.5 + q), [1, 0.85, 0.4], 0.5 * (1 - q), 3);
         L.label('baseup', T('base_lv') + ' ' + e.lv + '!', ex, ey - 40 * q, { size: 64, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'chit' && a < 0.2) { const q = a / 0.2; for (let j = 0; j < 3; j++) L.puff(ex + (rnd(e.t * 9, j) - 0.5) * 50, ey - 30 * q, 10 + 12 * q, DUST, 0.6 * (1 - q), e.t + j); }
+      if (e.k === 'xp' && a < 0.9) L.label('xp' + (Math.floor(e.t * 10) % 4), '+' + e.n + ' XP', ex + 60, ey - 50 * a, { size: 28, al: 0.5, a: 1 - a / 0.9, col: '#9fe6ff' });
+      if (e.k === 'crit' && a < 0.6) L.label('crit', T('crit'), ex, ey - 40 * a, { size: 42, al: 0.5, a: 1 - a / 0.6, col: '#ffd23a' });
+      if (e.k === 'miss' && a < 0.7) L.label('miss', T('miss'), ex, ey - 40 * a, { size: 40, al: 0.5, a: 1 - a / 0.7, col: '#ffffff' });
+      if ((e.k === 'fhit' || e.k === 'fbreak') && a < 0.5) { const q = a / 0.5; for (let j = 0; j < (e.k === 'fbreak' ? 9 : 4); j++) { const sd = h1s(e.t * 5 + j), an = j * 1.9 + sd, d = 20 + 90 * Math.sqrt(q) * (0.5 + sd);
+          L.solid(ex + Math.cos(an) * d, ey + Math.sin(an) * d * 0.6 + 70 * q * q, 20, 6, [0.6, 0.42, 0.22], an + 6 * q, 0, 0, 1 - q); } }
+      if (e.k === 'fbreak' && a < 1.4) L.label('fbreak', T('fence_down'), ex, ey - 60 - 40 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ff7a5a' });
+      if ((e.k === 'fbuilt' || e.k === 'ffixed') && a < 1.2) L.label('fbuilt', T(e.k === 'fbuilt' ? 'fence_up' : 'repaired'), ex, ey - 40 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ffe27a' });
+      if (e.k === 'cleaned' && a < 0.8) { const q = a / 0.8; L.puff(ex, ey - 10, 50 + 60 * q, DUST, 0.6 * (1 - q), GT); for (let j = 0; j < 5; j++) L.star(ex + Math.cos(j * 1.26) * 60 * q, ey - 30 - Math.sin(j * 1.26) * 40 * q, 14, [1, 0.95, 0.7], 1 - q);
+        if (e.give) L.label('cln', '+1 ' + T('m_' + e.give), ex, ey - 70 - 40 * a, { size: 32, al: 0.5, a: 1 - q, col: '#ffe27a' }); }
       if (e.k === 'cbreak' && a < 0.7) { const q = a / 0.7;   /* splinters fly, a dust ring; the loot pops out (sim) */
         for (let j = 0; j < 10; j++) { const s = rnd(e.t * 5, j), an = j / 10 * 6.283 + s, d = 20 + 120 * Math.sqrt(q) * (0.5 + s);
           L.solid(ex + Math.cos(an) * d, ey - 50 + Math.sin(an) * d * 0.6 + 90 * q * q, 22, 7, [0.55, 0.38, 0.22], an + 6 * q, 0, 2); }
@@ -341,9 +442,13 @@
     // ===== HUD (screen space; text only through T()); willy.md §4 layout =====
     const K = SIM.K, B = SIM.BTN, SAFE = 110, dim = [0.1, 0.06, 0.05];
     // top left: health, mobility (glows while the food buff runs), level badge
-    { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / K.HP, mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
+    { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / SIM.maxHP(ST), mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
       L.rrect(SAFE, 26, 112, 112, 56, [0.95, 0.78, 0.35], [0.75, 0.45, 0.15], 1); L.rrect(SAFE + 7, 33, 98, 98, 49, [0.22, 0.14, 0.09], [0.12, 0.07, 0.05], 1);
-      L.label('lv_t', T('lv'), SAFE + 56, 56, { size: 28, al: 0.5 }); L.text('1', SAFE + 56, 98, 52, 0.5);
+      L.label('lv_t', T('lv'), SAFE + 56, 56, { size: 28, al: 0.5 }); L.text(String(ST.lvl || 1), SAFE + 56, 98, (ST.lvl || 1) > 9 ? 40 : 52, 0.5);
+      { const xq = Math.min(1, (ST.xp || 0) / SIM.xpNeed(ST.lvl || 1)); L.rrect(SAFE + 6, 142, 100, 14, 7, dim, dim, 0.8); L.rrect(SAFE + 8, 144, 96 * xq, 10, 5, [0.55, 0.9, 1], [0.25, 0.6, 0.9], 1); }   // XP to the next level
+      const lu = ST.ev.find((e) => e.k === 'lvlup' && GT - e.t < 2); if (lu) L.glow(SAFE + 56, 82, 120, [1, 0.85, 0.35], 0.6 * (1 - (GT - lu.t) / 2), 2.5);
+      if (ST.pts > 0) { const pu = 1 + 0.12 * Math.sin(t * 6); L.glow(SAFE + 104, 34, 40, [1, 0.8, 0.3], 0.5, 2.5); L.rrect(SAFE + 104 - 17 * pu, 34 - 17 * pu, 34 * pu, 34 * pu, 17 * pu, [1, 0.85, 0.35], [0.9, 0.55, 0.15], 1);
+        L.label('lv_p', '+', SAFE + 104, 33, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
       L.rrect(lx, 28, 520, 56, 16, dim, dim, 0.8); L.rrect(lx + 7, 35, 506 * hp, 42, 12, [0.95, 0.3, 0.25], [0.75, 0.12, 0.1], 1);
       if (heal) L.glow(lx + 260, 56, 280, [0.4, 1, 0.5], 0.5 * (1 - (GT - ST.healT) / 0.6), 2);
       L.text(String(Math.ceil(ST.hp)), lx + 24, 57, 50, 0);
@@ -365,6 +470,8 @@
       for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
       for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
+      if (FARM && V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec) continue; const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]);
+        const ln = Math.hypot(x1 - x0, y1 - y0); L.solid((x0 + x1) / 2 - ln / 2, (y0 + y1) / 2 - 1.5 * k, ln, 3 * k, sec.hp > 0 ? [0.55, 0.38, 0.2] : [0.85, 0.3, 0.2], Math.atan2(y1 - y0, x1 - x0), ln / 2, 1.5 * k, 1); }
       for (const [x, y, q] of V.TREES) dot(x, y, 6 * (q || 1), [0.18, 0.36, 0.14], [0.12, 0.28, 0.1]);
       for (const [x, y, q] of V.ROCKS) dot(x, y, 4 * (q || 1), [0.6, 0.62, 0.6], [0.45, 0.47, 0.45]);
       if (k < 1.5) L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 * sx2, H / 2 * sy2, [1, 1, 1], 0.35, 0.04);
@@ -375,7 +482,9 @@
         else dot(x, y, 3, type === 'car' ? [0.75, 0.8, 0.9] : [0.75, 0.55, 0.32], type === 'car' ? [0.5, 0.55, 0.65] : [0.55, 0.38, 0.2]); });
       if (FARM && ST.sgItem && ST.clearT >= 0) { const pu = (6 + 2 * Math.sin(t * 5)) * k; L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16 * k, [1, 0.85, 0.3], 0.7, 3);
         L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
-      if (V.TRUCK) L.rrect(px(V.TRUCK[0]) - 7 * k, py(V.TRUCK[1]) - 5 * k, 14 * k, 10 * k, 3 * k, [0.6, 0.8, 0.9], [0.4, 0.55, 0.65], 1);
+      if (V.TRUCK) { const tx = px(V.TRUCK[0]), ty = py(V.TRUCK[1]);   /* the pickup: its own colour (violet), a white rim and a soft pulse, so the way home is easy to find */
+        L.glow(tx, ty, (16 + 3 * Math.sin(t * 3)) * k, [0.8, 0.45, 1], 0.55, 3); L.rrect(tx - 10 * k, ty - 7.5 * k, 20 * k, 15 * k, 4 * k, [1, 1, 1], [0.9, 0.9, 0.95], 1);
+        L.rrect(tx - 8 * k, ty - 5.5 * k, 16 * k, 11 * k, 3 * k, [0.78, 0.42, 1], [0.55, 0.22, 0.85], 1); }
       if (FARM) for (const n of ST.npc) dot(n.x, n.y, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95]);
       dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
       L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); };
@@ -420,11 +529,12 @@
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food);
-    /* materials under the coins: what is in storage (big) and in the backpack (+green) (willy.md §13h) */
-    if (ST.store) { const mats = SIM.MATS, cw = 104, x0 = W - SAFE - mats.length * cw + 20, y0 = 372;
-      mats.forEach((k, i) => { const x = x0 + i * cw, A = ASSETS[MATTX[k]], ih = 50, iw = ih * A.w / A.h, bag = ST.bag[k];
-        L.sprite(MATTX[k], x - iw / 2, y0 - ih / 2, { w: iw, h: ih }); L.text(String(ST.store[k]), x + 30, y0 + 22, 30, 0.5);
-        if (bag) L.label('bag' + k, '+' + bag, x + 4, y0 - 34, { size: 24, al: 0.5, col: '#8dff8a' }); }); }
+    /* the backpack button under the coins: used slots / all slots; bumps when something lands in it (willy.md §13p) */
+    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), full = used >= K.BAG.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
+        A = ASSETS.backpack, ih = 92 * (got ? 1.12 : 1), iw = ih * A.w / A.h;
+      btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
+      L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
+      L.label('bagn', used + '/' + K.BAG.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* context buttons: MAP at the truck, BUILD on a plot, SHELLS / REPAIR at the workshop */
     if (ST.ctx && !ST.mapOpen && !ST.travel) { const c = ST.ctx, b1 = B.act1, b2 = B.act2;
       const big = (b, label, sub, on, icon) => { btn(b, on, on ? [1, 0.8, 0.35] : null);
@@ -432,7 +542,7 @@
         L.label('a_' + b.x, label, b.x, b.y + (icon ? 26 : 0), { size: 28, al: 0.5, a: on ? 1 : 0.6 });
         if (sub) L.label('s_' + b.x, sub, b.x, b.y + b.r + 22, { size: 22, al: 0.5, a: 0.9, col: on ? '#fff4d8' : '#ff9a7a' }); };
       const cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
-      if (c.k === 'map') big(b1, T('map'), null, true, 'truck');
+      if (c.k === 'map') big(b1, T('map'), null, true, 'truck_home');
       if (c.k === 'locked') L.label('ctx', T('truck_locked'), W / 2, H / 2 + 160, { size: 34, al: 0.5, col: '#ffd9a0' });
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
@@ -447,7 +557,15 @@
         title('workshop'); upB(B.act3, 'workshop'); }
       if (c.k === 'hosp') { big(b1, c.hleft > 0 ? Math.ceil(c.hleft) + ' ' + T('sec') : T('heal'), c.hleft > 0 ? T('healing') : c.heal ? T('free') + ' · ' + Math.ceil(c.hdur) + ' ' + T('sec') : T('full_hp'), c.heal, 'medkit');
         title('hospital'); upB(B.act3, 'hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
-      if (c.k === 'bup') { upB(b1, c.id); title(c.id); } }
+      if (c.k === 'bup') { upB(b1, c.id); title(c.id); }
+      if (c.k === 'fence' && c.gate) { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
+        L.label('ctx', T('n_gate'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      else if (c.k === 'fence') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
+        L.label('ctx', T('n_fence'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'clean') { big(b1, T('clear_b'), c.give ? '+1 ' + T('m_' + c.give) : T('tidy'), true, null);
+        L.ring(sx(c.x), sy(c.y) - 6, c.n[0] === 'j' ? 46 : 80, c.n[0] === 'j' ? 18 : 30, [1, 0.9, 0.5], 0.6 + 0.25 * Math.sin(GT * 6), 0.12); }
+      if (c.k === 'frep') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('repair'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + Math.ceil(c.dur) + ' ' + T('sec'), c.ok && !c.busy, null);
+        L.label('ctx', T('n_fence') + '  ' + Math.round(c.hp) + '%', W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); } }
     /* the map from the truck's hood (willy.md §13j, 5a): the painted county map with a pin per location; tap a pin → the briefing (5b) */
     if (ST.mapOpen && SIM.pinMode) { const R = SIM.MAP_RECT, PAPER = [0.96, 0.9, 0.76], INKC = '#3a2418';
       if (L.qaReset) L.qaReset();                                           // the map covers the HUD: qa.mjs checks only what is visible from here
@@ -507,16 +625,86 @@
     if (ST.travel) { const a = GT - ST.travel.t0, al = Math.min(1, a / 0.3) * Math.min(1, (2.4 - a) / 0.35);
       L.rrect(0, 0, W, H, 0, [0.12, 0.09, 0.06], [0.05, 0.04, 0.03], al);
       const to = SIM.LOCS[ST.travel.to], A = ASSETS.truck, iw = 360, ih = iw * A.h / A.w, bx = W / 2 - 300 + 600 * Math.min(1, a / 2.4);
-      L.sprite('truck', bx - iw / 2, H / 2 - 40 - ih / 2 + 4 * Math.sin(a * 30), { w: iw, h: ih, u: { alpha: al } });
+      L.sprite('truck_home', bx - iw / 2, H / 2 - 40 - ih / 2 + 4 * Math.sin(a * 30), { w: iw, h: ih, u: { alpha: al } });
       L.label('ld1', T('driving_to'), W / 2, H / 2 - 260, { size: 34, al: 0.5, a: al });
       L.label('ld2', to ? to.name : '', W / 2, H / 2 - 200, { size: 64, al: 0.5, a: al, col: '#ffe27a' });
       const tips = T('tips').split('|'), tip = tips[Math.floor(ST.travel.t0 * 7) % tips.length];
       L.label('ld3', tip, W / 2, H / 2 + 170, { size: 32, al: 0.5, a: al, col: '#f4ead2' }); }
+    /* LEVEL UP! (willy.md §13m): a banner in the middle of the screen for 2.2 s */
+    { const lu = ST.ev.find((e) => e.k === 'lvlup' && GT >= e.t && GT - Math.max(e.t, ST.clearT >= 0 && ST.clearT <= e.t + 0.1 && e.t - ST.clearT < 5 ? ST.clearT + 5 : e.t) < 2.2);   /* after FARM CLEARED! if both come together */
+      const t0 = lu ? Math.max(lu.t, ST.clearT >= 0 && ST.clearT <= lu.t + 0.1 && lu.t - ST.clearT < 5 ? ST.clearT + 5 : lu.t) : 0;
+      if (lu && !ST.menu && GT >= t0) { const a = GT - t0, al = Math.min(1, a / 0.15) * Math.min(1, (2.2 - a) / 0.4), pop = 1 + 0.3 * Math.max(0, 1 - a / 0.2);
+        L.glow(W / 2, H / 2 - 250, 360, [1, 0.85, 0.35], 0.35 * al, 2.5); L.label('lvup', T('lvl_up'), W / 2, H / 2 - 270, { size: 84 * pop, al: 0.5, a: al, col: '#ffd23a' });
+        L.label('lvup2', T('lv_s') + ' ' + lu.lv + '  ·  ' + T('tap_lv'), W / 2, H / 2 - 195, { size: 32, al: 0.5, a: al }); } }
+    /* tasks (willy.md §13n): the tracker under the health bar, and the NEW TASK / TASK COMPLETE toasts */
+    const rewardOf = (q) => '+' + q.xp + ' XP' + (q.coins ? ', +' + q.coins + ' ' + T('coins_s') : '') + (q.mats ? Object.keys(q.mats).map((k) => ', +' + q.mats[k] + ' ' + T('m_' + k)).join('') : '');
+    if (!ST.mapOpen && !ST.travel && !ST.menu && ST.qdone) { const P = SIM.QUEST_PANEL, x0 = P.x - P.w / 2, act = SIM.activeQ(ST);
+      if (act.length) { L.rrect(x0, P.y - P.h / 2, P.w, 22 + act.length * 42, 16, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.55);
+        act.forEach((q, i) => { const [h, n] = q.prog(ST), y = P.y - P.h / 2 + 32 + i * 42, fresh = (ST.toasts || []).some((o) => o.id === q.id && o.k === 'new' && GT >= o.t && GT - o.t < 3.5);
+          if (fresh) L.glow(x0 + 26, y, 40, [1, 0.85, 0.35], 0.5 + 0.3 * Math.sin(t * 8), 2.5);
+          L.rrect(x0 + 14, y - 12, 24, 24, 6, [1, 0.95, 0.82], [0.8, 0.68, 0.48], 0.95);
+          L.label('qt' + i, T('q_' + q.id), x0 + 50, y, { size: 26, al: 0, col: fresh ? '#ffe27a' : '#fff4d8' });
+          if (n > 1) L.label('qp' + i, h + '/' + n, x0 + P.w - 16, y, { size: 26, al: 1, col: '#9fe6ff' }); }); } }
+    { const o = (ST.toasts || []).find((q) => GT >= q.t && GT - q.t < 3.5), Q = o && SIM.QUESTS.find((q) => q.id === o.id);
+      if (o && Q && !ST.menu && !ST.travel) { const a = GT - o.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.4), dy = -60 * Math.max(0, 1 - a / 0.25), y = 250 + dy, done = o.k === 'done';
+        const sub = done ? T('reward') + ': ' + rewardOf(Q) : T('qi_' + o.id), w = Math.max(560, L.labelW('tsub', sub, { size: 24 }) + 80);
+        L.shadow(W / 2, y + 62, w / 2, 20, 0.35 * al); L.rrect(W / 2 - w / 2, y - 58, w, 118, 28, done ? [0.85, 1, 0.75] : [1, 0.95, 0.8], done ? [0.55, 0.8, 0.45] : [0.9, 0.78, 0.5], 0.96 * al);
+        L.label('thd', T(done ? 'task_done' : 'new_task'), W / 2, y - 30, { size: 24, al: 0.5, a: al, col: done ? '#2f7a2a' : '#a0521a', out: '#fff4d8' });
+        L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
+        L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' ? 0.92 : 0.78);
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
+      if (ST.menu === 'quests') { const act = SIM.activeQ(ST), x0 = W / 2 - 560;
+        L.label('qtitle', T('tasks'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
+        act.forEach((q, i) => { const [h, n] = q.prog(ST), y = 260 + i * 200;
+          L.rrect(x0, y - 70, 1120, 170, 26, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
+          L.label('qlt' + i, T('q_' + q.id), x0 + 36, y - 30, { size: 42, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('qli' + i, T('qi_' + q.id), x0 + 36, y + 14, { size: 26, al: 0, col: '#6a4a30', out: '#fff4d8' });
+          L.rrect(x0 + 36, y + 46, 560, 20, 10, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 38, y + 48, 556 * Math.min(1, h / n), 16, 8, [0.45, 0.8, 0.35], [0.3, 0.6, 0.22], 1);
+          L.label('qlp' + i, h + ' / ' + n, x0 + 620, y + 56, { size: 26, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('qlr' + i, T('reward') + ': ' + rewardOf(q), x0 + 1084, y + 56, { size: 26, al: 1, col: '#a0521a', out: '#fff4d8' }); });
+        const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]);
+        if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
+          done.slice(-9).forEach((q, i) => L.label('qd' + i, '• ' + T('q_' + q.id), W / 2 - 520 + (i % 3) * 360, 760 + Math.floor(i / 3) * 50, { size: 26, al: 0, col: '#d8f0c0' })); }
+        L.label('qclose', T('tap_close'), W / 2, H - 60, { size: 28, al: 0.5, a: 0.8 }); }
+      if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(ST), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
+        L.label('htitle', T('hero') + '  ·  ' + T('lv_s') + ' ' + lvl, W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
+        L.rrect(W / 2 - 300, 170, 600, 22, 11, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.9); L.rrect(W / 2 - 297, 173, 594 * Math.min(1, (ST.xp || 0) / need), 16, 8, [0.55, 0.9, 1], [0.25, 0.6, 0.9], 1);
+        L.label('hxp', Math.floor(ST.xp || 0) + ' / ' + need + ' XP', W / 2, 220, { size: 26, al: 0.5 });
+        L.label('hpts', T('points') + ': ' + (ST.pts || 0), W / 2 + 470, 220, { size: 34, al: 0.5, col: ST.pts > 0 ? '#ffd23a' : '#c8b89a' });
+        const pc = (v) => +(v * 100).toFixed(2) + '%';
+        const eff = { health: '+' + P.health + ' HP', regen: '+' + P.regen + ' ' + T('e_hps'), agility: '+' + pc(P.agility) + ' ' + T('e_speed'), accuracy: '+' + pc(P.accuracy) + ' ' + T('e_dmg'),
+          headshot: '+' + pc(P.headshot) + ' ' + T('e_hs'), luck: '+' + pc(P.luck) + ' ' + T('e_coins') + ', +' + pc(P.luckMat) + ' ' + T('e_mats'), toughness: '-' + pc(P.tough) + ' ' + T('e_hurt'),
+          evasion: '+' + pc(P.evasion) + ' ' + T('e_dodge'), leadership: '+' + pc(P.lead) + ' ' + T('e_npc') };
+        const ms = SIM.heroMaxScroll(), sc = ST.heroScroll || 0;
+        if (ms > 0) { const y0 = 256, y1 = H - 150, th = (y1 - y0) * (y1 - y0) / (y1 - y0 + ms), tx = W / 2 + 470;   /* the scrollbar */
+          L.rrect(tx, y0, 10, y1 - y0, 5, [0.3, 0.25, 0.2], [0.3, 0.25, 0.2], 0.6); L.rrect(tx, y0 + (y1 - y0 - th) * sc / ms, 10, th, 5, [1, 0.85, 0.5], [0.9, 0.7, 0.35], 0.95); }
+        for (const b of R) { if (!b.vis) continue; const v = SIM.stat(ST, b.id), can = ST.pts > 0 && v < K.HERO.cap, flash = ST.ev.some((e) => e.k === 'statup' && e.id === b.id && GT - e.t < 0.4);
+          L.rrect(x0, b.y - 40, 1060, 80, 20, flash ? [1, 0.9, 0.6] : [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.93);
+          L.label('hn' + b.id, T('s_' + b.id), x0 + 30, b.y - 10, { size: 34, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('he' + b.id, T('per_pt') + ': ' + eff[b.id], x0 + 30, b.y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' });
+          L.rrect(x0 + 520, b.y - 9, 220, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 522, b.y - 7, 216 * v / K.HERO.cap, 14, 7, [0.95, 0.7, 0.25], [0.8, 0.5, 0.15], 1);
+          L.label('hv' + b.id, v + '/' + K.HERO.cap, x0 + 815, b.y, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+          L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, can ? [0.45, 0.8, 0.35] : [0.62, 0.6, 0.56], can ? [0.25, 0.58, 0.2] : [0.5, 0.48, 0.45], 1);
+          L.label('hb' + b.id, '+', b.x, b.y - 2, { size: 56, al: 0.5, a: can ? 1 : 0.5 }); }
+        rb(SIM.HERO_CLOSE, T('m_resume'), true); }
+      if (ST.menu === 'bag') { const list = SIM.bagList(ST), sel = ST.bagSel ?? -1;
+        L.label('btitle', T('backpack'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
+        L.label('bsub', SIM.bagSlots(ST) + ' / ' + K.BAG.slots + ' ' + T('slots') + '  ·  ' + T('stack_of') + ' ' + K.BAG.stack, W / 2, 180, { size: 30, al: 0.5, col: '#d8c8a8' });
+        for (let i = 0; i < K.BAG.slots; i++) { const b = SIM.BAG_SLOT(i), it = list[i], on = i === sel && it;
+          L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 24, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.6);
+          if (on) L.ring(b.x, b.y, b.w / 2 + 8, b.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
+          if (it) { const A = ASSETS[MATTX[it.k]], ih = 92, iw = ih * A.w / A.h; L.sprite(MATTX[it.k], b.x - iw / 2, b.y - 20 - ih / 2, { w: iw, h: ih });
+            L.label('bsn' + i, T('m_' + it.k), b.x, b.y + 52, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+            L.rrect(b.x + b.w / 2 - 66, b.y - b.h / 2 + 8, 58, 40, 16, [0.3, 0.22, 0.15], [0.3, 0.22, 0.15], 0.9); L.label('bsc' + i, String(it.n), b.x + b.w / 2 - 37, b.y - b.h / 2 + 28, { size: 28, al: 0.5 }); }
+          else L.label('bse' + i, T('empty'), b.x, b.y, { size: 26, al: 0.5, a: 0.5 }); }
+        if (FARM && ST.store) { const y = H - 250; L.label('bst', T('in_barn') + ':', W / 2 - 330, y, { size: 30, al: 1, col: '#d8c8a8' });   /* what is already stored */
+          SIM.MATS.forEach((k, i) => { const x = W / 2 - 280 + i * 150, A = ASSETS[MATTX[k]], ih = 50, iw = ih * A.w / A.h; L.sprite(MATTX[k], x - iw / 2, y - ih / 2, { w: iw, h: ih }); L.text(String(ST.store[k]), x + 46, y + 4, 30, 0.5); }); }
+        const it = list[sel]; if (it) rb(SIM.BAG_DROP, T('drop') + ' ' + it.n, false, true); else L.label('bhint', T('tap_slot'), SIM.BAG_DROP.x, SIM.BAG_DROP.y, { size: 26, al: 0.5, a: 0.7 });
+        rb(SIM.BAG_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 340, { size: 80, al: 0.5, col: '#ffe27a' });
         for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : b.id === 'sound' || b.id === 'music' ? T(b.id) + ': ' + T(ST[b.id] === 0 ? 'off' : 'on') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
       if (ST.menu === 'confirm') { L.label('ctitle', T('new_q'), W / 2, H / 2 - 120, { size: 64, al: 0.5, col: '#ffe27a' });
@@ -543,10 +731,10 @@
     const zw = [], zs = SIM.K.Z.speed * (0.85 + 0.3 * (Math.sin(0 * 127.1 + 311.7) * 43758.5453 % 1 + 1) % 1), zper = 2, zn = Math.round(cycOf(ZN0, ZCYC) / zs / SIM.DT / 2), zcam = s2.cam.slice();
     for (let i = 0; i < zn; i++) { zw.push(Object.assign(clone(s2), { cam: zcam })); for (let k = 0; k < zper; k++) SIM.step(s2, {}); }
     /* raids (willy.md §13j): each location on arrival, a container breaking, a car search, the map with locks */
-    const raid = (id) => { const s = run(10, () => ({})); s.t += 30; s.clearT = 0; s.travel = { to: id, t0: s.t }; for (let i = 0; i < 120 * 2.6; i++) SIM.step(s, {}); return s; };
+    const raid = (id) => { const s = run(10, () => ({})); s.t += 30; s.clearT = 0; s.travel = { to: id, t0: s.t }; for (let i = 0; i < 120 * 2.6; i++) SIM.step(s, {}); s.toasts = []; return s; };   /* no task toasts: they belong to the farm story, not to these raid frames */
     const near = (s, type, dx, dy) => { const V = SIM.LOCS[s.loc], i = V.CONT.findIndex(([t]) => t === type), [, x, y] = V.CONT[i];
       s.z.forEach((z) => { z.deadT = -9; }); Object.assign(s, { x: x + dx, y: y + dy, vx: 0, vy: 0, cam: [x + dx - W / 2, y + dy - H / 2] }); return i; };
-    const brk = raid('suburb'); { const i = near(brk, 'box', 0, -220); for (let k = 0; k < 240 && brk.cont[i].brokeT < 0; k++) SIM.step(brk, { fire: 1 }); for (let k = 0; k < 14; k++) SIM.step(brk, {}); }
+    const brk = raid('suburb'); { const i = near(brk, 'box', 0, -220); for (let k = 0; k < 240 && brk.cont[i].brokeT < 0; k++) SIM.step(brk, { fire: 1 }); for (let k = 0; k < 14; k++) SIM.step(brk, {});  brk.toasts = []; }
     const srch = raid('suburb'); { near(srch, 'car', 0, 120); for (let k = 0; k < 120; k++) SIM.step(srch, {}); }
     const map = run(10, () => ({})); map.t += 30; map.clearT = 0; map.mapOpen = 1;
     /* the briefing (step 5b): a new place, a locked one, and the worst case for the warnings (worn guns, no shells, hurt) */
