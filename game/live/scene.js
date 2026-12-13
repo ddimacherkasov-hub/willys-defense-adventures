@@ -657,13 +657,23 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     // top centre: clearing progress
     const ZC = ST.z.filter(SIM.counts), total = ZC.length, dead = ZC.filter((z) => z.deadT >= 0).length;   /* night zombies, bosses, their crawlers, a survivor's guards, the farm's outer fields don't count (willy.md §13j 6b, 6d, 7): SIM.counts */
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
-    { const rt = SIM.raidT ? SIM.raidT(ST, GT) : null, Nn = SIM.NIGHT;   /* the raid clock: time left until night, or NIGHT */
-      if (rt !== null && Nn) { const left = Math.max(0, Nn.day + Nn.dusk - rt), isN = left <= 0, dusk = rt > Nn.day && !isN, mm = Math.floor(left / 60), ss = Math.floor(left % 60);
-        const str = isN ? T('night') : T('night_in', { t: mm + ':' + String(ss).padStart(2, '0') }), cw = L.labelW('clock', str, { size: 30 }) + 76, cx2 = W / 2, cy2 = 112;
-        L.rrect(cx2 - cw / 2, cy2 - 22, cw, 44, 22, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
-        if (isN) { L.rrect(cx2 - cw / 2 + 14, cy2 - 13, 26, 26, 13, [0.85, 0.88, 1], [0.6, 0.65, 0.85], 1); L.rrect(cx2 - cw / 2 + 22, cy2 - 17, 24, 24, 12, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 1); }   // the moon
-        else { const sc = dusk ? [1, 0.55, 0.2] : [1, 0.85, 0.3]; L.glow(cx2 - cw / 2 + 27, cy2, 24, sc, 0.6, 2.5); L.rrect(cx2 - cw / 2 + 15, cy2 - 12, 24, 24, 12, sc, sc.map((v) => v * 0.8), 1); }   // the sun
-        L.label('clock', str, cx2 + 18, cy2, { size: 30, al: 0.5, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#fff4d8' }); }
+    { const rt = SIM.raidT ? SIM.raidT(ST, GT) : null, Nn = SIM.NIGHT;   /* the clock (willy.md §13r): a clock face and the time; in a raid, time left until night, or NIGHT */
+      const mins = SIM.dayClock ? SIM.dayClock(ST, GT) : 480, hh = Math.floor(mins / 60), mi = Math.floor(mins % 60), tstr = String(hh).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+      const left = rt !== null && Nn ? Math.max(0, Nn.day + Nn.dusk - rt) : null, isN = left !== null && left <= 0, dusk = left !== null && rt > Nn.day && !isN;
+      const sub = left === null ? '' : isN ? T('night') : T('night_in', { t: Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') });
+      const tw = L.labelW('clock_t', tstr, { size: 34 }), sw = sub ? L.labelW('clock', sub, { size: 24 }) : 0, cw = 70 + tw + 24, cx0 = W / 2 - cw / 2, cy2 = 112;
+      const tc = isN ? [0.66, 0.77, 1] : dusk ? [1, 0.55, 0.2] : [1, 0.85, 0.3];
+      L.rrect(cx0, cy2 - 26, cw, 52, 26, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
+      const fx = cx0 + 32, fy = cy2;   // the clock face: a sun / dusk / moon rim, a cream dial, two hands
+      if (!isN) L.glow(fx, fy, 26, tc, 0.45, 2.5);
+      L.rrect(fx - 21, fy - 21, 42, 42, 21, tc, tc.map((v) => v * 0.75), 1); L.rrect(fx - 17, fy - 17, 34, 34, 17, [1, 0.96, 0.86], [0.9, 0.84, 0.72], 1);
+      for (let k = 0; k < 12; k += 3) { const a = k / 12 * Math.PI * 2; L.solid(fx + Math.sin(a) * 13 - 1.5, fy - Math.cos(a) * 13 - 1.5, 3, 3, [0.35, 0.25, 0.2], 0, 0, 0, 1); }
+      const hand = (a, len, th, col) => L.solid(fx, fy - th / 2, len, th, col, a - Math.PI / 2, 0, th / 2, 1);
+      hand((mins % 720) / 720 * Math.PI * 2, 9, 4, [0.2, 0.14, 0.12]); hand((mins % 60) / 60 * Math.PI * 2, 13, 2.5, [0.2, 0.14, 0.12]);
+      L.rrect(fx - 2.5, fy - 2.5, 5, 5, 2.5, [0.75, 0.2, 0.15], [0.75, 0.2, 0.15], 1);
+      L.label('clock_t', tstr, cx0 + 62, cy2, { size: 34, al: 0, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#fff4d8' });
+      if (sub) { L.rrect(W / 2 - sw / 2 - 16, cy2 + 30, sw + 32, 34, 17, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.6);   // under it: time left till night, or NIGHT
+        L.label('clock', sub, W / 2, cy2 + 47, { size: 24, al: 0.5, a: 0.9, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#d8ccb4' }); }
       const nb = ST.ev.filter((e) => (e.k === 'dusk' || e.k === 'nightfall') && GT - e.t >= 0 && GT - e.t <= 3.2).slice(-1);   /* one banner: the newest */
       for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
         const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);

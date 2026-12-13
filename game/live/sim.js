@@ -544,6 +544,10 @@
       for (let j = 0; j < pieces; j++, p++) { const a = h1(z.i * 1.3 + p * 1.7) * 6.283, dd = 70 + 80 * h1(z.i + p * 2.9);
         S.loot.push({ id: S.lid++, k, n: k === 'shells' ? n : 1, x: z.x, y: z.y - 20, x1: z.x + Math.cos(a) * dd, y1: z.y + Math.sin(a) * dd * 0.6, t0: t, got: -1, by: 0 }); } } }
   const raidT = (S, t) => (S.rt0 === null || S.rt0 === undefined || (LOCS[S.loc] || {}).home ? null : (t ?? S.t) - S.rt0);
+  /* the clock on the HUD (willy.md §13r): a raid's day runs 08:00 → 18:00, its dusk 18:00 → 21:00, then night at the dusk's pace till 05:00;
+     the farm is Home and paused between raids (§9b), so it shows the morning a trip starts from */
+  const dayClock = (S, t) => { const r = raidT(S, t); if (r === null || !NIGHT) return 8 * 60;
+    if (r <= NIGHT.day) return 8 * 60 + r / NIGHT.day * 600; const n = (r - NIGHT.day) / NIGHT.dusk * 180; return (18 * 60 + Math.min(n, 660)) % 1440; };
   const nightF = (S, t) => { const r = raidT(S, t); return r === null || !NIGHT ? 0 : Math.max(0, Math.min(1, (r - NIGHT.day) / NIGHT.dusk)); };
   const MAP_RECT = (() => { const AR = (RAID && RAID.MAP_AR) || 16 / 9, mw = Math.min(VIEW.W, VIEW.H * AR), mh = mw / AR; return { x: (VIEW.W - mw) / 2, y: (VIEW.H - mh) / 2, w: mw, h: mh }; })();
   const mapCards = () => { const ids = mapIds(), n = ids.length;
@@ -1026,6 +1030,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
