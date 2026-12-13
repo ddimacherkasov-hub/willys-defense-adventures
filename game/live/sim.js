@@ -170,7 +170,7 @@
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
       'rules', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qc', 'blood', 'sound', 'music', 'intro', 'introT', 'introF']) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
-    if (S.loc !== 'farm') n.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
+    if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
     n.npc.forEach((q) => { q.x = q.tx; q.y = q.ty; }); n.talk = []; n.lines = [];
     Object.assign(n, { hp: maxHP(n) / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; return n; };
@@ -230,7 +230,7 @@
   /* containers (willy.md §13j): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
   function breakCont(S, ci, t) {
     const c = S.cont[ci], [type, x, y] = LV.CONT[ci]; if (!c || c.brokeT >= 0) return; c.brokeT = t; c.srch = 0; gainXP(S, K.HERO.xpCont, t); if (S.qc) S.qc.cont++;
-    const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: c.rs ? LOOT.K.RESTOCK_MUL : 1 }) : [];
+    const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: (c.rs ? LOOT.K.RESTOCK_MUL : 1) * (nightF(S, t) >= 1 ? LOOT.K.NIGHT : 1) }) : [];   // night: ×1.5
     let p = 0; const R = CT(type).r;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT.K.MAXPIECES);
       for (let j = 0; j < pieces; j++, p++) { const a = h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);
@@ -272,6 +272,10 @@
      fitted to the screen with a pin per location; otherwise the old row of cards */
   const RAID = root.RAID || (typeof require === 'function' ? (() => { try { return require('./raid.js'); } catch (e) { return null; } })() : null);
   const pinMode = !!(RAID && mapIds().every((id) => RAID.PINS[id]));
+  // time passes in a raid (willy.md §13j 6b): day → dusk → night; NIGHT numbers in live/raid.js
+  const NIGHT = (RAID && RAID.NIGHT) || null;
+  const raidT = (S, t) => (S.rt0 === null || S.rt0 === undefined || (LOCS[S.loc] || {}).home ? null : (t ?? S.t) - S.rt0);
+  const nightF = (S, t) => { const r = raidT(S, t); return r === null || !NIGHT ? 0 : Math.max(0, Math.min(1, (r - NIGHT.day) / NIGHT.dusk)); };
   const MAP_RECT = (() => { const AR = (RAID && RAID.MAP_AR) || 16 / 9, mw = Math.min(VIEW.W, VIEW.H * AR), mh = mw / AR; return { x: (VIEW.W - mw) / 2, y: (VIEW.H - mh) / 2, w: mw, h: mh }; })();
   const mapCards = () => { const ids = mapIds(), n = ids.length;
     if (pinMode) return ids.map((id) => { const P = RAID.PINS[id]; return { id, name: LOCS[id].name, pin: 1, label: P.label || 'down',
@@ -334,19 +338,20 @@
   const inRect = (inp, b) => !!inp.click && Math.abs((inp.cx ?? -1e4) - b.x) < b.w / 2 && Math.abs((inp.cy ?? -1e4) - b.y) < b.h / 2;
   const miniRect = (V) => { const MW = 360, Wd = V.WORLD, MH = Math.round(MW * (Wd.y1 - Wd.y0) / (Wd.x1 - Wd.x0)); return { x: VIEW.W - 110 - MW / 2, y: 24 + MH / 2, w: MW + 20, h: MH + 20, MW, MH }; };
   /* how much of a location is cleared (0..1), and whether the map lets you go there: the previous raid location ≥ UNLOCK */
-  const clearedOf = (S, id) => { const zs = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs) return 0; return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
+  const clearedOf = (S, id) => { const zs0 = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs0) return 0; const zs = zs0.filter((z) => !z.night); return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
   const lockedBy = (S, id) => { const ord = (LOOT && LOOT.ORDER) || [], k = ord.indexOf(id); if (k <= 0) return null;
     const prev = ord.slice(0, k).reverse().find((q) => LOCS[q]); return prev && clearedOf(S, prev) < LOOT.K.UNLOCK ? prev : null; };
   /* what the briefing shows about a location: danger tier, zombies left, cleared %, containers not yet searched, loot focus */
   const raidInfo = (S, id) => { const V = LOCS[id], a = id === S.loc ? S : S.away[id], total = V.ZS.length;
-    const alive = a && a.z ? a.z.filter((z) => z.deadT < 0).length : total, cont = a && a.cont && a.cont.length === V.CONT.length ? a.cont : null;
+    const alive = a && a.z ? a.z.filter((z) => z.deadT < 0 && !z.night).length : total, cont = a && a.cont && a.cont.length === V.CONT.length ? a.cont : null;
     const f = (LOOT && LOOT.FOCUS[id]) || {}, focus = Object.keys(f).sort((p, q) => f[q] - f[p]).slice(0, 3);
     return { id, name: V.name, tier: V.tier || 0, total, alive, pct: Math.round(clearedOf(S, id) * 100), cont: V.CONT.length,
       contLeft: cont ? cont.filter((c) => c.brokeT < 0).length : V.CONT.length, focus, locked: lockedBy(S, id), visited: !!a }; };
   function enterLoc(S, id) {
-    const V = LOCS[id]; S.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
+    const V = LOCS[id]; S.away[S.loc] = { z: S.z.filter((z) => !z.night), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     S.loc = id; LV = V; const a = S.away[id];
     if (!V.home) S.trip = (S.trip || 0) + 1;                               // a new raid: loot seeds and restocks follow the trip number
+    Object.assign(S, { rt0: V.home ? null : S.t, duskE: 0, nightE: 0, rfT: 0 });   // the raid clock (willy.md §13j 6b): a new day on every trip
     if (a) Object.assign(S, a); else Object.assign(S, { z: V.ZS.map(mkZ), loot: [], gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V) });
     if (!S.cont || S.cont.length !== V.CONT.length) S.cont = mkCont(V);
     if (a && LOOT) S.cont.forEach((c, i) => { if (c.brokeT >= 0 && LOOT.restocks(id, i, S.trip)) Object.assign(c, { hp: CT(V.CONT[i][0]).hp || 0, brokeT: -1, srch: 0, rs: 1 }); });   // someone left stuff (×0.6)
@@ -578,7 +583,9 @@
     if (!down && stat(S, 'regen') && t - Math.max(S.hurtT, S.shotT, S.swingT) > K.HERO.per.regenAfter && S.hp < maxHP(S)) S.hp = Math.min(maxHP(S), S.hp + K.HERO.per.regen * stat(S, 'regen') * DT);   // Regen: only after 2 s without hits, shots or swings
     if (S.z.length && !(S.clr || {})[S.loc] && S.z.every((z) => !alive(z))) { S.clr = S.clr || {}; S.clr[S.loc] = 1; gainXP(S, K.HERO.xpClear, t); }   // a location cleared for the first time
     // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover; numbers per type (willy.md §6, §13j 6a) ----
-    const ZM = zmul();
+    const ZM = zmul(), NF = nightF(S, t), NSP = NIGHT ? 1 + (NIGHT.speed - 1) * NF : 1;   // zombies are faster at night
+    if (NF >= 1 && !S.nightE) { S.nightE = 1; S.duskE = 1; S.ev.push({ k: 'nightfall', t, x: S.x, y: S.y }); }   // straight into the night (a loaded save): no dusk banner
+    else if (NF > 0 && !S.duskE) { S.duskE = 1; S.ev.push({ k: 'dusk', t, x: S.x, y: S.y }); }
     for (const z of S.z) {
       if (!alive(z)) continue;
       const T = ztT(z.t);
@@ -591,6 +598,7 @@
         if (!down && d < T.aggro) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 90, i: z.i }); } }
       else if (z.m === 'chase') { let s = T.speed * (0.85 + 0.3 * h1(z.i));
         if (T.burst) { const ph = ((t + z.i * 0.37) / T.burstT) % 1; s *= ph < 0.6 ? T.burst[0] : T.burst[1]; }   // the runner dashes, then slows
+        s *= NSP;
         if (T.keep) { const [near, far] = T.keep, ux = dx / (d || 1), uy = dy / (d || 1);   // the spitter keeps its distance, then spits
           if (d < near) { vx = -ux * s; vy = -uy * s; } else if (d > far) { vx = ux * s; vy = uy * s; }
           if (down || d > T.aggro * 1.8) z.m = 'idle';
@@ -604,7 +612,8 @@
         if (T.spit) { const G = T.spit, an = Math.atan2(S.y - z.y, S.x - z.x);   // a slow, visible glob at where the hero is now: dodge by moving
           (S.spit = S.spit || []).push({ x: z.x + Math.cos(an) * 30, y: z.y + Math.sin(an) * 30, vx: Math.cos(an) * G.speed, vy: Math.sin(an) * G.speed, d: 0, r: G.r, rg: G.range, dmg: T.dmg * ZM.dmg, t0: t });
           S.ev.push({ k: 'spit', t, x: z.x, y: z.y - 80, f: Math.sign(dx) || 1 }); }
-        else { if (z.fz >= 0 && S.fence && S.fence[z.fz] && S.fence[z.fz].hp > 0) { const sec = S.fence[z.fz]; sec.hp = Math.max(0, sec.hp - T.dmg * ZM.dmg);
+        else { if (T.leap) { const u = Math.hypot(dx, dy) || 1; z.kx += dx / u * T.leap; z.ky += dy / u * T.leap; }   // the stalker leaps at the hero
+          if (z.fz >= 0 && S.fence && S.fence[z.fz] && S.fence[z.fz].hp > 0) { const sec = S.fence[z.fz]; sec.hp = Math.max(0, sec.hp - T.dmg * ZM.dmg);
             S.ev.push({ k: sec.hp > 0 ? 'fhit' : 'fbreak', t, x: z.x, y: z.y - 50, i: z.fz }); }
           else if (!(z.fz >= 0) && d < T.reach + 24) hurtHero(S, T.dmg * ZM.dmg, t, z.x, z.y);
           z.fz = -1; S.ev.push({ k: 'swipe', t, x: z.x, y: z.y - 60, f: Math.sign(dx) || 1 }); } }
@@ -618,6 +627,16 @@
     for (let i = 0; i < S.z.length; i++) { const a = S.z[i]; if (!alive(a) || hidden(a)) continue;
       for (let j = i + 1; j < S.z.length; j++) { const b = S.z[j]; if (!alive(b) || hidden(b)) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = Math.max(46, ztT(a.t).r + ztT(b.t).r - 2);
         if (d < m && d > 0) { const p = (m - d) / 2; a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; } } }
+    // ---- night (willy.md §13j 6b): 1–2 zombies come from the world edge every few seconds, some of them stalkers ----
+    if (NF >= 1 && !down) { S.rfT = (S.rfT || 0) + DT;
+      if (S.rfT >= NIGHT.every) { S.rfT = 0; const W = LV.WORLD, live = S.z.filter(alive).length, n = 1 + (h1(t * 3.1 + S.z.length) > 0.5 ? 1 : 0);
+        for (let k = 0; k < n && live + k < NIGHT.cap; k++) { let x = 0, y = 0, ok = false;
+          for (let tr = 0; tr < 8 && !ok; tr++) { const u = h1(t * 7.7 + k * 13.1 + tr * 3.3), side = Math.floor(h1(t * 5.3 + k + tr * 1.9) * 4);
+            x = side === 0 ? W.x0 + 80 : side === 1 ? W.x1 - 80 : W.x0 + 80 + u * (W.x1 - W.x0 - 160);
+            y = side === 2 ? W.y0 + 220 : side === 3 ? W.y1 - 60 : W.y0 + 220 + u * (W.y1 - W.y0 - 280); ok = Math.hypot(x - S.x, y - S.y) > NIGHT.far; }
+          if (!ok) continue; let ty = h1(t * 9.1 + k) < NIGHT.stalk ? 'stalker' : ZT ? ZT.pickType(LV.MIX, h1(t * 4.4 + k)) : 'shambler'; if (ty === 'crawler') ty = 'shambler';   // they walk in
+          const z = mkZ({ x, y, kind: Math.floor(h1(t + k * 2.2) * 5), zone: -1, t: ty }, S.z.length); Object.assign(z, { night: 1, m: 'chase', t0: t }); collide(z, ztT(ty).r);
+          S.z.push(z); S.ev.push({ k: 'zcome', t, x, y }); } } }
     // ---- spitter globs fly slowly and visibly; a fatty's cloud hurts while you stand in it (willy.md §6) ----
     if (S.spit && S.spit.length) S.spit = S.spit.filter((g) => { g.x += g.vx * DT; g.y += g.vy * DT; g.d += Math.hypot(g.vx, g.vy) * DT;
       if (!down && Math.hypot(S.x - g.x, (S.y - g.y) * 1.2) < g.r + K.R * 0.6) { hurtHero(S, g.dmg, t, g.x - g.vx * 0.05, g.y - g.vy * 0.05); S.ev.push({ k: 'splat', t, x: g.x, y: g.y }); return false; }
@@ -676,6 +695,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, PAUSE_BTN, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

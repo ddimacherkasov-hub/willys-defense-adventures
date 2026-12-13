@@ -35,6 +35,7 @@ STR.en = {
   stored: 'STORED', need: 'NOT ENOUGH MATERIALS', mint: 'NOTHING TO FIX', repaired: 'ALL FIXED!', built_workshop: 'WORKSHOP BUILT!',
   map: 'MAP', build: 'BUILD', make_shells: 'SHELLS ×6', repair: 'REPAIR', workshop: 'WORKSHOP', plot_workshop: 'BUILD A WORKSHOP',
   truck_locked: 'Clear the farm first: the truck can wait.', clear_b: 'CLEAR', tidy: 'tidy up the base', m_plank: 'planks', m_scrap: 'scrap', m_nail: 'nails', m_cloth: 'cloth',
+  night_in: 'NIGHT IN {t}', night: 'NIGHT', night_coming: 'NIGHT IS COMING', night_fall: 'NIGHT. THEY ARE COMING.',
   danger: 'DANGER', b_zombies: 'ZOMBIES: {n} / {m}', b_new: 'NEVER BEEN HERE', b_cont: 'TO SEARCH: {n} / {m}', b_more: 'MORE OF:', b_with: 'YOU CARRY',
   w_worn: 'Your gun is worn: it will jam.', w_noshells: 'No shotgun shells.', w_hp: 'You are hurt. Heal first?', go: 'GO!', back: 'BACK',
   locked: 'LOCKED', need_clear: 'CLEAR {n}% OF', cleared_pct: 'CLEARED {n}%', searching: 'SEARCHING',

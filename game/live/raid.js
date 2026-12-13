@@ -14,6 +14,10 @@
     },
     // the briefing: warn when the gun is this worn / the hero this hurt
     WARN: { cond: 0.3, hp: 50 },
+    // time passes in a raid (willy.md §13j step 6b): day, then dusk, then night; at night zombies come from the edges
+    // day / dusk (s), zombie speed at night, reinforcements every `every` s (1–2), not closer than `far` to the hero, at most
+    // `cap` alive (§11), a share `stalk` of them night stalkers; containers broken at night give LOOT.K.NIGHT
+    NIGHT: { day: 180, dusk: 60, speed: 1.15, every: 12, far: 900, cap: 40, stalk: 0.25 },
   };
   root.RAID = RAID;
   if (typeof module !== 'undefined') module.exports = RAID;

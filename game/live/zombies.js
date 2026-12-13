@@ -14,6 +14,8 @@
     // big and slow, hits hard; dying, it bursts into a green cloud that hurts while you stand in it
     fatty: { hp: 120, speed: 83, dmg: 12, reach: 84, windup: 0.8, strike: 0.2, recover: 1.2, r: 34, aggro: 420, look: 1.3,
       cloud: { r: 160, grow: 0.4, life: 3.0, dmg: 6, every: 0.5 } },
+    // night only (willy.md §13j 6b): a thin hunter with glowing eyes; crouches 0.6 s (the telegraph), then leaps at the hero
+    stalker: { hp: 35, speed: 250, dmg: 8, reach: 120, windup: 0.6, strike: 0.3, recover: 1.2, r: 22, aggro: 1400, look: 1.02, leap: 720 },
     // keeps its distance and spits a slow, visible glob (dodge by moving)
     spitter: { hp: 40, speed: 116, dmg: 8, reach: 0, windup: 0.7, strike: 0.15, recover: 1.6, r: 22, aggro: 620, look: 1.0,
       keep: [280, 470], spit: { speed: 430, r: 26, range: 680 } },

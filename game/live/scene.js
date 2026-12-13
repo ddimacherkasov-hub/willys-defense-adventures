@@ -182,7 +182,7 @@
       else prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
       if (!done && type === 'stash') Y.push([y + 1, () => L.glow(sx(x), sy(y) - h * 0.5, 110, [1, 0.8, 0.3], 0.25 + 0.1 * Math.sin(t * 3 + i), 3)]);
       else if (!done && Math.sin(t * 1.3 + i * 2.1) > 0.97) Y.push([y + 1, () => L.star(sx(x) + h * 0.25, sy(y) - h * 0.85, 18, [1, 0.95, 0.7], (Math.sin(t * 1.3 + i * 2.1) - 0.97) * 33)]);   // a glint: there is loot inside
-      if (!done && c.srch > 0) Y.push([y + 2, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
+      if (!done && c.srch > 0) Y.push([y + 2, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by0 = sy(y) - h - 30, by = by0 < 190 ? sy(y) + 40 : by0;   /* never under the HUD band at the top (the clock): then below the car */
         L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * Math.min(1, q), 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('srch', T('searching'), sx(x), by - 24, { size: 26, al: 0.5 }); }]); });
     // loot: arcs out of the zombie, bobs, sparkles; carried by the dog until delivered
@@ -369,6 +369,20 @@
       if (sy(n.y) - 230 >= 205) L.rrect(sx(n.x) - 10, by + 26, 20, 20, 4, [0.93, 0.86, 0.7], [0.93, 0.86, 0.7], 0.95 * al);
       L.label('say' + l.who, str, bx, by, { size: sz, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' }); }
 
+    /* ===== the raid clock: dusk, then night (willy.md §13j 6b) ===== */
+    const NF = SIM.nightF ? SIM.nightF(ST, GT) : 0;
+    if (NF > 0) { const dark = NF * NF * (3 - 2 * NF), warm = Math.min(1, NF * 2.2) * (1 - dark);
+      if (warm > 0) L.rrect(0, 0, W, H, 0, [0.98, 0.52, 0.2], [0.85, 0.35, 0.18], 0.17 * warm);   // the dusk: warm, low light
+      if (dark > 0) { L.rrect(0, 0, W, H, 0, [0.03, 0.05, 0.14], [0.02, 0.02, 0.08], 0.68 * dark);   // the night veil
+        const hx = sx(ST.x), hy = sy(ST.y), a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : (ST.faceX > 0 ? 0 : Math.PI);
+        L.glow(hx, hy - 40, 240, [1, 0.92, 0.75], 0.5 * dark, 2.2);   // around the hero
+        for (let j = 1; j <= 4; j++) L.glow(hx + Math.cos(a) * j * 115, hy - 50 + Math.sin(a) * j * 62, 100 + 34 * j, [1, 0.95, 0.82], 0.4 * dark * (1 - j * 0.14), 2.6);   // the flashlight cone
+        V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
+          const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);
+          L.glow(sx(x), sy(y) - lh * 0.9, 60, [1, 0.85, 0.5], 0.8 * dark * fl, 2); L.glow(sx(x), sy(y) - 20, 230, [1, 0.78, 0.45], 0.42 * dark * fl, 2.2); });
+        for (const z of ST.z) { if (z.deadT >= 0 || z.m === 'under' || !on(z.x, z.y)) continue; const lk = (SIM.ztOf(z).look || 1), st = z.t === 'stalker';   // glowing eyes
+          const ex = sx(z.x) + z.face * 7 * lk, ey = sy(z.y) - (z.t === 'crawler' ? 40 : 118 * lk), col = st ? [0.6, 1, 0.4] : [1, 0.32, 0.14], am = (st ? 1 : 0.85) * dark;
+          L.glow(ex - 6, ey, st ? 16 : 11, col, am, 2); L.glow(ex + 6, ey, st ? 16 : 11, col, am, 2); } } }
     // ===== bullets and event FX =====
     for (const b of ST.b) { const x = sx(b.x), y = sy(b.y), a = Math.atan2(b.vy, b.vx);
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
@@ -456,8 +470,19 @@
       L.label('mob_t', T('mob'), lx + 432, 110, { size: 28, al: 0, a: 0.9 });
       if (buff) L.glow(lx + 210, 110, 230, [0.5, 1, 0.6], 0.25 + 0.1 * Math.sin(GT * 8), 2); }
     // top centre: clearing progress
-    const total = ST.z.length, dead = ST.z.filter((z) => z.deadT >= 0).length;
+    const ZC = ST.z.filter((z) => !z.night), total = ZC.length, dead = ZC.filter((z) => z.deadT >= 0).length;   /* night zombies don't count (willy.md §13j 6b) */
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
+    { const rt = SIM.raidT ? SIM.raidT(ST, GT) : null, Nn = SIM.NIGHT;   /* the raid clock: time left until night, or NIGHT */
+      if (rt !== null && Nn) { const left = Math.max(0, Nn.day + Nn.dusk - rt), isN = left <= 0, dusk = rt > Nn.day && !isN, mm = Math.floor(left / 60), ss = Math.floor(left % 60);
+        const str = isN ? T('night') : T('night_in', { t: mm + ':' + String(ss).padStart(2, '0') }), cw = L.labelW('clock', str, { size: 30 }) + 76, cx2 = W / 2, cy2 = 112;
+        L.rrect(cx2 - cw / 2, cy2 - 22, cw, 44, 22, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
+        if (isN) { L.rrect(cx2 - cw / 2 + 14, cy2 - 13, 26, 26, 13, [0.85, 0.88, 1], [0.6, 0.65, 0.85], 1); L.rrect(cx2 - cw / 2 + 22, cy2 - 17, 24, 24, 12, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 1); }   // the moon
+        else { const sc = dusk ? [1, 0.55, 0.2] : [1, 0.85, 0.3]; L.glow(cx2 - cw / 2 + 27, cy2, 24, sc, 0.6, 2.5); L.rrect(cx2 - cw / 2 + 15, cy2 - 12, 24, 24, 12, sc, sc.map((v) => v * 0.8), 1); }   // the sun
+        L.label('clock', str, cx2 + 18, cy2, { size: 30, al: 0.5, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#fff4d8' }); }
+      const nb = ST.ev.filter((e) => (e.k === 'dusk' || e.k === 'nightfall') && GT - e.t >= 0 && GT - e.t <= 3.2).slice(-1);   /* one banner: the newest */
+      for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
+        const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);
+        L.label('nightb', T(e.k === 'dusk' ? 'night_coming' : 'night_fall'), W / 2, H / 2 - 210, { size: 64, al: 0.5, a: al, col: e.k === 'dusk' ? '#ffb070' : '#a9c4ff' }); } }
     // top right: minimap (world → box), coins under it
     /* the map of the current location: the minimap and, bigger, the full map (k scales the markers) */
     const drawMap = (mx, my, MW, MH, k) => {
@@ -750,10 +775,18 @@
       put('crawler', -170, 90, { m: 'rise', t0: zoo.t - 0.45 }); put('crawler', -360, 170, { m: 'under' });
       Object.assign(zoo, { vx: 0, vy: 0, cam: [zoo.x - W / 2, zoo.y - H / 2 - 40], spit: [{ x: zoo.x + 210, y: zoo.y - 50, vx: -430, vy: 0, d: 100, r: 26, rg: 680, dmg: 8, t0: zoo.t - 0.3 }],
         clouds: [{ x: zoo.x + 480, y: zoo.y + 190, t0: zoo.t - 1, lt: -9 }] }); }
+    /* the raid clock (willy.md §13j 6b): the dusk, and the night by a street lamp with zombies, a stalker and the nightfall banner */
+    const dusk = SIM.LOCS.suburb && SIM.NIGHT ? raid('suburb') : null; if (dusk) { dusk.rt0 = dusk.t - SIM.NIGHT.day - SIM.NIGHT.dusk * 0.45; dusk.ev.push({ k: 'dusk', t: dusk.t - 0.6, x: dusk.x, y: dusk.y }); }
+    const nite = SIM.LOCS.suburb && SIM.NIGHT ? raid('suburb') : null;
+    if (nite) { const lamp = SIM.LOCS.suburb.DECOR.find((d, i) => d[0] === 'lamp_post' && i % 3 !== 2); nite.rt0 = nite.t - SIM.NIGHT.day - SIM.NIGHT.dusk - 60;
+      const x = lamp[1] + 160, y = lamp[2] + 140; Object.assign(nite, { x, y, vx: 0, vy: 0, faceX: 1, cam: [x - W / 2, y - H / 2] });
+      const live = nite.z.filter((q) => q.deadT < 0).slice(0, 3); live.forEach((q, k) => Object.assign(q, { x: x + 260 + k * 90, y: y - 80 + k * 70, m: 'chase', face: -1 }));
+      nite.z.push(Object.assign({}, live[0], { i: nite.z.length, t: 'stalker', night: 1, x: x - 280, y: y + 60, face: 1, m: 'windup', t0: nite.t - 0.3 }));
+      nite.ev.push({ k: 'nightfall', t: nite.t - 0.8, x, y }); }
     /* each location's landmark building: the hero stands in front of the first footprint (art check, willy.md §13j step 5) */
     const lands = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].SOLIDS.some((q) => q.rect)).map((id) => { const s = raid(id), R = SIM.LOCS[id].SOLIDS.find((q) => q.rect);
       s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
-    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
+    return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };
