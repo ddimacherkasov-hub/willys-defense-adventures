@@ -3,15 +3,24 @@
 // Design and numbers: .claude/skills/ref2game/references/willy.md (§4 controls, §5 dog, §6 zombies, §7a rules).
 (function (root) {
   const DT = 1 / 120, L = 16.0;
-  const VIEW = { W: 1920, H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 4200, y1: 2700 };
+  // view: 1080 tall, as wide as the phone (no black side bars); the page sets WDA_AR before loading the sim
+  const AR = Math.max(1.6, Math.min(2.25, (typeof window !== 'undefined' && window.WDA_AR) || 16 / 9));
+  const VIEW = { W: 2 * Math.round(1080 * AR / 2), H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 4200, y1: 2700 };
   // hero / weapon / dog / zombie numbers (willy.md §6: the first zombies are weak, slow and soft-hitting)
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
-    GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170 },
+    GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2 },   // pistol: endless reserve (willy.md §8a)
+    MOB: 100, MED: { heal: 50 }, FOOD: { heal: 15, mob: 40, buff: 8, run: 1.15 }, START_MED: 1, START_FOOD: 2,
     DOG: { run: 520, follow: 120, fetchR: 340, carry: 0.25 },
     Z: { hp: 24, speed: 100, aggro: 460, reach: 66, windup: 0.6, strike: 0.15, recover: 0.9, dmg: 4, r: 24 },
     GAS: { r: 230, dmg: 60, kb: 520 } };
   // FIRE button (screen space, bottom right; willy.md §4): hold = auto-aimed shots at the nearest zombie
   const FIRE_BTN = { x: VIEW.W - 220, y: VIEW.H - 210, r: 120, hit: 190 };
+  // small buttons around FIRE (willy.md §4 HUD): reload (with the ammo count), medkit and food quick slots
+  const BTN = { reload: { x: VIEW.W - 505, y: VIEW.H - 125, r: 74, hit: 96 }, med: { x: VIEW.W - 465, y: VIEW.H - 415, r: 70, hit: 92 },
+    food: { x: VIEW.W - 235, y: VIEW.H - 500, r: 70, hit: 92 } };
+  const onBtn = (b, x, y) => Math.hypot(x - b.x, y - b.y) < b.hit;
+  const inSmall = (x, y) => onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.food, x, y);
+  const tapped = (inp, b) => !!inp.click && onBtn(b, inp.cx ?? inp.px ?? -1e4, inp.cy ?? inp.py ?? -1e4);
   const HINT = (typeof T === 'function') ? T('hint') : 'WASD move, Space fire';
 
   // ---------------- the level, as data (y = ground contact point; draw order = y) ----------------
@@ -51,7 +60,8 @@
 
   function create() {
     return { t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
-      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
+      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, med: K.START_MED, food: K.START_FOOD,
+      mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
       ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
       z: ZS.map((z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0,
         kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 })),
@@ -73,9 +83,12 @@
     if (z.hp <= 0) { z.deadT = t; S.kills++; S.ev.push({ k: 'zdie', t, x: z.x, y: z.y, dx: dx / d, dy: dy / d, i: z.i });
       S.splats.push([z.x + dx / d * 20, z.y, t, z.i]); if (S.splats.length > 80) S.splats.shift();
       const n = 1 + (h1(z.i * 5.1) > 0.6 ? 1 : 0);
+      const r = h1(z.i * 3.7 + 0.5), extra = r < 0.08 ? 'med' : r < 0.22 ? 'food' : null;
+      if (extra) { const a = h1(z.i + 4.4) * 6.283; S.loot.push({ id: S.lid++, k: extra, x: z.x, y: z.y, x1: z.x + Math.cos(a) * 60, y1: z.y + Math.sin(a) * 36, t0: t, got: -1, by: 0 }); }
       for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 }); }
-      showRule(S, 'rule3', t, z.x, z.y + 40); }
+      showRule(S, 'rule3', t, S.x, S.y + 200); }   // under the hero's feet, never across him
   }
+  const take = (S, l) => { if (l.k === 'med') S.med++; else if (l.k === 'food') S.food++; else S.coins++; };
   function explode(S, gi, t) {
     if (S.gas[gi] >= 0) return; S.gas[gi] = t; const [gx, gy] = GAS[gi];
     S.ev.push({ k: 'boom', t, x: gx, y: gy }); S.freeze = Math.max(S.freeze, 0.06);
@@ -88,8 +101,10 @@
     const dx = S.x - fx, dy = S.y - fy, d = Math.hypot(dx, dy) || 1; S.vx += dx / d * 260; S.vy += dy / d * 260;
     S.ev.push({ k: 'hurt', t, x: S.x, y: S.y - 60, dmg }); if (S.hp <= 0) { S.downT = t; S.ev.push({ k: 'down', t, x: S.x, y: S.y }); }
   }
+  // FIRE: a key, or any held finger on the FIRE button (multitouch: inp.touches), but not one on a small button
+  const onFire = (x, y) => Math.hypot(x - FIRE_BTN.x, y - FIRE_BTN.y) < FIRE_BTN.hit && !inSmall(x, y);
   const firePressed = (inp) => !!(inp.fire || inp.jump || inp.act ||
-    (inp.press && Math.hypot((inp.px ?? -1e4) - FIRE_BTN.x, (inp.py ?? -1e4) - FIRE_BTN.y) < FIRE_BTN.hit));
+    (inp.touches ? inp.touches.some(([x, y]) => onFire(x, y)) : (inp.press && onFire(inp.px ?? -1e4, inp.py ?? -1e4))));
 
   function step(S, inp) {
     const t = S.t + DT;
@@ -102,7 +117,14 @@
     if (jx === undefined) { jx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); jy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0); }
     let jl = Math.hypot(jx, jy); if (jl > 1) { jx /= jl; jy /= jl; jl = 1; } if (jl < 0.15 || down) { jx = jy = 0; jl = 0; }
     const fire = !down && firePressed(inp); S.firing = fire ? 1 : 0;
-    const sp = K.RUN * (fire ? K.FIRE_SLOW : 1), tx = jx * sp, ty = jy * sp;
+    // quick slots and reload: a tap on the button, or keys 1 medkit, 2 food, 3 reload
+    if (!down && (tapped(inp, BTN.med) || inp.slot === 1) && S.med > 0 && S.hp < K.HP) { S.med--; S.hp = Math.min(K.HP, S.hp + K.MED.heal); S.healT = t;
+      S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: K.MED.heal }); }
+    if (!down && (tapped(inp, BTN.food) || inp.slot === 2) && S.food > 0) { S.food--; S.hp = Math.min(K.HP, S.hp + K.FOOD.heal);
+      S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff; S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: K.FOOD.heal }); }
+    if (!down && (tapped(inp, BTN.reload) || inp.slot === 3) && S.relT <= 0 && S.ammo < K.GUN.mag) { S.relT = K.GUN.reload; S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }
+    if (S.relT > 0) { S.relT -= DT; if (S.relT <= 0) { S.relT = 0; S.ammo = K.GUN.mag; S.ev.push({ k: 'reloaded', t, x: S.x, y: S.y - 80 }); } }
+    const sp = K.RUN * (fire ? K.FIRE_SLOW : 1) * (t < S.buffT ? K.FOOD.run : 1), tx = jx * sp, ty = jy * sp;
     const app = (v, tgt) => { const a = (Math.abs(tgt) > Math.abs(v) ? K.ACC : K.DEC) * DT; return v < tgt ? Math.min(tgt, v + a) : Math.max(tgt, v - a); };
     S.vx = app(S.vx, tx); S.vy = app(S.vy, ty);
     S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R); clampW(S);
@@ -113,8 +135,10 @@
     const tgt = fire ? nearestZ(S, S.x, S.y - 50, K.GUN.range) : null;
     if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (Math.abs(S.vx) > 30) S.faceX = Math.sign(S.vx);
-    if (fire && S.fireCD <= 0) {
+    if (fire && S.fireCD <= 0 && S.relT <= 0 && S.ammo <= 0) { S.relT = K.GUN.reload; S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }
+    if (fire && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0) {
       const a = tgt ? S.aim : (S.faceX > 0 ? 0 : Math.PI); S.aim = a; S.fireCD = 1 / K.GUN.rate; S.shotT = t;
+      if (--S.ammo <= 0) { S.relT = K.GUN.reload; S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }   // empty: reloads by itself
       const mx = S.x + Math.cos(a) * 58, my = S.y - 62 + Math.sin(a) * 30;
       S.b.push({ x: mx, y: my, vx: Math.cos(a) * K.GUN.speed, vy: Math.sin(a) * K.GUN.speed, t0: t, x0: mx, y0: my });
       S.ev.push({ k: 'shot', t, x: mx, y: my, a });
@@ -136,7 +160,7 @@
         if (!down && d < K.Z.aggro) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 90, i: z.i }); } }
       else if (z.m === 'chase') { const s = K.Z.speed * (0.85 + 0.3 * h1(z.i)); vx = dx / (d || 1) * s; vy = dy / (d || 1) * s;
         if (down || d > K.Z.aggro * 1.8) z.m = 'idle';
-        else if (d < K.Z.reach + 10) { z.m = 'windup'; z.t0 = t; showRule(S, 'rule1', t, S.x, S.y + 170); } }
+        else if (d < K.Z.reach + 10) { z.m = 'windup'; z.t0 = t; showRule(S, 'rule1', t, S.x, S.y + 200); } }
       else if (z.m === 'windup' && t - z.t0 > K.Z.windup) { z.m = 'strike'; z.t0 = t;
         if (d < K.Z.reach + 24) hurtHero(S, K.Z.dmg, t, z.x, z.y); S.ev.push({ k: 'swipe', t, x: z.x, y: z.y - 60, f: Math.sign(dx) || 1 }); }
       else if (z.m === 'strike' && t - z.t0 > K.Z.strike) { z.m = 'recover'; z.t0 = t; }
@@ -152,7 +176,7 @@
     // ---- loot: pops out in an arc, then the dog fetches it or the hero walks over it ----
     const D = S.dog;
     for (const l of S.loot) { if (l.got >= 0 || t - l.t0 < 0.45) continue;
-      if (Math.hypot(l.x1 - S.x, l.y1 - S.y) < 70) { l.got = t; l.by = 0; S.coins++; S.ev.push({ k: 'collect', t, x: l.x1, y: l.y1 - 20 }); } }
+      if (Math.hypot(l.x1 - S.x, l.y1 - S.y) < 70) { l.got = t; l.by = 0; take(S, l); S.ev.push({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k }); } }
     // ---- dog: follows on a spring, fetches loot near the hero, barks at close zombies ----
     { let gx, gy, spd = K.DOG.run;
       if (D.m === 'follow') { const back = S.faceX > 0 ? -1 : 1; gx = S.x + back * K.DOG.follow; gy = S.y + 40;
@@ -161,8 +185,8 @@
       if (D.m === 'fetch') { const l = S.loot.find((q) => q.id === D.tgt);
         if (!l || l.got >= 0) D.m = 'follow'; else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
       if (D.m === 'carry') { gx = S.x - S.faceX * 50; gy = S.y + 20;
-        if (Math.hypot(D.x - gx, D.y - gy) < 60) { const l = S.loot.find((q) => q.id === D.tgt); if (l) { l.got = t; l.by = 1; S.coins++; }
-          S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1 }); showRule(S, 'rule2', t, S.x, S.y + 170); D.m = 'follow'; } }
+        if (Math.hypot(D.x - gx, D.y - gy) < 60) { const l = S.loot.find((q) => q.id === D.tgt); if (l) { l.got = t; l.by = 1; take(S, l); }
+          S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1 }); showRule(S, 'rule2', t, S.x, S.y + 200); D.m = 'follow'; } }
       if (D.m === 'follow') { const near = nearestZ(S, D.x, D.y, 260); if (near && t - D.barkT > 1.4) { D.barkT = t; S.ev.push({ k: 'bark', t, x: D.x, y: D.y - 60 }); } }
       const dx = gx - D.x, dy = gy - D.y, d = Math.hypot(dx, dy);
       const want = D.m === 'follow' ? Math.min(spd, Math.max(0, d - 20) * 4) : spd;
@@ -196,7 +220,7 @@
   }
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const z of ZS) for (const s of SOLIDS) if (Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
-  root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
+  root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
     create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

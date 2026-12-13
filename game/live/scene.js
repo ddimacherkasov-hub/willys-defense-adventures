@@ -110,7 +110,8 @@
       for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g, BL, 0.85, i + j); }
     // the current rule, written on the ground in big letters (falls in, then stays)
     if (ST.rule) { const a = GT - ST.rule.t, drop = Math.max(0, 1 - a / 0.35), al = Math.min(1, a / 0.2) * (a > 9 ? Math.max(0, 1 - (a - 9) / 1.5) : 1);
-      if (al > 0) { L.label('rule', T(ST.rule.k), sx(ST.rule.x), sy(ST.rule.y) - 260 * drop ** 2, { size: 64, al: 0.5, a: al, col: '#f4ead2', out: '#3a2418' });
+      const rw = L.labelW('rule', T(ST.rule.k), { size: 64 }) / 2, over = Math.abs(ST.x - ST.rule.x) < rw + 40 && ST.y > ST.rule.y - 50 && ST.y < ST.rule.y + 170;
+      if (al > 0) { L.label('rule', T(ST.rule.k), sx(ST.rule.x), sy(ST.rule.y) - 260 * drop ** 2, { size: 64, al: 0.5, a: al * (over ? 0.3 : 1), col: '#f4ead2', out: '#3a2418' });   /* see-through when someone walks over it */
         if (a < 0.5 && a > 0.3) L.puff(sx(ST.rule.x), sy(ST.rule.y) + 20, 120 * (a - 0.3) * 5, DUST, 0.5, 3); } }
 
     // ===== shadows, then the Y-sorted world =====
@@ -136,7 +137,8 @@
     for (const l of ST.loot) { if (l.got >= 0 || l.got === -2) continue; const u = Math.min(1, (GT - l.t0) / 0.45);
       const x = l.x + (l.x1 - l.x) * u, y = l.y + (l.y1 - l.y) * u, z = 120 * 4 * u * (1 - u) + (u >= 1 ? 6 + 4 * Math.sin(t * 4 + l.id) : 0);
       Y.push([y, () => { L.shadow(sx(x), sy(y), 16, 6, 0.35); L.glow(sx(x), sy(y) - z - 18, 44, [1, 0.75, 0.25], 0.25, 3.5);
-        L.sprite('coin', 0, 0, { m: M.of(M.t(sx(x), sy(y) - z - 18), M.s(Math.cos(t * 3 + l.id), 1)), w: 36, h: 36, pivot: [18, 18] }); }]); }
+        if (l.k === 'coin') L.sprite('coin', 0, 0, { m: M.of(M.t(sx(x), sy(y) - z - 18), M.s(Math.cos(t * 3 + l.id), 1)), w: 36, h: 36, pivot: [18, 18] });
+        else { const tx = l.k === 'med' ? 'medkit' : 'food', hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     for (const z of ST.z) {
@@ -185,26 +187,58 @@
         L.ring(ex, ey, 60 + 240 * q, 30 + 110 * q, [1, 0.9, 0.6], 0.8 * (1 - q), 0.08); }
       if (e.k === 'collect' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 14 + 44 * (1 - (1 - q) ** 2); L.star(ex + Math.cos(an) * d, ey + Math.sin(an) * d, 10, [1, 0.9, 0.45], 1 - q); } }
       if (e.k === 'bark' && a < 0.5) L.ring(ex + 20, ey, 20 + 40 * a, 14 + 26 * a, [1, 1, 1], 0.6 * (1 - a / 0.5), 0.12);
+      if ((e.k === 'heal' || e.k === 'eat') && a < 0.9) L.label('heal' + (Math.floor(e.t * 10) % 3), '+' + e.n, ex, ey - 70 * a, { size: 42, al: 0.5, a: 1 - a / 0.9, col: '#8dff8a' });
+      if (e.k === 'reloaded' && a < 0.5) L.ring(ex, ey + 20, 30 + 30 * a, 20 + 20 * a, [1, 0.9, 0.6], 0.7 * (1 - a / 0.5), 0.1);
       if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + e.dmg, ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9 });
 
-    // ===== HUD (screen space; text only through T()) =====
-    const hp = Math.max(0, ST.hp) / SIM.K.HP;
-    L.rrect(110, 40, 420, 40, 12, [0.12, 0.06, 0.05], [0.12, 0.06, 0.05], 0.8);
-    L.rrect(116, 46, 408 * hp, 28, 9, [0.95, 0.3, 0.25], [0.75, 0.12, 0.1], 1);
-    L.text(String(Math.ceil(ST.hp)), 140, 60, 38, 0);
-    const coins = ST.bank + ST.coins; L.sprite('coin', W - 320, 30, { w: 64, h: 64 }); L.text('×' + coins, W - 245, 62, 52, 0);
+    // ===== HUD (screen space; text only through T()); willy.md §4 layout =====
+    const K = SIM.K, B = SIM.BTN, SAFE = 110, dim = [0.1, 0.06, 0.05];
+    // top left: health, mobility (glows while the food buff runs), level badge
+    { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / K.HP, mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
+      L.rrect(SAFE, 26, 112, 112, 56, [0.95, 0.78, 0.35], [0.75, 0.45, 0.15], 1); L.rrect(SAFE + 7, 33, 98, 98, 49, [0.22, 0.14, 0.09], [0.12, 0.07, 0.05], 1);
+      L.label('lv_t', T('lv'), SAFE + 56, 56, { size: 28, al: 0.5 }); L.text('1', SAFE + 56, 98, 52, 0.5);
+      L.rrect(lx, 28, 520, 56, 16, dim, dim, 0.8); L.rrect(lx + 7, 35, 506 * hp, 42, 12, [0.95, 0.3, 0.25], [0.75, 0.12, 0.1], 1);
+      if (heal) L.glow(lx + 260, 56, 280, [0.4, 1, 0.5], 0.5 * (1 - (GT - ST.healT) / 0.6), 2);
+      L.text(String(Math.ceil(ST.hp)), lx + 24, 57, 50, 0);
+      L.rrect(lx, 92, 420, 36, 12, dim, dim, 0.8); L.rrect(lx + 6, 98, 408 * mob, 24, 9, buff ? [0.55, 1, 0.65] : [0.45, 0.85, 1], buff ? [0.2, 0.75, 0.35] : [0.15, 0.5, 0.85], 1);
+      L.label('mob_t', T('mob'), lx + 432, 110, { size: 28, al: 0, a: 0.9 });
+      if (buff) L.glow(lx + 210, 110, 230, [0.5, 1, 0.6], 0.25 + 0.1 * Math.sin(GT * 8), 2); }
+    // top centre: clearing progress
     const total = ST.z.length, dead = ST.z.filter((z) => z.deadT >= 0).length;
-    L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 58, { size: 38, al: 0.5 });
+    L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
+    // top right: minimap (world → box), coins under it
+    { const MW = 360, MH = Math.round(MW * (SIM.WORLD.y1 - SIM.WORLD.y0) / (SIM.WORLD.x1 - SIM.WORLD.x0)), mx = W - SAFE - MW, my = 24;
+      const px = (x) => mx + (x - SIM.WORLD.x0) / (SIM.WORLD.x1 - SIM.WORLD.x0) * MW, py = (y) => my + (y - SIM.WORLD.y0) / (SIM.WORLD.y1 - SIM.WORLD.y0) * MH;
+      L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.9); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.92);
+      for (const [x, y, k] of SIM.DIRT) L.rrect(px(x) - 40 * k, py(y) - 22 * k, 80 * k, 44 * k, 14 * k, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
+      { const b = SIM.BARN; L.rrect(px(b.x), py(b.y - 120), b.w / 4200 * MW, 18, 3, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
+      for (const [x, y, s] of SIM.TREES) L.rrect(px(x) - 6 * s, py(y) - 10 * s, 12 * s, 12 * s, 6 * s, [0.18, 0.36, 0.14], [0.12, 0.28, 0.1], 0.9);
+      L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 / 4200 * MW, H / 2 / 2700 * MH, [1, 1, 1], 0.35, 0.04);
+      for (const z of ST.z) if (z.deadT < 0) L.rrect(px(z.x) - 3.5, py(z.y) - 3.5, 7, 7, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1], 1);
+      for (const l of ST.loot) if (l.got < 0) L.rrect(px(l.x1) - 2.5, py(l.y1) - 2.5, 5, 5, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2], 1);
+      L.rrect(px(ST.dog.x) - 4, py(ST.dog.y) - 4, 8, 8, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25], 1);
+      L.glow(px(ST.x), py(ST.y), 18, [1, 1, 1], 0.6, 3); L.rrect(px(ST.x) - 6, py(ST.y) - 6, 12, 12, 6, [1, 1, 1], [0.85, 0.9, 1], 1);
+      const coins = '×' + (ST.bank + ST.coins), cw = coins.length * 56 * 0.62;   /* right-aligned to the safe edge, the coin rides left of the number */
+      L.text(coins, W - SAFE, my + MH + 48, 56, 1); L.sprite('coin', W - SAFE - cw - 76, my + MH + 14, { w: 66, h: 66 }); }
     if (ST.hp <= 0) L.label('down', T('down'), W / 2, H / 2 - 120, { size: 64, al: 0.5 });
     if (dead === total) L.label('done', T('farm_done'), W / 2, H / 2 - 200, { size: 80, al: 0.5, col: '#ffe27a' });
-    // FIRE button (bottom right): pressed look while held
-    const F = SIM.FIRE_BTN, held = ST.firing;
+    // bottom right: FIRE (pressed look while held); RELOAD with the magazine; medkit and food quick slots
+    const F = SIM.FIRE_BTN, held = ST.firing, rel = ST.relT > 0;
     L.shadow(F.x, F.y + 10, F.r * 1.05, F.r * 1.05, 0.35);
     L.ring(F.x, F.y, F.r, F.r, held ? [1, 0.75, 0.35] : [1, 1, 1], held ? 0.95 : 0.6, 0.1);
     L.glow(F.x, F.y, F.r * 0.95, held ? [1, 0.45, 0.2] : [0.8, 0.3, 0.2], held ? 0.55 : 0.25, 2);
     L.label('fire', T('fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
+    const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
+      L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
+    { const b = B.reload, low = ST.ammo <= 3 && !rel; btn(b, true, low ? [1, 0.5, 0.2] : null);
+      if (rel) { const q = 1 - ST.relT / K.GUN.reload; L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
+        L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
+      else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', ST.ammo + ' / ∞', b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
+    const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
+      L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
+    slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food);
   };
 
   // QA hooks (engine.md §7, willy.md §12): worst-case HUD, a fight, the dog carrying, the farm cleared
