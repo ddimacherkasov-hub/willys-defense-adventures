@@ -19,6 +19,7 @@ for (const id of ['farm', ...LOOT.ORDER]) {
   const P = [], W = V.WORLD;
   V.CONT.forEach(([t, x, y], i) => {
     const r = CT(t).r, tag = `${id} ${t}#${i} @${x},${y}`;
+    if (CT(t).furn) return;   // furniture stands inside the partner's walk-in buildings on purpose (willy.md §13p)
     if (!LOOT.C[t]) P.push(`${tag}: unknown container type`);
     if (x - r < W.x0 + 40 || x + r > W.x1 - 40 || y < W.y0 + 200 || y > W.y1 - 40) P.push(`${tag}: outside the playable area`);
     V.CONT.forEach(([t2, x2, y2], j) => { if (j > i && Math.hypot(x - x2, (y - y2) * 1.4) < r + CT(t2).r) P.push(`${tag}: overlaps ${t2}#${j} @${x2},${y2}`); });
