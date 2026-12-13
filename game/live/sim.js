@@ -13,6 +13,7 @@
     BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 2, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
+    SPLAT: 40,   // blood decals dry up and vanish (willy.md §2)
     FENCE: { hp: 100, cost: { plank: 2, nail: 1 }, gate: { plank: 3, nail: 2 }, time: 5, fixPer: 50, fixSec: 6 },   // the base fence (willy.md §13m)
     HERO: { xpZ: 10, xpCont: 3, xpClear: 100, base: 250, pow: 1.35, maxLv: 100, cap: 50, ptsPer: 3, ver: 2,   // hero levels (willy.md §13m): XP, the curve, effects per point
       per: { health: 5, agility: 0.01, accuracy: 0.005, headshot: 0.005, luck: 0.01, luckMat: 0.01, tough: 0.005, regen: 0.1, regenAfter: 2, evasion: 0.005, lead: 0.01 } },
@@ -343,6 +344,7 @@
     const t = S.t + DT;
     LV = LOCS[S.loc] || FARM;
     GONE = S.clean || null;
+    if (S.splats && S.splats.length && (t - S.splats[0][2] > K.SPLAT || S.splats.some((q) => q[2] > t))) S.splats = S.splats.filter((q) => q[2] <= t && t - q[2] <= K.SPLAT);
     EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id] && !p.flat).map((p) => ({ x: p.x, y: p.y - 10, r: p.r || 85 })) : [];
     if (S.loc === 'farm' && S.fence) LV.FENCE.forEach((f, i) => { if (S.fence[i] && S.fence[i].hp > 0) EXTRA.push(fencePoly(f)); });   // standing fence sections block everyone
     if (LV.CONT.length && S.cont) LV.CONT.forEach(([type, x, y], i) => { if (S.cont[i] && (S.cont[i].brokeT < 0 || type === 'car')) EXTRA.push({ x, y: y - 8, r: CT(type).r }); });   // intact containers and cars block the way

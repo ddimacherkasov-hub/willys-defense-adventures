@@ -123,8 +123,8 @@
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
     // blood / slime decals: they stay on the ground (code-drawn; willy.md §2 blood toggle)
-    for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25);
-      for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g, BL, 0.85, i + j); }
+    for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25), dry = Math.max(0, Math.min(1, (SIM.K.SPLAT - a) / 8));   /* dries up over the last 8 s */
+      for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g * (0.6 + 0.4 * dry), BL, 0.85 * dry, i + j); }
     // the current rule, written on the ground in big letters (falls in, then stays)
     if (ST.rule) { const a = GT - ST.rule.t, drop = Math.max(0, 1 - a / 0.35), al = Math.min(1, a / 0.2) * (a > 9 ? Math.max(0, 1 - (a - 9) / 1.5) : 1);
       const rw = L.labelW('rule', T(ST.rule.k), { size: 64 }) / 2, over = Math.abs(ST.x - ST.rule.x) < rw + 40 && ST.y > ST.rule.y - 50 && ST.y < ST.rule.y + 170;
@@ -206,6 +206,17 @@
       }]); }
     /* construction (fence sections, buildings, upgrades): a hammer knocks with sparks, a saw cuts with sawdust (willy.md §13m) */
     const GATE = SCENE_GATE;
+    /* buildings under construction / upgrade: hidden under a scaffold and a tarp, dust bursts out of it, wood chips fly (willy.md §13m) */
+    const coverFx = (x, y, w, age, sd) => { const A = ASSETS.build_cover, pop = Math.min(1, age / 0.35), s = pop < 1 ? 1 - Math.pow(1 - pop, 3) * Math.cos(pop * 5) : 1;
+      const knock = (GT * 2.6 + sd) % 1, sh = knock < 0.1 ? 3 * (1 - knock / 0.1) * Math.sin(knock * 90) : 0;   /* the tarp jolts on every hammer blow */
+      const ww = w * s, hh = ww * A.h / A.w * (1 + 0.012 * Math.sin(GT * 2.1 + sd));
+      L.shadow(x + 10, y + 4, ww * 0.52, ww * 0.13, 0.4 * s);
+      L.sprite('build_cover', x - ww / 2 + sh, y - hh + 8, { w: ww, h: hh });
+      if (pop < 1) for (let j = 0; j < 6; j++) L.puff(x - ww * 0.5 + ww * j / 5, y - 20, 50 + 40 * pop, DUST, 0.7 * (1 - pop), sd + j);
+      for (let j = 0; j < 6; j++) { const a = (GT * 0.8 + j / 6 + sd * 0.37) % 1, side = j % 2 ? 1 : -1, r = L.rnd(j, Math.floor(GT * 0.8 + j / 6 + sd * 0.37));   /* dust rolls out of the gaps */
+        L.puff(x + side * ww * (0.3 + 0.2 * a) + side * 30 * r, y - hh * (0.15 + 0.45 * r) - 60 * a, 26 + 60 * a, DUST, 0.5 * Math.sin(Math.PI * a), sd * 7 + j); }
+      for (let j = 0; j < 5; j++) { const a = (GT * 1.25 + j / 5 + sd * 0.53) % 1, side = j % 2 ? 1 : -1, r = L.rnd(j + 11, Math.floor(GT * 1.25 + j / 5 + sd * 0.53));   /* chips and splinters fly out */
+        L.solid(x + side * (ww * (0.2 + 0.2 * r) + 150 * a), y - hh * (0.45 + 0.25 * r) - 190 * a + 300 * a * a, 12, 5, j % 3 ? [0.78, 0.55, 0.3] : [0.55, 0.36, 0.2], a * 9 * side, 6, 2.5, Math.min(1, 4 * (1 - a))); } };
     const toolsFx = (x, y, sd) => { const ph = (GT * 2.6 + sd) % 1, hit = ph < 0.18, sw = hit ? 1 - ph / 0.18 : (ph - 0.18) / 0.82;
       const HA = ASSETS.hammer, hh = 104, hw = hh * HA.w / HA.h, ang = -0.25 - 1.05 * Math.pow(sw, 0.7);   /* lifted slowly, struck fast */
       L.shadow(x + 10, y + 150, 46, 10, 0.25); L.sprite('hammer', 0, 0, { m: M.of(M.t(x - 40, y + 10), M.r(ang)), w: hw, h: hh, pivot: [hw * 0.12, hh * 0.88] });
@@ -269,21 +280,22 @@
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
     if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {}, 'truck_home');   // our pickup is red; raid cars stay blue
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
-      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);
+      if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300, ub0 = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up);
+        if (ub0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, hh) * 1.08), GT - ub0.t0, 5.1)]);   /* under repair: the tarp hides it */
+        else prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);
         { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
           const job = ub ? [(GT - ub.t0) / ub.dur, [1, 0.85, 0.4]] : p.id === 'workshop' && ST.fixJob ? [(GT - ST.fixJob.t0) / ST.fixJob.dur, [0.55, 0.8, 1]] : p.id === 'hospital' && ST.healJob ? [ST.healJob.p / ST.healJob.dur, [0.5, 0.95, 0.5]] : null;
           Y.push([p.y + 60, () => { const bx = sx(p.x) - 80, by = sy(p.y) + 42;   /* at the building's feet, clear of the HUD */
-            if (job) { const q = Math.max(0, Math.min(1, job[0])); if (ub) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); toolsFx(sx(p.x) - 20, sy(p.y) - 150, 5.1); }
+            if (job) { const q = Math.max(0, Math.min(1, job[0])); 
               L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * q, 12, 6, job[1], job[1].map((v) => v * 0.75), 1); }
             if (lv >= 2) { L.rrect(sx(p.x) - 34, by + 24, 68, 34, 17, [1, 0.88, 0.45], [0.85, 0.6, 0.25], 0.95); L.label('lv' + p.id, T('lv_s') + lv, sx(p.x), by + 41, { size: 22, al: 0.5, col: '#3a2418', out: '#fff4d8' }); } }]); }
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
         Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);
-        if (bt > 0) Y.push([p.y + 30, () => { const hh = BH[p.id] || 300, bw = L.hsz(p.id, hh), rise = Math.min(1, bt * 1.08), hb = hh * rise;   /* the building rises out of the ground, bottom first */
-          L.sprite(p.id, sx(p.x) - bw / 2, sy(p.y + 30) - hb + 5, { w: bw, h: hb, src: [0, 1 - rise, 1, 1], u: { alpha: 0.95 } }); }]);
+        if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
         Y.push([p.y + 31, () => {
-          if (bt > 0) { L.puff(sx(p.x) + 60 * Math.sin(GT * 9), sy(p.y) - 20, 40, DUST, 0.5, GT); toolsFx(sx(p.x) - 20, sy(p.y) - 120, 3.3); L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
+          if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
             L.rrect(sx(p.x) - 77, sy(p.y) - 147, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
     // the shotgun waiting on the ground (willy.md §13g)
     if (FARM && ST.sgItem && on(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const [x0, y0] = SIM.SG_SPOT; Y.push([y0, () => { const x = sx(x0), y = sy(y0), A = ASSETS.shotgun, w = 120, h = w * A.h / A.w, b = 4 + 4 * Math.sin(t * 3);
@@ -362,7 +374,7 @@
       if (e.k === 'door' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 4; j++) L.puff(ex - 60 + 40 * j, ey - 10 * q, 30 + 40 * q, DUST, 0.5 * (1 - q), e.t + j); }
       if (e.k === 'shot' && e.sg && a < 0.12) { const q = a / 0.12; L.glow(ex, ey, 110, [1, 0.8, 0.4], 0.9 * (1 - q), 3); L.puff(ex + Math.cos(e.a) * 40 * q, ey + Math.sin(e.a) * 20 * q, 26 + 40 * q, [0.85, 0.82, 0.78], 0.5 * (1 - q), e.t); }
       if (e.k === 'stored' && a < 1.4) L.label('stored', '+' + e.n + ' ' + T('stored'), ex, ey - 50 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#bfe9ff' });
-      if (e.k === 'upgraded' && a < 1.4) { const q = a / 1.4; L.glow(ex, ey + 60, 220 * (0.5 + q), [1, 0.85, 0.4], 0.45 * (1 - q), 3);
+      if (e.k === 'upgraded' && a < 1.4) { const q = a / 1.4; if (a < 1.2) for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * a, 40 + 50 * a / 1.2, DUST, 0.6 * (1 - a / 1.2), e.t + j); L.glow(ex, ey + 60, 220 * (0.5 + q), [1, 0.85, 0.4], 0.45 * (1 - q), 3);
         L.label('built', T('n_' + e.id) + ' ' + T('lv_s') + ' ' + e.lv + '!', ex, ey - 60 * q, { size: 50, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'healed' && a < 1.3) L.label('healed', T('healed'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.3)), col: '#8dff8a' });
       if (e.k === 'medmade' && a < 1.4) L.label('medmade', '+' + e.n + ' ' + T('m_med'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
