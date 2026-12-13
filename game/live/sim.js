@@ -132,7 +132,7 @@
     cellar: { s: 0.6, L: [120, 700], F: [547, 880], R: [920, 667], B: [568, 502], door: [0.42, 0.61], hinge: 'L',
       furn: [['fu_wallshelf', 'R', 0.32, 'f_cupboard', 38], ['fu_wallshelf', 'L', 0.38, 'f_cupboard', 38], ['fu_barrel', 'L', 0.82, null, 28], ['fu_barrel', 'R', 0.8, null, 28]] },
     garage: { s: 0.85, L: [120, 656], F: [617, 876], R: [920, 693], B: [497, 485], door: [0.62, 0.83], hinge: 'R',
-      furn: [['fu_workbench', 'R', 0.3, 'f_bench', 52], ['fu_toolcab', 'L', 0.3, 'f_shelf', 32], ['fu_tyres', 'R', 0.78, null, 36], ['fu_barrel', 'L', 0.78, null, 28], ['fu_crates', 'C', [0.62, 0.42], 'f_shelf', 34]] },
+      furn: [['fu_workbench', 'R', 0.3, 'f_bench', 52], ['fu_toolcab', 'L', 0.3, 'f_shelf', 32], ['fu_tyres', 'R', 0.78, null, 36], ['fu_barrel', 'L', 0.78, null, 28], ['fu_crates', 'R', 0.6, 'f_shelf', 34]] },
     greenhouse: { s: 0.75, L: [129, 707], F: [587, 927], R: [920, 720], B: [529, 550], door: [0.38, 0.63], hinge: 'R',
       furn: [['fu_potting', 'R', 0.35, 'f_hay', 48], ['fu_potting', 'L', 0.45, 'f_hay', 48], ['fu_barrel', 'R', 0.82, null, 28], ['fu_crates', 'L', 0.88, 'f_shelf', 34]] },
     trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
@@ -148,21 +148,49 @@
     else { const end = wall === 'L' ? A.L : A.R, inward = unit(end, A.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
     const q = w(p); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' ? 1 : 0, ty, r: r * s }; };
   const BGEO = BLDS.filter((b) => BLD_ART[b.id]).map((b) => { const A = BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
-    const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], d0 = lerp2(L, F, A.door[0]), d1 = lerp2(L, F, A.door[1]);
+    const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], lf = Math.hypot(F[0] - L[0], F[1] - L[1]), dm = (A.door[0] + A.door[1]) / 2, dh = Math.max((A.door[1] - A.door[0]) / 2, 50 / lf), d0 = lerp2(L, F, dm - dh), d1 = lerp2(L, F, dm + dh);   // the doorway: at least 100 wide to walk through
     return { id: b.id, A, s, x: b.x, y: b.y, w, L, F, R, B, d0, d1, door: lerp2(L, F, (A.door[0] + A.door[1]) / 2),
       walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)) }; });
   const inQuad = (P, x, y) => { let sg = 0; for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
     if (!c) continue; if (sg && Math.sign(c) !== sg) return false; sg = Math.sign(c); } return true; };
   const inBld = (x, y) => BGEO.findIndex((g) => inQuad([g.L, g.F, g.R, g.B], x, y));   // which building a point is inside (-1: none)
+  /* the walls of the walk-in buildings block sight, hits and bullets; walkers go round to the door (willy.md §13p) */
+  for (const g of BGEO) { const c = [(g.L[0] + g.F[0] + g.R[0] + g.B[0]) / 4, (g.L[1] + g.F[1] + g.R[1] + g.B[1]) / 4], e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]);
+    let n = [e[1] / d, -e[0] / d]; if ((g.door[0] - c[0]) * n[0] + (g.door[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
+    g.out = [g.door[0] + n[0] * 70, g.door[1] + n[1] * 70]; g.inn = [g.door[0] - n[0] * 70, g.door[1] - n[1] * 70];
+    g.corners = [g.L, g.F, g.R, g.B].map((p) => { const v = [p[0] - c[0], p[1] - c[1]], m = Math.hypot(v[0], v[1]); return [p[0] + v[0] / m * 75, p[1] + v[1] / m * 75]; }); }
+  const wallHit = (g, x1, y1, x2, y2) => g.walls.some(([a, b]) => segHit(a[0], a[1], b[0], b[1], x1, y1, x2, y2));
+  const wallBetween = (S, x1, y1, x2, y2) => S.loc === 'farm' && BGEO.some((g) => wallHit(g, x1, y1, x2, y2));
+  /* where a walker at x,y heads for, to reach gx,gy: straight there, or the next step round a building and through its door */
+  const via = (S, x, y, gx, gy) => { if (S.loc !== 'farm' || !wallBetween(S, x, y, gx, gy)) return [gx, gy];
+    const bi = inBld(x, y); if (bi >= 0) { const g = BGEO[bi]; return Math.hypot(x - g.door[0], y - g.door[1]) > 45 && !wallHit(g, x, y, g.door[0], g.door[1]) ? g.door : g.out; }   // inside: out by the door
+    const tb = inBld(gx, gy); const g = tb >= 0 ? BGEO[tb] : BGEO.find((q) => wallHit(q, x, y, gx, gy));
+    if (tb >= 0 && Math.hypot(x - g.out[0], y - g.out[1]) < 50) return g.inn;   // at its door: in
+    const goal = tb >= 0 ? g.out : [gx, gy], P = [[x, y], ...g.corners, goal], N = P.length, dist = P.map(() => 1e9), prev = P.map(() => -1), done = P.map(() => 0);
+    dist[0] = 0; for (let it = 0; it < N; it++) { let u = -1; for (let i = 0; i < N; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i; if (u < 0 || dist[u] >= 1e9) break; done[u] = 1;   // shortest way round its corners
+      for (let v = 0; v < N; v++) if (!done[v] && !wallHit(g, P[u][0], P[u][1], P[v][0], P[v][1])) { const nd = dist[u] + Math.hypot(P[v][0] - P[u][0], P[v][1] - P[u][1]); if (nd < dist[v]) { dist[v] = nd; prev[v] = u; } } }
+    if (prev[N - 1] < 0) return goal; const way = []; for (let v = N - 1; v > 0; v = prev[v]) way.unshift(v);
+    for (const v of way) if (Math.hypot(P[v][0] - x, P[v][1] - y) > 20) return P[v]; return goal; };
   for (const g of BGEO) { for (const [a, b] of g.walls) { const P = fencePoly({ a, b, i: -1 }, 11); delete P.fence; delete P.gate; SOLIDS.push(P); }
     for (const c of [g.L, g.F, g.R, g.B, g.d0, g.d1]) SOLIDS.push({ x: c[0], y: c[1], r: 13 });   // walls with a doorway, posts at the corners
     for (const f of g.furn) if (f.r) SOLIDS.push({ x: f.x, y: f.y - f.r * 0.5, r: f.r }); }   // furniture stands in the way
-  SOLIDS.push({ x: WATER_TOWER[0], y: WATER_TOWER[1] - 30, r: 70 });   // the water tower's legs
+  { const [x, y] = WATER_TOWER; SOLIDS.push({ poly: [[x - 200, y - 101], [x, y + 12], [x + 200, y - 101], [x, y - 210]] }); }   // the water tower: its four legs and the bracing between them
   /* the farm's new half (willy.md §13p): dirt paths between the buildings, the cornfield, trees, rocks, bushes and litter.
      Appended after the old decor, so saved CLEAR indices (S.clean) still point at the same things. */
-  const PATHS = [[[640, 1660], [640, 2300], [900, 2900], [1700, 3180], [3100, 3180], [4250, 2950], [4420, 2420]],
-    [[1980, 1130], [2800, 1250], [3800, 1350], [4480, 1560]], [[4700, 1560], [5150, 2000], [5250, 2180]], [[4900, 1320], [5250, 1150], [5390, 1000]],
-    [[900, 2950], [600, 3420]], [[5390, 1000], [5120, 850]], [[4250, 2950], [4500, 3000]]];
+  /* paths lead to each building's door (a short spur straight out of it) and go round rocks, trees, pumpkins and props */
+  const spur = (id, k) => { const g = BGEO.find((q) => q.id === id), c = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2], e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]);
+    let n = [e[1] / d, -e[0] / d]; if ((g.door[0] - c[0]) * n[0] + (g.door[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
+    return [Math.round(g.door[0] + n[0] * k), Math.round(g.door[1] + n[1] * k)]; };
+  const PATHS = [[[1980, 1130], [2450, 1100], [2800, 1100], [3100, 1110], [3350, 1190], [3800, 1290], [4250, 1430], spur('house', 130), spur('house', 40)],
+    [spur('house', 130), [4720, 1650], [4720, 1900], [4950, 2180], [4860, 2440], spur('toolshed', 130), spur('toolshed', 40)],
+    [[4950, 2180], [5160, 2340], spur('coop', 120), spur('coop', 40)],
+    [spur('house', 130), [4900, 1590], [5150, 1420], [5300, 1220], spur('cellar', 120), spur('cellar', 40)], [[5300, 1220], [5200, 1000], [5150, 900]],
+    [[700, 1620], [740, 2300], [900, 2850], [1100, 3100], spur('greenhouse', 120), spur('greenhouse', 40)],
+    [spur('greenhouse', 120), [1900, 3440], [2300, 3400], [2720, 3490], spur('garage', 120), spur('garage', 40)],
+    [spur('garage', 120), [3300, 3490], [3700, 3310], [4000, 3150], [4300, 2800], [4380, 2600], spur('toolshed', 130)], [[4300, 2800], [4470, 2930]],
+    [[1100, 3100], [1000, 3260], [880, 3610], spur('trailer', 120), spur('trailer', 40)]];
+  const onPath = (x, y, r) => PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < r));
+  for (const d of DECOR) if (d[5]) for (let k = 0; k < 8 && onPath(d[1], d[2], 95); k++) d[2] += 40;   // litter steps off the paths (indices stay)
   const CORN = []; for (let gx = 0; gx < 14; gx++) for (let gy = 0; gy < 8; gy++) { if (h1(gx * 3.3 + gy * 5.1) > 0.9) continue;   // a few gaps
     CORN.push([4520 + gx * 98 + (h1(gx * 13 + gy) - 0.5) * 40, 2930 + gy * 95 + (h1(gx * 7 + gy * 3) - 0.5) * 30, 0.9 + 0.25 * h1(gx + gy * 11)]); }
   const NEWT = [[4400, 650, 1.1], [5850, 1500, 1.0], [3700, 2850, 1.1], [2400, 3600, 1.0], [150, 2950, 1.2], [5850, 2600, 1.0], [3650, 3700, 0.9], [1000, 3650, 1.0], [2300, 2850, 0.9]];
@@ -172,7 +200,7 @@
     DECOR.push([i % 2 ? 'bush2' : 'bush', x, y, 0.42, i % 2]); SOLIDS.push({ x, y: y - 8, r: BLOCK[i % 2 ? 'bush2' : 'bush'], di }); });
   [[5900, 3000], [2000, 3700], [4650, 400]].forEach(([x, y]) => DECOR.push(['sunflowers', x, y, 0.45, 0]));
   for (let i = 0; i < 400 && DECOR.length < 4000; i++) { const east = i % 5 < 2, x = east ? 4250 + h1(i * 7 + 0.31) * 1700 : 200 + h1(i * 7 + 0.31) * 4000, y = east ? 300 + h1(i * 7 + 0.62) * 2500 : 2750 + h1(i * 7 + 0.62) * 950;
-    if (i >= 130 || inBld(x, y) >= 0 || (x > 4450 && y > 2880)) continue;   // not inside a building or the corn
+    if (i >= 130 || inBld(x, y) >= 0 || (x > 4450 && y > 2880) || onPath(x, y, 90)) continue;   // not inside a building or the corn
     DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.7) * JUNK.length)], x, y, 0.16 + 0.08 * h1(i * 5 + 0.9), h1(i * 5 + 0.4) > 0.5 ? 1 : 0, 1]); }
   const FARM_CONT = [['crate', WATER_TOWER[0] + 130, WATER_TOWER[1] + 40, 0]].concat(BGEO.flatMap((g) => g.furn.filter((f) => f.ty).map((f) => [f.ty, f.x, f.y - f.r * 0.5, 0])));   // searchable furniture = containers
   const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BARN, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
@@ -239,7 +267,7 @@
   const alive = (z) => z.deadT < 0;
   const showRule = (S, k, t, x, y) => { if (S.rules[k]) return; S.rules[k] = t; S.rule = { k, t, x, y }; S.ev.push({ k: 'rule', t, x, y, key: k }); };
 
-  function nearestZ(S, x, y, R) { let best = null, bd = R; for (const z of S.z) { if (!alive(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15); if (d < bd) { bd = d; best = z; } } return best; }
+  function nearestZ(S, x, y, R) { let best = null, bd = R; for (const z of S.z) { if (!alive(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15); if (d < bd && !wallBetween(S, x, y + 50, z.x, z.y)) { bd = d; best = z; } } return best; }
   /* worn guns reload slower, hit softer, spread wider and jam (willy.md §8a); they never break */
   const FA = (S) => S.wpn === 'sg' ? 'sg' : 'gun';                       // the firearm in hand (or the pistol with the bat out)
   const GK = (w) => w === 'sg' ? K.SG : K.GUN;
@@ -537,6 +565,8 @@
     S.b = S.b.filter((b) => {
       const n = 3; for (let s = 0; s < n; s++) {
         b.x += b.vx * DT / n; b.y += b.vy * DT / n;
+        if (S.loc === 'farm') { const gi = inBld(b.x, b.y + 55); if (b.bi === undefined) b.bi = inBld(b.x0, b.y0 + 55);   // a building's walls stop bullets (the doorway lets them by)
+          if (gi !== b.bi) { const g = BGEO[gi >= 0 ? gi : b.bi]; if (segDist({ a: g.d0, b: g.d1 }, b.x, b.y + 55) > 30) return false; b.bi = gi; } }
         for (const z of S.z) if (alive(z) && Math.hypot(z.x - b.x, (z.y - 55) - b.y) < 38) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t, b.crit); return false; }
         for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(LV.GAS[g][0] - b.x, LV.GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; }
         for (let ci = 0; ci < LV.CONT.length; ci++) { const [ty, cx, cy] = LV.CONT[ci], C = CT(ty), c = S.cont[ci];   // breakable containers stop bullets
@@ -647,15 +677,15 @@
       let vx = 0, vy = 0;
       if (z.m === 'idle') { const w = t * 0.4 + z.i * 1.7; vx = Math.cos(w) * 18; vy = Math.sin(w * 1.3) * 12;
         if (!down && d < K.Z.aggro) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 90, i: z.i }); } }
-      else if (z.m === 'chase') { const s = K.Z.speed * (0.85 + 0.3 * h1(z.i)); vx = dx / (d || 1) * s; vy = dy / (d || 1) * s;
+      else if (z.m === 'chase') { const s = K.Z.speed * (0.85 + 0.3 * h1(z.i)), [wx, wy] = via(S, z.x, z.y, S.x, S.y), wd = Math.hypot(wx - z.x, wy - z.y) || 1, wall = wx !== S.x || wy !== S.y; vx = (wx - z.x) / wd * s; vy = (wy - z.y) / wd * s;
         if (down || d > K.Z.aggro * 1.8) z.m = 'idle';
-        else if (d < K.Z.reach + 10) { z.m = 'windup'; z.t0 = t; z.fz = -1; showRule(S, 'rule1', t, S.x, S.y + 200); }
+        else if (d < K.Z.reach + 10 && !wall) { z.m = 'windup'; z.t0 = t; z.fz = -1; showRule(S, 'rule1', t, S.x, S.y + 200); }
         else if (S.loc === 'farm' && S.fence && S.fence.length) { for (const f of LV.FENCE) { const sec = S.fence[f.i];   // the fence is in the way: hit it (willy.md §13m)
             if (sec && sec.hp > 0 && segDist(f, z.x, z.y) < K.Z.reach + 6 && segHit(f.a[0], f.a[1], f.b[0], f.b[1], z.x, z.y, S.x, S.y)) { z.m = 'windup'; z.t0 = t; z.fz = f.i; break; } } } }
       else if (z.m === 'windup' && t - z.t0 > K.Z.windup) { z.m = 'strike'; z.t0 = t;
         if (z.fz >= 0 && S.fence && S.fence[z.fz] && S.fence[z.fz].hp > 0) { const sec = S.fence[z.fz], f = LV.FENCE[z.fz]; sec.hp = Math.max(0, sec.hp - K.Z.dmg);
           S.ev.push({ k: sec.hp > 0 ? 'fhit' : 'fbreak', t, x: z.x, y: z.y - 50, i: z.fz }); }
-        else if (!(z.fz >= 0) && d < K.Z.reach + 24) hurtHero(S, K.Z.dmg, t, z.x, z.y);
+        else if (!(z.fz >= 0) && d < K.Z.reach + 24 && !wallBetween(S, z.x, z.y, S.x, S.y)) hurtHero(S, K.Z.dmg, t, z.x, z.y);
         z.fz = -1; S.ev.push({ k: 'swipe', t, x: z.x, y: z.y - 60, f: Math.sign(dx) || 1 }); }
       else if (z.m === 'strike' && t - z.t0 > K.Z.strike) { z.m = 'recover'; z.t0 = t; }
       else if (z.m === 'recover' && t - z.t0 > K.Z.recover) { z.m = 'chase'; z.t0 = t; }
@@ -686,6 +716,8 @@
         if (Math.hypot(D.x - gx, D.y - gy) < 60) { const l = S.loot.find((q) => q.id === D.tgt); if (l) { l.got = t; l.by = 1; take(S, l); }
           S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1, item: l ? l.k : null, n: l ? l.n || 1 : 0 }); showRule(S, 'rule2', t, S.x, S.y + 200); D.m = 'follow'; } }
       if (D.m === 'follow') { const near = nearestZ(S, D.x, D.y, 260); if (near && t - D.barkT > 1.4) { D.barkT = t; S.ev.push({ k: 'bark', t, x: D.x, y: D.y - 60 }); } }
+      if (D.m === 'follow' && S.loc === 'farm') { const hb = inBld(S.x, S.y); if (hb >= 0 && inBld(gx, gy) !== hb) { gx = (S.x * 2 + BGEO[hb].inn[0]) / 3; gy = (S.y * 2 + BGEO[hb].inn[1]) / 3; } }   // inside with the hero
+      { const w = via(S, D.x, D.y, gx, gy); if (w[0] !== gx || w[1] !== gy) { gx = w[0]; gy = w[1]; spd = K.DOG.run; } }   // round the walls, through the door
       const dx = gx - D.x, dy = gy - D.y, d = Math.hypot(dx, dy);
       const want = D.m === 'follow' ? Math.min(spd, Math.max(0, d - 20) * 4) : spd;
       const tvx = d > 1 ? dx / d * want : 0, tvy = d > 1 ? dy / d * want : 0;

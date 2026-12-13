@@ -92,6 +92,13 @@
   }
 
   const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
+  const PATHC = new Map();   // smoothed path polylines per level, cut into short pieces that never wrap the strip texture
+  const pathLines = (V) => { if (PATHC.has(V)) return PATHC.get(V); let out = [];
+    for (let P of V.PATHS) { for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
+        Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; }   /* Chaikin corners */
+      const R = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = R[R.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
+        for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } out.push(R); }
+    PATHC.set(V, out); return out; };
   const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
@@ -112,7 +119,16 @@
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
       if (e.k === 'hurt' && a < 0.25) shk = Math.max(shk, 6 * (1 - a / 0.25)); }
     const cx = ST.cam[0] + shk * Math.sin(GT * 91), cy = ST.cam[1] + shk * Math.sin(GT * 117);
-    const sx = (x) => x - cx, sy = (y) => y - cy, h1s = (v) => { const q = Math.sin(v * 127.1) * 43758.5453; return q - Math.floor(q); };
+    let SLIFT = 0; const sx = (x) => x - cx, sy = (y) => y - cy - SLIFT, h1s = (v) => { const q = Math.sin(v * 127.1) * 43758.5453; return q - Math.floor(q); };
+    /* actors and the walk-in buildings (willy.md §13p): one standing in front of a front wall sorts after the whole building
+       (its wall line is not one y); inside, and on the doorstep, actors stand on the raised floor */
+    const BG = V.BLDS && SIM.inBld ? V.BLDS : null;
+    const AK = (x, y) => { if (BG) for (let i = 0; i < BG.length; i++) { const g = BG[i]; if (x < g.L[0] - 30 || x > g.R[0] + 30) continue;
+        const wy = x <= g.F[0] ? g.L[1] + (g.F[1] - g.L[1]) * Math.max(0, (x - g.L[0]) / (g.F[0] - g.L[0])) : g.F[1] + (g.R[1] - g.F[1]) * Math.min(1, (x - g.F[0]) / (g.R[0] - g.F[0]));
+        if (y >= wy - 3 && y < g.F[1] + 3 && SIM.inBld(x, y) !== i) return g.F[1] + 3 + (y - wy) * 0.01; } return y; };
+    const ALIFT = (x, y) => { if (!BG) return 0; const i = SIM.inBld(x, y); if (i >= 0) return 16 * BG[i].s / 0.75;
+      for (const g of BG) { const d = SIM.segDist({ a: g.d0, b: g.d1 }, x, y); if (d < 90) return 16 * g.s / 0.75 * (1 - d / 90); } return 0; };
+    const actor = (x, y, fn) => Y.push([AK(x, y), () => { SLIFT = ALIFT(x, y); try { fn(); } finally { SLIFT = 0; } }]);
 
     // ===== ground =====
     const on = (x, y, m = 300) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m * 1.6;
@@ -120,10 +136,14 @@
     L.beginBG([0.45, 0.62, 0.25, 1]);
     { const T = 640; L.sprite(V.ground || 'ground_tex', 0, 0, { w: W, h: H, src: [cx / T, cy / T, (cx + W) / T, (cy + H) / T] }); }
     for (const [x, y, k] of V.DIRT) if (on(x, y, 900)) { const w = 900 * k, h = L.hsz('dirt_patch', 1) ? w / L.hsz('dirt_patch', 1) : w * 0.6; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
-    if (V.PATHS) for (const P of V.PATHS) for (let j = 0; j + 1 < P.length; j++) {   /* dirt paths (willy.md §13p): worn patches along the line */
-      const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 95);
-      for (let k = 0; k < n; k++) { const q = k / n, x = ax + (bx - ax) * q, y = ay + (by - ay) * q; if (!on(x, y, 200)) continue;
-        const r = h1s(x * 0.37 + y * 0.11), w = 230 + 60 * r, h = w * 0.55; L.sprite('dirt_patch', sx(x) - w / 2, sy(y) - h / 2, { w, h, flip: r > 0.5, u: { alpha: 0.85 } }); } }
+    if (V.PATHS) { const PW = 150, TL = L.hsz('path_strip', PW);   /* dirt paths (willy.md §13p): one seamless strip along a smoothed line */
+      for (const core of [0, 1]) for (const P of pathLines(V)) { let u = 0;   /* 2nd pass: only the dirt middle, so crossings merge with no edges on top */
+        const v0 = core ? 0.24 : 0, v1 = core ? 0.76 : 1, h = PW * (v1 - v0);
+        for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], len = Math.hypot(bx - ax, by - ay);
+          if (on((ax + bx) / 2, (ay + by) / 2, len + 200)) { const rot = Math.atan2(by - ay, bx - ax), c = Math.cos(rot), sn = Math.sin(rot), u0 = u % 1, u1 = u0 + len / TL;
+            const piece = (x, y, l, s0, s1) => L.sprite('path_strip', sx(x), sy(y) - h / 2, { w: l + 3, h, rot, pivot: [0, h / 2], src: [s0, v0, s1, v1] });
+            if (u1 <= 1) piece(ax, ay, len, u0, u1); else { const l1 = (1 - u0) * TL; piece(ax, ay, l1, u0, 1); piece(ax + c * l1, ay + sn * l1, len - l1, 0, u1 - 1); } }
+          u += len / TL; } } }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
@@ -203,7 +223,7 @@
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     for (const z of ST.z) {
       const dead = z.deadT >= 0, da = dead ? GT - z.deadT : 0; if (dead && da > 1.2) continue; if (!on(z.x, z.y)) continue;
-      Y.push([z.y, () => {
+      actor(z.x, z.y, () => {
         const n = ZN[z.kind], x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : (z.m === 'idle' ? 0.35 : 0);
         const wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / SIM.K.Z.windup) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / SIM.K.Z.strike : 0;
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 0, hit = GT - z.hitT < 0.1;
@@ -214,7 +234,7 @@
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
           u: { tint: hit ? [1, 1, 1, 0.75] : [1, 1, 1, 0], alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
-      }]); }
+      }); }
     /* construction (fence sections, buildings, upgrades): a hammer knocks with sparks, a saw cuts with sawdust (willy.md §13m) */
     const GATE = SCENE_GATE;
     /* buildings under construction / upgrade: hidden under a scaffold and a tarp, dust bursts out of it, wood chips fly (willy.md §13m) */
@@ -326,8 +346,8 @@
             L.sprite(f.n, sx(f.x) - f.w / 2, sy(f.y) - h, { w: f.w, h, flip: !!f.flip, u: { alpha: st.r } }); }]); } }
       if (st.r < 0.99) { const P = [g.L, g.F, g.R]; let wy = null;   /* sorted by its front wall line, see-through while the hero is behind it */
         for (let j = 0; j < 2; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1]; if (ST.x >= ax && ST.x <= bx) wy = ay + (by - ay) * (ST.x - ax) / (bx - ax); }
-        const front = wy != null && ST.y >= wy - 4, behind = wy != null && !front && !inside && ST.y > g.B[1] - 380 * g.s / 0.75, a = (1 - st.r) * (behind ? 0.55 : 1);
-        Y.push([front ? Math.min(g.F[1], ST.y - 1) : g.F[1], () => { art('bld_' + g.id, a); if (st.d > 0.01) { art('bld_' + g.id + '_doorway', a * Math.min(1, st.d * 3)); art('bld_' + g.id + '_door', a, { k: Math.cos(st.d * 1.3) }); } }]); } });
+        const front = wy != null && ST.y >= wy - 4, EA = ASSETS['bld_' + g.id], top = EA ? g.y + (EA.crop[1] - g.A.F[1]) * g.s : g.B[1], behind = wy != null && !front && !inside && ST.y > top + 60, a = (1 - st.r) * (behind ? 0.55 : 1);
+        Y.push([g.F[1], () => { art('bld_' + g.id, a); if (st.d > 0.01) { art('bld_' + g.id + '_doorway', a * Math.min(1, st.d * 3)); art('bld_' + g.id + '_door', a, { k: Math.cos(st.d * 1.3) }); } }]); } });
     if (FARM && SIM.WATER_TOWER) { const [x, y] = SIM.WATER_TOWER; prop('bld_watertower', x, y, 700, 120); }   // the water tower: a landmark (willy.md §13p)
     // the shotgun waiting on the ground (willy.md §13g)
     if (FARM && ST.sgItem && on(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const [x0, y0] = SIM.SG_SPOT; Y.push([y0, () => { const x = sx(x0), y = sy(y0), A = ASSETS.shotgun, w = 120, h = w * A.h / A.w, b = 4 + 4 * Math.sin(t * 3);
@@ -335,16 +355,16 @@
       L.sprite('shotgun', 0, 0, { m: M.of(M.t(x, y - 18 - b), M.r(-0.12)), w, h, pivot: [w / 2, h / 2] });
       if (Math.sin(t * 2.3) > 0.6) L.star(x + 40, y - 40 - b, 22, [1, 0.95, 0.7], (Math.sin(t * 2.3) - 0.6) * 2.5); }]); }
     // survivors from the barn: rigs like the hero's, walking out, then turning to face Willy
-    if (FARM) for (const n of ST.npc) Y.push([n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
+    if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null,
-        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); }]);
+        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); });
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
-    { const D = ST.dog; Y.push([D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
+    { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
       L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
-      if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }]); }
+      if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }); }
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
-    Y.push([ST.y, () => {
+    actor(ST.x, ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
       const hurt = GT - ST.hurtT < 0.35, down = ST.hp <= 0, aiming = ST.wpn !== 'bat' && (ST.firing || GT - ST.shotT < 0.4);
       L.shadow(hx + 5, hy + 1, 44, 14, 0.6); L.shadow(hx + 2, hy + 1, 26, 8, 0.6);
@@ -355,7 +375,7 @@
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
         fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
-    }]);
+    });
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
     // the "go here" arrow after the farm is cleared (willy.md §13l): bobs over the target, or sits on the screen edge pointing at it
     { const g = SIM.goal ? SIM.goal(ST) : null;
