@@ -109,7 +109,7 @@
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
       if (e.k === 'hurt' && a < 0.25) shk = Math.max(shk, 6 * (1 - a / 0.25)); }
     const cx = ST.cam[0] + shk * Math.sin(GT * 91), cy = ST.cam[1] + shk * Math.sin(GT * 117);
-    const sx = (x) => x - cx, sy = (y) => y - cy;
+    const sx = (x) => x - cx, sy = (y) => y - cy, h1s = (v) => { const q = Math.sin(v * 127.1) * 43758.5453; return q - Math.floor(q); };
 
     // ===== ground =====
     const on = (x, y, m = 300) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m * 1.6;
@@ -197,6 +197,25 @@
           u: { tint: hit ? [1, 1, 1, 0.75] : [1, 1, 1, 0], alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
       }]); }
+    // the base fence (willy.md §13m): posts and rails cut from fence.png, laid along each section; ghosts where none stands yet
+    if (FARM && V.FENCE && ST.clearT >= 0) { const PH = 112, PW = PH * ASSETS.fence_post.w / ASSETS.fence_post.h, RH = 22;
+      const post = (x, y, tilt, al) => { L.shadow(sx(x) + 6, sy(y) + 2, 22, 8, 0.45 * al); L.sprite('fence_post', 0, 0, { m: M.of(M.t(sx(x), sy(y) + 4), M.r(tilt)), w: PW, h: PH, pivot: [PW / 2, PH], u: { alpha: al } }); };
+      const rail = (ax, ay, bx, by, k, al) => { const x0 = sx(ax), y0 = sy(ay) - PH * k, x1 = sx(bx), y1 = sy(by) - PH * k, len = Math.hypot(x1 - x0, y1 - y0) + 6, ang = Math.atan2(y1 - y0, x1 - x0);
+        L.sprite('fence_rail', 0, 0, { m: M.of(M.t((x0 + x1) / 2, (y0 + y1) / 2), M.r(ang)), w: len, h: RH, pivot: [len / 2, RH / 2], u: { alpha: al } }); };
+      for (const f of V.FENCE) { if (!on(f.x, f.y, 500)) continue; const sec = (ST.fence || [])[f.i], [ax, ay] = f.a, [bx, by] = f.b, len = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(len / 95) + 1);
+        const P = []; for (let j = 0; j < n; j++) { const q = j / (n - 1); P.push([ax + (bx - ax) * q, ay + (by - ay) * q]); }
+        const job = [].concat(ST.buildT || []).find((b) => b.fence === f.i);
+        if (!sec) { Y.push([f.y - 200, () => { for (let j = 0; j < 14; j++) { const q = (j + 0.5) / 14; L.solid(sx(ax + (bx - ax) * q) - 9, sy(ay + (by - ay) * q) - 3, 18, 6, [1, 0.95, 0.8], 0, 0, 0, job ? 0.7 : 0.35); }
+          if (job) { const q = Math.min(1, (GT - job.t0) / job.dur); L.puff(sx(f.x) + 50 * Math.sin(GT * 9), sy(f.y) - 20, 40, DUST, 0.5, GT); for (let j = 0; j < Math.floor(q * n); j++) post(P[j][0], P[j][1], 0, 1); } }]); continue; }
+        if (sec.hp <= 0) { P.forEach(([x, y], j) => { if (j % 2) return; Y.push([y, () => post(x, y, (h1s(f.i * 3 + j) - 0.5) * 0.9, 1)]); });
+          Y.push([f.y - 1, () => ['j_planks', 'j_plank'].forEach((d, j) => base(d, f.x + (j - 0.5) * 80, f.y + 10, ASSETS[d].h * 0.2, { flip: j === 1 }))]); }
+        else { const weak = sec.hp < SIM.K.FENCE.hp * 0.5;
+          P.forEach(([x, y], j) => Y.push([y, () => post(x, y, weak && j % 3 === 1 ? 0.18 : 0, 1)]));
+          for (let j = 0; j + 1 < n; j++) { const [x0, y0] = P[j], [x1, y1] = P[j + 1], ym = Math.max(y0, y1) - 0.5;
+            Y.push([ym, () => { if (!(weak && (j + f.i) % 2 === 0)) rail(x0, y0, x1, y1, 0.66, 1); rail(x0, y0, x1, y1, 0.32, 1); }]); } }
+        if (sec && sec.hp > 0 && (job || (sec.hp < SIM.K.FENCE.hp && Math.hypot(ST.x - f.x, ST.y - f.y) < 520))) Y.push([f.y + 5, () => { const bx2 = sx(f.x) - 70, by2 = sy(f.y) - PH - 40;
+          const q = job ? Math.min(1, (GT - job.t0) / job.dur) : sec.hp / SIM.K.FENCE.hp, c = job ? [0.55, 0.8, 1] : q > 0.5 ? [0.45, 0.85, 0.35] : [0.95, 0.35, 0.25];
+          L.rrect(bx2, by2, 140, 16, 8, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx2 + 3, by2 + 3, 134 * q, 10, 5, c, c.map((v) => v * 0.75), 1); }]); } }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
     if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
@@ -304,6 +323,13 @@
       if (e.k === 'baseup' && a < 2) { const q = a / 2; L.glow(ex, ey + 120, 300 * (0.5 + q), [1, 0.85, 0.4], 0.5 * (1 - q), 3);
         L.label('baseup', T('base_lv') + ' ' + e.lv + '!', ex, ey - 40 * q, { size: 64, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'chit' && a < 0.2) { const q = a / 0.2; for (let j = 0; j < 3; j++) L.puff(ex + (rnd(e.t * 9, j) - 0.5) * 50, ey - 30 * q, 10 + 12 * q, DUST, 0.6 * (1 - q), e.t + j); }
+      if (e.k === 'xp' && a < 0.9) L.label('xp' + (Math.floor(e.t * 10) % 4), '+' + e.n + ' XP', ex + 60, ey - 50 * a, { size: 28, al: 0.5, a: 1 - a / 0.9, col: '#9fe6ff' });
+      if (e.k === 'crit' && a < 0.6) L.label('crit', T('crit'), ex, ey - 40 * a, { size: 42, al: 0.5, a: 1 - a / 0.6, col: '#ffd23a' });
+      if (e.k === 'miss' && a < 0.7) L.label('miss', T('miss'), ex, ey - 40 * a, { size: 40, al: 0.5, a: 1 - a / 0.7, col: '#ffffff' });
+      if ((e.k === 'fhit' || e.k === 'fbreak') && a < 0.5) { const q = a / 0.5; for (let j = 0; j < (e.k === 'fbreak' ? 9 : 4); j++) { const sd = h1s(e.t * 5 + j), an = j * 1.9 + sd, d = 20 + 90 * Math.sqrt(q) * (0.5 + sd);
+          L.solid(ex + Math.cos(an) * d, ey + Math.sin(an) * d * 0.6 + 70 * q * q, 20, 6, [0.6, 0.42, 0.22], an + 6 * q, 0, 0, 1 - q); } }
+      if (e.k === 'fbreak' && a < 1.4) L.label('fbreak', T('fence_down'), ex, ey - 60 - 40 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ff7a5a' });
+      if ((e.k === 'fbuilt' || e.k === 'ffixed') && a < 1.2) L.label('fbuilt', T(e.k === 'fbuilt' ? 'fence_up' : 'repaired'), ex, ey - 40 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ffe27a' });
       if (e.k === 'cbreak' && a < 0.7) { const q = a / 0.7;   /* splinters fly, a dust ring; the loot pops out (sim) */
         for (let j = 0; j < 10; j++) { const s = rnd(e.t * 5, j), an = j / 10 * 6.283 + s, d = 20 + 120 * Math.sqrt(q) * (0.5 + s);
           L.solid(ex + Math.cos(an) * d, ey - 50 + Math.sin(an) * d * 0.6 + 90 * q * q, 22, 7, [0.55, 0.38, 0.22], an + 6 * q, 0, 2); }
@@ -316,9 +342,13 @@
     // ===== HUD (screen space; text only through T()); willy.md §4 layout =====
     const K = SIM.K, B = SIM.BTN, SAFE = 110, dim = [0.1, 0.06, 0.05];
     // top left: health, mobility (glows while the food buff runs), level badge
-    { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / K.HP, mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
+    { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / SIM.maxHP(ST), mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
       L.rrect(SAFE, 26, 112, 112, 56, [0.95, 0.78, 0.35], [0.75, 0.45, 0.15], 1); L.rrect(SAFE + 7, 33, 98, 98, 49, [0.22, 0.14, 0.09], [0.12, 0.07, 0.05], 1);
-      L.label('lv_t', T('lv'), SAFE + 56, 56, { size: 28, al: 0.5 }); L.text('1', SAFE + 56, 98, 52, 0.5);
+      L.label('lv_t', T('lv'), SAFE + 56, 56, { size: 28, al: 0.5 }); L.text(String(ST.lvl || 1), SAFE + 56, 98, (ST.lvl || 1) > 9 ? 40 : 52, 0.5);
+      { const xq = Math.min(1, (ST.xp || 0) / SIM.xpNeed(ST.lvl || 1)); L.rrect(SAFE + 6, 142, 100, 14, 7, dim, dim, 0.8); L.rrect(SAFE + 8, 144, 96 * xq, 10, 5, [0.55, 0.9, 1], [0.25, 0.6, 0.9], 1); }   // XP to the next level
+      const lu = ST.ev.find((e) => e.k === 'lvlup' && GT - e.t < 2); if (lu) L.glow(SAFE + 56, 82, 120, [1, 0.85, 0.35], 0.6 * (1 - (GT - lu.t) / 2), 2.5);
+      if (ST.pts > 0) { const pu = 1 + 0.12 * Math.sin(t * 6); L.glow(SAFE + 104, 34, 40, [1, 0.8, 0.3], 0.5, 2.5); L.rrect(SAFE + 104 - 17 * pu, 34 - 17 * pu, 34 * pu, 34 * pu, 17 * pu, [1, 0.85, 0.35], [0.9, 0.55, 0.15], 1);
+        L.label('lv_p', '+', SAFE + 104, 33, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
       L.rrect(lx, 28, 520, 56, 16, dim, dim, 0.8); L.rrect(lx + 7, 35, 506 * hp, 42, 12, [0.95, 0.3, 0.25], [0.75, 0.12, 0.1], 1);
       if (heal) L.glow(lx + 260, 56, 280, [0.4, 1, 0.5], 0.5 * (1 - (GT - ST.healT) / 0.6), 2);
       L.text(String(Math.ceil(ST.hp)), lx + 24, 57, 50, 0);
@@ -338,6 +368,8 @@
       for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
       for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
+      if (FARM && V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec) continue; const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]);
+        L.solid(Math.min(x0, x1) - 1.5 * k, Math.min(y0, y1) - 1.5 * k, Math.abs(x1 - x0) + 3 * k, Math.abs(y1 - y0) + 3 * k, sec.hp > 0 ? [0.55, 0.38, 0.2] : [0.85, 0.3, 0.2], 0, 0, 0, 1); }
       for (const [x, y, q] of V.TREES) dot(x, y, 6 * (q || 1), [0.18, 0.36, 0.14], [0.12, 0.28, 0.1]);
       for (const [x, y, q] of V.ROCKS) dot(x, y, 4 * (q || 1), [0.6, 0.62, 0.6], [0.45, 0.47, 0.45]);
       if (k < 1.5) L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 * sx2, H / 2 * sy2, [1, 1, 1], 0.35, 0.04);
@@ -420,7 +452,11 @@
         title('workshop'); upB(B.act3, 'workshop'); }
       if (c.k === 'hosp') { big(b1, c.hleft > 0 ? Math.ceil(c.hleft) + ' ' + T('sec') : T('heal'), c.hleft > 0 ? T('healing') : c.heal ? T('free') + ' · ' + Math.ceil(c.hdur) + ' ' + T('sec') : T('full_hp'), c.heal, 'medkit');
         title('hospital'); upB(B.act3, 'hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
-      if (c.k === 'bup') { upB(b1, c.id); title(c.id); } }
+      if (c.k === 'bup') { upB(b1, c.id); title(c.id); }
+      if (c.k === 'fence') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + K.FENCE.time + ' ' + T('sec'), c.ok && !c.busy, null);
+        L.label('ctx', T('n_fence'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'frep') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('repair'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + Math.ceil(c.dur) + ' ' + T('sec'), c.ok && !c.busy, null);
+        L.label('ctx', T('n_fence') + '  ' + Math.round(c.hp) + '%', W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); } }
     /* the map from the truck's hood (willy.md §13j, 5a): the painted county map with a pin per location; tap a pin → the briefing (5b) */
     if (ST.mapOpen && SIM.pinMode) { const R = SIM.MAP_RECT, PAPER = [0.96, 0.9, 0.76], INKC = '#3a2418';
       if (L.qaReset) L.qaReset();                                           // the map covers the HUD: qa.mjs checks only what is visible from here
@@ -485,11 +521,34 @@
       L.label('ld2', to ? to.name : '', W / 2, H / 2 - 200, { size: 64, al: 0.5, a: al, col: '#ffe27a' });
       const tips = T('tips').split('|'), tip = tips[Math.floor(ST.travel.t0 * 7) % tips.length];
       L.label('ld3', tip, W / 2, H / 2 + 170, { size: 32, al: 0.5, a: al, col: '#f4ead2' }); }
+    /* LEVEL UP! (willy.md §13m): a banner in the middle of the screen for 2.2 s */
+    { const lu = ST.ev.find((e) => e.k === 'lvlup' && GT >= e.t && GT - Math.max(e.t, ST.clearT >= 0 && ST.clearT <= e.t + 0.1 && e.t - ST.clearT < 5 ? ST.clearT + 5 : e.t) < 2.2);   /* after FARM CLEARED! if both come together */
+      const t0 = lu ? Math.max(lu.t, ST.clearT >= 0 && ST.clearT <= lu.t + 0.1 && lu.t - ST.clearT < 5 ? ST.clearT + 5 : lu.t) : 0;
+      if (lu && !ST.menu && GT >= t0) { const a = GT - t0, al = Math.min(1, a / 0.15) * Math.min(1, (2.2 - a) / 0.4), pop = 1 + 0.3 * Math.max(0, 1 - a / 0.2);
+        L.glow(W / 2, H / 2 - 250, 360, [1, 0.85, 0.35], 0.35 * al, 2.5); L.label('lvup', T('lvl_up'), W / 2, H / 2 - 270, { size: 84 * pop, al: 0.5, a: al, col: '#ffd23a' });
+        L.label('lvup2', T('lv_s') + ' ' + lu.lv + '  ·  ' + T('tap_lv'), W / 2, H / 2 - 195, { size: 32, al: 0.5, a: al }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' ? 0.92 : 0.78);
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
+      if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
+        L.label('htitle', T('hero') + '  ·  ' + T('lv_s') + ' ' + lvl, W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
+        L.rrect(W / 2 - 300, 170, 600, 22, 11, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.9); L.rrect(W / 2 - 297, 173, 594 * Math.min(1, (ST.xp || 0) / need), 16, 8, [0.55, 0.9, 1], [0.25, 0.6, 0.9], 1);
+        L.label('hxp', Math.floor(ST.xp || 0) + ' / ' + need + ' XP', W / 2, 220, { size: 26, al: 0.5 });
+        L.label('hpts', T('points') + ': ' + (ST.pts || 0), W / 2 + 470, 220, { size: 34, al: 0.5, col: ST.pts > 0 ? '#ffd23a' : '#c8b89a' });
+        const eff = { health: '+' + P.health + ' HP', agility: '+' + P.agility * 100 + '% ' + T('e_speed'), accuracy: '+' + P.accuracy * 100 + '% ' + T('e_dmg') + ', +' + P.crit * 100 + '% ' + T('e_crit'),
+          luck: '+' + P.luck * 100 + '% ' + T('e_coins') + ', +' + P.luckMat * 100 + '% ' + T('e_mats'), toughness: '-' + P.tough * 100 + '% ' + T('e_hurt') + ', ' + T('e_regen'),
+          evasion: '+' + P.evasion * 100 + '% ' + T('e_dodge'), leadership: '+' + P.lead * 100 + '% ' + T('e_npc') };
+        for (const b of R) { const v = SIM.stat(ST, b.id), can = ST.pts > 0 && v < K.HERO.cap, flash = ST.ev.some((e) => e.k === 'statup' && e.id === b.id && GT - e.t < 0.4);
+          L.rrect(x0, b.y - 40, 1060, 80, 20, flash ? [1, 0.9, 0.6] : [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.93);
+          L.label('hn' + b.id, T('s_' + b.id), x0 + 30, b.y - 10, { size: 34, al: 0, col: '#3a2418', out: '#fff4d8' });
+          L.label('he' + b.id, T('per_pt') + ': ' + eff[b.id], x0 + 30, b.y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' });
+          L.rrect(x0 + 560, b.y - 9, 220, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 562, b.y - 7, 216 * v / K.HERO.cap, 14, 7, [0.95, 0.7, 0.25], [0.8, 0.5, 0.15], 1);
+          L.label('hv' + b.id, v + '/' + K.HERO.cap, x0 + 850, b.y, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+          L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, can ? [0.45, 0.8, 0.35] : [0.62, 0.6, 0.56], can ? [0.25, 0.58, 0.2] : [0.5, 0.48, 0.45], 1);
+          L.label('hb' + b.id, '+', b.x, b.y - 2, { size: 56, al: 0.5, a: can ? 1 : 0.5 }); }
+        rb(SIM.HERO_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 340, { size: 80, al: 0.5, col: '#ffe27a' });
         for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : b.id === 'sound' || b.id === 'music' ? T(b.id) + ': ' + T(ST[b.id] === 0 ? 'off' : 'on') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
       if (ST.menu === 'confirm') { L.label('ctitle', T('new_q'), W / 2, H / 2 - 120, { size: 64, al: 0.5, col: '#ffe27a' });

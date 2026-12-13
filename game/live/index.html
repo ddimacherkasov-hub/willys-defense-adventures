@@ -74,6 +74,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     if (c === 'BracketRight') { speed = SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]; return; }
     if (c === 'Escape') { if (play) pend.menuKey = 1; return; }   // Esc: pause menu (willy.md §13c)
     if (c === 'KeyM' && play) { pend.mapKey = 1; return; }
+    if (c === 'KeyH' && play) { pend.heroKey = 1; return; }   // the HERO menu (willy.md §13m)
     keys[c] = 1; if (window.AUDIO) AUDIO.unlock();
     const dg = /^Digit(\d)$/.exec(c); if (dg) pend.slot = +dg[1] || 10;                     // 1–9, 0 → inp.slot (hotbars)
     if (!play || c === 'KeyR') startPlay(c === 'KeyR');
@@ -81,7 +82,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   });
   addEventListener('keyup', (e) => { keys[e.code] = 0; });
   // pointer in view pixels (VW×VH); click is true for exactly one sim step
-  const cv = document.getElementById('c'), ptr = { x: VW / 2, y: VH / 2, down: 0, click: 0, cx: 0, cy: 0 }, pend = { slot: 0, wheel: 0, menuKey: 0, mapKey: 0 }, fingers = new Map();   // fingers: every finger off the stick (multitouch buttons)
+  const cv = document.getElementById('c'), ptr = { x: VW / 2, y: VH / 2, down: 0, click: 0, cx: 0, cy: 0 }, pend = { slot: 0, wheel: 0, menuKey: 0, mapKey: 0, heroKey: 0 }, fingers = new Map();   // fingers: every finger off the stick (multitouch buttons)
   addEventListener('wheel', (e) => { if (play) { pend.wheel = Math.sign(e.deltaY); e.preventDefault(); } }, { passive: false });
   addEventListener('contextmenu', (e) => e.preventDefault());
   // touch: a floating virtual joystick wherever the thumb lands (Archero-style). inp.jx/jy in −1..1 (analog), and the
@@ -117,8 +118,8 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       const kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
       const jx = joy.id !== null ? joy.jx : kx, jy = joy.id !== null ? joy.jy : ky, DZ = 0.25;   // analog stick (keyboard → full deflection)
       const inp = { jx, jy, left: jx < -DZ, right: jx > DZ, up: jy < -DZ, down: jy > DZ,
-        jump: keys.Space, act: keys.KeyX || keys.KeyJ || keys.Enter, px: ptr.x, py: ptr.y, press: ptr.down, click: ptr.click, cx: ptr.cx, cy: ptr.cy, touches: [...fingers.values()], slot: pend.slot, wheel: pend.wheel, menuKey: pend.menuKey, mapKey: pend.mapKey };
-      while (acc >= SIM.DT) { SIM.step(play, inp); inp.click = ptr.click = 0; inp.slot = pend.slot = 0; inp.wheel = pend.wheel = 0; inp.menuKey = pend.menuKey = 0; inp.mapKey = pend.mapKey = 0; acc -= SIM.DT; }
+        jump: keys.Space, act: keys.KeyX || keys.KeyJ || keys.Enter, px: ptr.x, py: ptr.y, press: ptr.down, click: ptr.click, cx: ptr.cx, cy: ptr.cy, touches: [...fingers.values()], slot: pend.slot, wheel: pend.wheel, menuKey: pend.menuKey, mapKey: pend.mapKey, heroKey: pend.heroKey };
+      while (acc >= SIM.DT) { SIM.step(play, inp); inp.click = ptr.click = 0; inp.slot = pend.slot = 0; inp.wheel = pend.wheel = 0; inp.menuKey = pend.menuKey = 0; inp.mapKey = pend.mapKey = 0; inp.heroKey = pend.heroKey = 0; acc -= SIM.DT; }
       if (play.newGame) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} const bl = play.blood; play = SIM.spawn(simT); play.blood = bl; play.sound = snd0; play.music = mus0; }   // NEW GAME from the menu
       if (play.blood !== blood0) { blood0 = play.blood; try { localStorage.setItem('wda.blood', blood0); } catch (e) {} }
       if (play.sound !== snd0 || play.music !== mus0) { snd0 = play.sound; mus0 = play.music; try { localStorage.setItem('wda.sound', snd0); localStorage.setItem('wda.music', mus0); } catch (e) {} }
