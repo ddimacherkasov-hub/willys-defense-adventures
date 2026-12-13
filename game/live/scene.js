@@ -165,7 +165,12 @@
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
       }]); }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
-    if (V.TRUCK) { const [x, y] = V.TRUCK; prop('truck', x, y, 240, 200, { flip: !FARM }); }
+    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) { const [x, y] = V.TRUCK, h = 240, w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = V.truckFlip ? -1 : 1;
+      /* contact shadows: under the body, then a dark spot under each wheel (image px of the wheels' ground contact) */
+      const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
+      { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62, 0.6); }
+      for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6, 10, 0.8); }
+      Y.push([y, () => base('truck', x, y, h, { flip: f < 0 })]); }
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500)) continue;
       if (ST.built && ST.built[p.id]) prop(p.id, p.x, p.y + 30, 300, 220);
       else { const bt = ST.buildT && ST.buildT.id === p.id ? Math.min(1, (GT - ST.buildT.t0) / 3) : 0;
