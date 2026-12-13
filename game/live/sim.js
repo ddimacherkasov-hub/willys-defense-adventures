@@ -59,7 +59,7 @@
   const SOLIDS = [
     ...BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
     ...ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * s })), ...TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * s })),
-    { poly: HOME.poly }, { poly: STOREH.poly } ];   // Willy's home and the storehouse: their ground parallelograms
+    { poly: STOREH.poly } ];   // (the home's own solids come and go with its level: syncDyn)   // Willy's home and the storehouse: their ground parallelograms
   // zombie zones: [cx, cy, radius, count]; zone 0 is the tutorial trickle (willy.md §7)
   const ZONES = [[1350, 1450, 260, 4], [2300, 950, 320, 7], [2500, 1850, 340, 8], [3400, 1100, 360, 10], [3700, 2050, 340, 10],
     // the new fields (willy.md §13p): 'outer' zombies roam the farm's new half; they do not count for FARM CLEARED (the 39 do)
@@ -73,7 +73,7 @@
   const DECOR = [];
   for (let i = 12; i < 14; i++) DECOR.push([i % 3 === 2 ? 'fence_broken' : (i % 2 ? 'fence2' : 'fence'), 150 + i * 150, 560, 0.42, 0]);   // the old yard fence east of the base (the base's own fence is built: FENCE)
   for (let i = 0; i < 10; i++) DECOR.push([i % 4 === 1 ? 'fence_broken' : 'fence', 2500 + i * 150, 2520, 0.42, 0]);
-  [[1100, 600], [2050, 620], [3800, 980], [250, 2450], [3550, 2550]].forEach(([x, y]) => DECOR.push(['sunflowers', x, y, 0.45, 0]));
+  [[1180, 860], [2050, 620], [3800, 980], [250, 2450], [3550, 2550]].forEach(([x, y]) => DECOR.push(['sunflowers', x, y, 0.45, 0]));
   [[2150, 1300], [2950, 1250], [3750, 2300]].forEach(([x, y]) => DECOR.push(['pumpkins', x, y, 0.5, 0]));
   [[170, 1250], [2500, 600], [1250, 2500], [3950, 1650], [2050, 2450]].forEach(([x, y], i) => DECOR.push([i % 2 ? 'bush2' : 'bush', x, y, 0.42, i % 2]));
   [[2050, 1420], [2600, 1350], [3300, 1700]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
@@ -150,6 +150,12 @@
     /* level-2 base buildings (willy.md §13p): the workshop becomes a garage-workshop, the hospital a small infirmary; both walk-in */
     workshop2: { s: 0.78, L: [120, 735], F: [582, 942], R: [868, 738], B: [465, 535], door: [0.6, 0.81], hinge: 'R', base: 'workshop',
       furn: [['fu_workbench', 'R', 0.35, null, 52], ['fu_toolcab', 'L', 0.3, null, 32], ['fu_wallshelf', 'L', 0.65, null, 30], ['fu_tyres', 'R', 0.8, null, 36], ['fu_barrel', 'R', 0.62, null, 28]] },
+    /* Willy's home (willy.md §13q): ground corners of the house walls (the porch is outside); low = the art's lowest point (it sits on HOME.F);
+       H = one storey in art px; stairs = [[a, b] foot, [a, b] top, width axis, width] on the floor below, as a (B→L) and b (B→R) fractions; furn2/furn3 = the upper floors' furniture */
+    home1: { s: 0.906, L: [175, 620], F: [625, 870], R: [915, 705], B: [465, 455], door: [0.4, 0.55], hinge: 'L', low: [538, 908], H: 325, furn: [['fu_bed', 'R', 0.62, null, 60], ['fu_stove', 'R', 0.2, null, 40], ['fu_table', 'C', [0.45, 0.6], null, 40], ['fu_chair', 'C', [0.55, 0.68], null, 18], ['fu_bookshelf', 'L', 0.35, null, 36]] },
+    home2: { s: 0.906, L: [175, 620], F: [625, 870], R: [915, 705], B: [465, 455], door: [0.4, 0.55], hinge: 'L', low: [539, 908], H: 325, stairs: [[[0.5, 0.92], [0.5, 0.5], 'a', 0.17]], furn: [['fu_stove', 'R', 0.22, null, 40], ['fu_cupboard', 'R', 0.62, null, 42], ['fu_table', 'C', [0.25, 0.75], null, 40], ['fu_chair', 'C', [0.33, 0.83], null, 18]], furn2: [['fu_wardrobe', 'C', [0.93, 0.72], null, 36], ['fu_table', 'C', [0.72, 0.9], null, 40], ['fu_chair', 'C', [0.82, 0.93], null, 18]] },
+    home3: { s: 1.1325, L: [242, 691], F: [602, 891], R: [834, 759], B: [474, 559], door: [0.4, 0.55], hinge: 'L', low: [533, 920], H: 260, H3: 358,
+      stairs: [[[0.5, 0.92], [0.5, 0.5], 'a', 0.17], [[0.86, 0.405], [0.47, 0.405], 'b', 0.13]], furn: [['fu_stove', 'R', 0.22, null, 40], ['fu_cupboard', 'R', 0.62, null, 42], ['fu_table', 'C', [0.25, 0.75], null, 40], ['fu_chair', 'C', [0.33, 0.83], null, 18]], furn2: [['fu_wardrobe', 'C', [0.93, 0.72], null, 36], ['fu_table', 'C', [0.72, 0.9], null, 40], ['fu_chair', 'C', [0.82, 0.93], null, 18]], furn3: [['fu_bed', 'C', [0.72, 0.47], null, 60], ['fu_crates', 'C', [0.33, 0.92], null, 34]] },
     hospital2: { s: 0.78, L: [117, 682], F: [594, 897], R: [899, 662], B: [482, 457], door: [0.38, 0.6], hinge: 'R', base: 'hospital',
       furn: [['fu_bed', 'R', 0.3, null, 60], ['fu_bed', 'R', 0.72, null, 60], ['fu_cupboard', 'L', 0.28, null, 40], ['fu_table', 'C', [0.45, 0.62], null, 40]] },
     trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
@@ -161,13 +167,15 @@
   /* a piece of furniture → { n, x, y (world ground point = the middle of its front edge), w (world width), flip, ty (search type), r } */
   const furnAt = (A, w, [n, wall, u, ty, r, gap = 6]) => { const [fw, fd] = FU[n] || [80, 40], s = A.s, B = A.B;
     const unit = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy); return [dx / d, dy / d]; };
-    let p; if (wall === 'C') p = [B[0] + (A.R[0] - B[0]) * u[0] + (A.L[0] - B[0]) * u[1], B[1] + (A.R[1] - B[1]) * u[0] + (A.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
+    let p; if (wall === 'C' || wall === 'CL') p = [B[0] + (A.R[0] - B[0]) * u[0] + (A.L[0] - B[0]) * u[1], B[1] + (A.R[1] - B[1]) * u[0] + (A.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
     else { const end = wall === 'L' ? A.L : A.R, inward = unit(end, A.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
-    const q = w(p); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' ? 1 : 0, ty, r: r * s }; };
+    const q = w(p); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' || wall === 'CL' ? 1 : 0, ty, r: r * s }; };
   const mkGeo = (b) => { const A = BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
     const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], lf = Math.hypot(F[0] - L[0], F[1] - L[1]), dm = (A.door[0] + A.door[1]) / 2, dh = Math.max((A.door[1] - A.door[0]) / 2, 50 / lf), d0 = lerp2(L, F, dm - dh), d1 = lerp2(L, F, dm + dh);   // the doorway: at least 100 wide to walk through
     return { id: b.id, A, s, x: b.x, y: b.y, w, L, F, R, B, d0, d1, door: lerp2(L, F, (A.door[0] + A.door[1]) / 2),
-      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)) }; };
+      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)),
+      H: (A.H || 0) * s, LF: [0, 0, (A.H || 0) * s, (A.H3 || 2 * (A.H || 0)) * s], stairs: (A.stairs || []).map(([f0, t0, ax, wd], i) => { const P = ([a, b]) => [B[0] + a * (L[0] - B[0]) + b * (R[0] - B[0]), B[1] + a * (L[1] - B[1]) + b * (R[1] - B[1])];   // a floor point from its fractions
+        const wv = ax === 'a' ? [(L[0] - B[0]) * wd, (L[1] - B[1]) * wd] : [(R[0] - B[0]) * wd, (R[1] - B[1]) * wd]; return { foot: P(f0), top: P(t0), wv, from: i + 1, f0, t0, ax, wd }; }), furnF: [null, null, (A.furn2 || []).map((e) => furnAt(A, w, e)), (A.furn3 || []).map((e) => furnAt(A, w, e))] }; };
   const BGEO = BLDS.filter((b) => BLD_ART[b.id]).map(mkGeo);
   const inQuad = (P, x, y) => { let sg = 0; for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
     if (!c) continue; if (sg && Math.sign(c) !== sg) return false; sg = Math.sign(c); } return true; };
@@ -199,11 +207,14 @@
   /* level-2 base buildings stand where their plot is (S.plotPos) and appear when the upgrade is done: built into BGEO / SOLIDS on the fly */
   let DYNKEY = '';
   const syncDyn = (S, plots) => { const want = S.loc === 'farm' ? plots.filter((p) => S.built[p.id] && ((S.blv || {})[p.id] || 1) >= 2 && BLD_ART[p.id + '2'] && !(S.buildT || []).some((b) => b.id === p.id && b.up)) : [];
-    const key = want.map((p) => p.id + p.x + ',' + p.y).join('|'); if (key === DYNKEY) return; DYNKEY = key;
+    const hl = S.loc === 'farm' ? homeLv(S) : -1, key = want.map((p) => p.id + p.x + ',' + p.y).join('|') + '|home' + hl; if (key === DYNKEY) return; DYNKEY = key;
     for (let i = BGEO.length - 1; i >= 0; i--) if (BGEO[i].dyn) BGEO.splice(i, 1);
     const SO = LOCS.farm.SOLIDS; for (let i = SO.length - 1; i >= 0; i--) if (SO[i].dyn) SO.splice(i, 1);
     for (const p of want) { const A = BLD_ART[p.id + '2'], mx = (A.L[0] + A.R[0]) / 2, my = (A.L[1] + A.R[1]) / 2;   // the footprint's middle on the plot
       const g = mkGeo({ id: p.id + '2', x: p.x + (A.F[0] - mx) * A.s, y: p.y + 20 + (A.F[1] - my) * A.s }); g.dyn = 1; g.plot = p.id; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
+    if (hl === 0) SO.push({ poly: HOME.poly, dyn: 1 });   // the abandoned house: boarded up, no way in
+    else if (hl > 0) { const A = BLD_ART['home' + hl], g = mkGeo({ id: 'home' + hl, x: HOME.F[0] + (A.F[0] - A.low[0]) * A.s, y: HOME.F[1] + (A.F[1] - A.low[1]) * A.s });
+      g.dyn = 1; g.home = hl; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
     /* paths follow: the path that ended at the old site now bends to the new building's door (willy.md §13p) */
     PATHS.length = 0; PATHS0.forEach((P) => PATHS.push(P.map((q) => q.slice())));
     for (const g of BGEO) if (g.dyn) { const e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]), c = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2]; let n = [e[1] / d, -e[0] / d];
@@ -268,6 +279,33 @@
   const bagRoom = (S, k) => { const n = S.bag[k] || 0, part = n % K.BAG.stack; return (part ? K.BAG.stack - part : 0) + Math.max(0, K.BAG.slots - bagSlots(S)) * K.BAG.stack; };
   const bagList = (S) => { const out = []; for (const k of MATS) { let n = S.bag[k] || 0; while (n > 0) { const q = Math.min(K.BAG.stack, n); out.push({ k, n: q }); n -= q; } } return out; };
   const clampW = (o, m = 40) => { const W = LV.WORLD; o.x = Math.max(W.x0 + m, Math.min(W.x1 - m, o.x)); o.y = Math.max(W.y0 + 160, Math.min(W.y1 - 40, o.y)); };
+  /* floors and stairs in Willy's home (willy.md §13q). The hero keeps ground-plane x, y; S.floor says which storey, S.lift how high
+     (world px) the body is drawn. Upstairs the room's walls are closed, only that floor's furniture blocks, no firing; zombies cannot reach. */
+  const homeGeo = (S) => S.loc === 'farm' ? BGEO.find((g) => g.home) : null;
+  const FLOORQ = [null, null, [0.38, 0.95, 0.33, 0.95], [[0.35, 0.28], [1.1, 0.24], [0.88, 0.85], [0.12, 0.85]]];   // walkable part of an upper floor: a (B→L) and b (B→R) ranges, or a convex (a, b) outline (the attic's floor sits skewed in its art)
+  const floorAt = (g, f, x, y) => { const ex = [g.L[0] - g.B[0], g.L[1] - g.B[1]], ey = [g.R[0] - g.B[0], g.R[1] - g.B[1]], dx = x - g.B[0], dy = y - g.B[1], det = ex[0] * ey[1] - ex[1] * ey[0];
+    const a = (dx * ey[1] - dy * ey[0]) / det, b = (ex[0] * dy - ex[1] * dx) / det, q = FLOORQ[f] || [0.05, 0.95, 0.05, 0.95];
+    if (Array.isArray(q[0])) { let sg = 0; for (let i = 0; i < q.length; i++) { const p = q[i], n = q[(i + 1) % q.length], c = Math.sign((n[0] - p[0]) * (b - p[1]) - (n[1] - p[1]) * (a - p[0])); if (c && sg && c !== sg) return false; sg = sg || c; } } else if (!(a >= q[0] && a <= q[1] && b >= q[2] && b <= q[3])) return false;
+    for (const st of g.stairs) if (st.from + 1 === f) { const P = [a, b], i = st.ax === 'a' ? 0 : 1, j = 1 - i, lo = Math.min(st.f0[j], st.t0[j]), hi = Math.max(st.f0[j], st.t0[j]), up = st.t0[j] < st.f0[j];   // the stairwell: only its top end is open
+      if (Math.abs(P[i] - st.f0[i]) < st.wd / 2 + 0.02 && P[j] > lo + (up ? 0.07 : -0.02) && P[j] < hi - (up ? -0.02 : 0.07)) return false; }
+    return true; };
+  const floorStep = (S, t) => { const g = homeGeo(S);
+    if (!g) { S.floor = 1; S.lift = 0; S.climb = null; return; }
+    if (S.climb) { const c = S.climb, u = Math.min(1, (t - c.t0) / c.dur), e = u * u * (3 - 2 * u); S.vx = (c.b[0] - c.a[0]) / c.dur; S.vy = (c.b[1] - c.a[1]) / c.dur - (c.l1 - c.l0) / c.dur;   /* the legs walk up the steps */
+      S.x = c.a[0] + (c.b[0] - c.a[0]) * e; S.y = c.a[1] + (c.b[1] - c.a[1]) * e; S.lift = c.l0 + (c.l1 - c.l0) * e; S.faceX = c.b[0] >= c.a[0] ? 1 : -1;
+      if (u >= 1) { S.floor = c.f1; S.lift = c.l1; S.climb = null; S.stairLock = c.lock; S.vx = S.vy = 0; } return; }
+    const ox = S.x, oy = S.y, f = S.floor, ok0 = floorAt(g, f, ox, oy); S.x += S.vx * DT; if (ok0 && !floorAt(g, f, S.x, S.y)) { S.x = ox; S.vx = 0; } S.y += S.vy * DT; if (ok0 && !floorAt(g, f, S.x, S.y)) { S.y = oy; S.vy = 0; }
+    for (const q of g.furnF[f] || []) if (q.r) { const cy = q.y - q.r * 0.5, dx = S.x - q.x, dy = S.y - cy, d = Math.hypot(dx, dy) || 1, m = q.r + K.R * 0.8; if (d < m) { S.x = q.x + dx / d * m; S.y = cy + dy / d * m; } }
+    if (ok0 && !floorAt(g, f, S.x, S.y)) { S.x = ox; S.y = oy; } };   // off the floor (a landing spot at the edge): walk back on
+  const stairCheck = (S, t) => { const g = homeGeo(S), f = S.floor || 1; if (!g || !g.stairs.length) { if (f > 1) { S.floor = 1; S.lift = 0; } return; }
+    if (f === 1 && inBld(S.x, S.y) !== BGEO.indexOf(g)) return;
+    const lk = S.stairLock; if (lk && Math.hypot(S.x - lk[0], S.y - lk[1]) > 75) S.stairLock = 0;   // the stair end we just came off waits till we step away
+    for (const st of g.stairs) { const dir = [st.top[0] - st.foot[0], st.top[1] - st.foot[1]], dl = Math.hypot(dir[0], dir[1]), u = [dir[0] / dl, dir[1] / dl];
+      if (st.from === f) { const d = Math.hypot(S.x - st.foot[0], S.y - st.foot[1]);
+        if (d < 38 && !S.stairLock) { S.climb = { t0: t, dur: 1.1, a: [S.x, S.y], b: [st.top[0] + u[0] * 40, st.top[1] + u[1] * 40], l0: g.LF[f], l1: g.LF[f + 1], f1: f + 1, lock: st.top }; S.ev.push({ k: 'stairs', t, x: S.x, y: S.y }); return; } }
+      if (st.from + 1 === f) { const d = Math.hypot(S.x - st.top[0], S.y - st.top[1]);
+        if (d < 34 && !S.stairLock) { S.climb = { t0: t, dur: 1.0, a: [S.x, S.y], b: [st.foot[0] - u[0] * 45, st.foot[1] - u[1] * 45], l0: g.LF[f], l1: g.LF[f - 1], f1: f - 1, lock: st.foot }; S.ev.push({ k: 'stairs', t, x: S.x, y: S.y }); return; } } }
+  };
   const collide = (o, r, ally) => { for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue;   // gates open for the hero and the dog
     if (s.poly) { const P = s.poly, n = P.length; let inside = true, best = null;   // convex polygon: push out to the nearest edge (+ r)
       for (let i = 0; i < n; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % n], ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
@@ -399,7 +437,7 @@
   const accK = (S, j) => 1 + K.HERO.per.accuracy * stat(S, 'accuracy');
   const critOf = (S, j) => h1(S.shots * 7.3 + j * 1.9 + S.steps * 0.013) < K.HERO.per.headshot * stat(S, 'headshot') ? 1 : 0;
   function hurtHero(S, dmg, t, fx, fy) {
-    if (S.hp <= 0 || t - S.hurtT < K.IFRAME) return;
+    if (S.hp <= 0 || t - S.hurtT < K.IFRAME || (S.floor || 1) > 1 || S.climb) return;   // upstairs at home: out of reach
     if (h1(t * 13.1 + S.steps * 0.37) < K.HERO.per.evasion * stat(S, 'evasion')) { S.hurtT = t; S.ev.push({ k: 'miss', t, x: S.x, y: S.y - 140 }); return; }   // Evasion
     dmg *= 1 - K.HERO.per.tough * stat(S, 'toughness');   // Toughness
     S.hp = Math.max(0, S.hp - dmg); S.hurtT = t;
@@ -686,7 +724,7 @@
         else if ((tapped(inp, PLACE_BTN) || inp.slot === 5) && pl.ok && canPay(S.store, p.cost) && !(S.buildT || []).length) {
           pay(S.store, p.cost); S.plotPos = Object.assign({}, S.plotPos, { [p.id]: [Math.round(pl.x), Math.round(pl.y)] }); p.x = Math.round(pl.x); p.y = Math.round(pl.y);
           S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); S.place = null; } } }
-    const fire = !down && firePressed(inp); S.firing = fire ? 1 : 0;
+    const fire = !down && !((S.floor || 1) > 1 || S.climb) && firePressed(inp); S.firing = fire ? 1 : 0;
     // quick slots and reload: a tap on the button, or keys 1 medkit, 2 food, 3 reload
     if (!down && (tapped(inp, BTN.med) || inp.slot === 1) && S.med > 0 && S.hp < maxHP(S)) { S.med--; S.hp = Math.min(maxHP(S), S.hp + K.MED.heal); S.healT = t;
       S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: K.MED.heal }); }
@@ -699,7 +737,8 @@
     const sp = K.RUN * (1 + K.HERO.per.agility * stat(S, 'agility')) * (fire ? K.FIRE_SLOW : 1) * (t < S.buffT ? K.FOOD.run : 1), tx = jx * sp, ty = jy * sp;
     const app = (v, tgt) => { const a = (Math.abs(tgt) > Math.abs(v) ? K.ACC : K.DEC) * DT; return v < tgt ? Math.min(tgt, v + a) : Math.max(tgt, v - a); };
     S.vx = app(S.vx, tx); S.vy = app(S.vy, ty);
-    S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R, 1); clampW(S);
+    if (S.climb || (S.floor || 1) > 1) floorStep(S, t); else { S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R, 1); clampW(S); }
+    if (!S.climb) stairCheck(S, t);
     const moved = Math.hypot(S.vx, S.vy) * DT;
     if (moved > 0.05) { const b = Math.floor(S.dist / 70); S.dist += moved; if (Math.floor(S.dist / 70) !== b) S.ev.push({ k: 'step', t, x: S.x, y: S.y }); }
     /* weapon swap: SWAP button or key 4 (willy.md §8a) */
@@ -959,9 +998,9 @@
       if (Math.abs(D.vx) > 20) D.face = Math.sign(D.vx); }
     // ---- camera: follow with look-ahead, clamped to the world ----
     if (S.place) S.ctx = null;   // no context buttons while placing a building
-    const fx = S.place ? (S.x + S.place.x * 2) / 3 : S.x, fy = S.place ? (S.y + S.place.y * 2) / 3 - 80 : S.y;   // placing: look at the ghost
+    const fx = S.place ? (S.x + S.place.x * 2) / 3 : S.x, fy = S.place ? (S.y + S.place.y * 2) / 3 - 80 : S.y - (S.lift || 0);   // placing: look at the ghost
     const WW = LV.WORLD, tgx = Math.max(WW.x0, Math.min(WW.x1 - VIEW.W, fx - VIEW.W / 2 + S.vx * 0.35));
-    const tgy = Math.max(WW.y0, Math.min(WW.y1 - VIEW.H, fy - VIEW.H / 2 + S.vy * 0.3));
+    const tgy = Math.max(WW.y0 - (S.lift || 0), Math.min(WW.y1 - VIEW.H, fy - VIEW.H / 2 + S.vy * 0.3));
     S.camV[0] += (30 * (tgx - S.cam[0]) - 11 * S.camV[0]) * DT; S.cam[0] += S.camV[0] * DT;
     S.camV[1] += (30 * (tgy - S.cam[1]) - 11 * S.camV[1]) * DT; S.cam[1] += S.camV[1] * DT;
     if (S.loot.length > 120) S.loot = S.loot.filter((l) => l.got < 0 || t - l.got < 1);

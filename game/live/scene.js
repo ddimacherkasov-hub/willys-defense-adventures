@@ -152,7 +152,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         if (y >= wy - 3 && y < g.F[1] + 3 && SIM.inBld(x, y) !== i) return g.F[1] + 3 + (y - wy) * 0.01; } return y; };
     const ALIFT = (x, y) => { if (!BG) return 0; const i = SIM.inBld(x, y); if (i >= 0) return 16 * BG[i].s / 0.75;
       for (const g of BG) { const d = SIM.segDist({ a: g.d0, b: g.d1 }, x, y); if (d < 90) return 16 * g.s / 0.75 * (1 - d / 90); } return 0; };
-    const actor = (x, y, fn) => Y.push([AK(x, y), () => { SLIFT = ALIFT(x, y); try { fn(); } finally { SLIFT = 0; } }]);
+    /* Willy's home (willy.md §13q): upstairs, whoever is on the ground floor under it is out of sight; the hero is drawn ST.lift higher */
+    const HG = BG ? BG.findIndex((g) => g.home) : -1, HFL = HG >= 0 && SIM.inBld(ST.x, ST.y) === HG ? (ST.climb ? [1, 2, 3].reduce((b, f) => Math.abs(BG[HG].LF[f] - (ST.lift || 0)) < Math.abs(BG[HG].LF[b] - (ST.lift || 0)) ? f : b, 1) : ST.floor || 1) : 1;
+    const actor = (x, y, fn, lift = 0, hero = 0) => { if (!hero && HFL > 1 && SIM.inBld(x, y) === HG) return; Y.push([AK(x, y), () => { SLIFT = ALIFT(x, y) + lift; try { fn(); } finally { SLIFT = 0; } }]); };
 
     // ===== ground =====
     const on = (x, y, m = 300) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m * 1.6;
@@ -223,7 +225,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       const v = (q) => [(q[0] - ax) / w, (ay - q[1]) / h]; prop(n, ax, ay, h, 0, { building: [...v(Lc), ...v(F), ...v(Rc)], wall: [[Lc[0] - 40, Lc[1]], F, [Rc[0] + 40, Rc[1]]] }); };
     const HART = { bld_home0: [881, 538, 907], bld_home1: [883, 538, 908], bld_home2: [882, 539, 908], bld_home3: [706, 533, 920],   /* [bbox width, lowest x, bbox bottom] in art px */
       bld_store1: [843, 468, 946], bld_store2: [867, 466, 939], bld_store3: [901, 562, 915] };
-    if (V.HOME) { const H = V.HOME, n = 'bld_home' + SIM.homeLv(ST); fitBld(n, HART[n], H.F, H.ww, H.L, H.R); }
+    if (V.HOME && !SIM.homeLv(ST)) { const H = V.HOME, n = 'bld_home0'; fitBld(n, HART[n], H.F, H.ww, H.L, H.R); }   // levels 1-3 are walk-in buildings (V.BLDS)
     if (V.STOREH) { const H = V.STOREH, l = SIM.storeLv(ST), n = 'bld_store' + l; fitBld(n, HART[n], H.F, H.ww[l - 1], H.L, H.R); }
     if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1, wall: [[440, 716], [479, 716], [920, 800], [1225, 677], [1265, 677]] }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
@@ -412,6 +414,29 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     // the cornfield (willy.md §13p): tall stalks sway; whoever walks in them is hidden, the hero's own clump turns see-through
     if (V.CORN) V.CORN.forEach(([x, y, k], i) => { if (!on(x, y, 300)) return; const h = 250 * k, near = Math.abs(ST.x - x) < 90 && ST.y < y + 10 && ST.y > y - 200;
       Y.push([y, () => base('corn', x, y, h, { flip: i % 2 === 1, u: { alpha: near ? 0.45 : 1, sway: [0.012, 3, L.ph(t, 2.1, i), 1] } })]); });
+    /* stairs between the storeys of Willy's home (willy.md §13q): drawn step by step, so they always fit the room exactly */
+    const quad = (O, U, V, col, a) => G.draw(L.P.solid, { u_col: col, u_a: a }, [U[0], U[1], 0, V[0], V[1], 0, O[0], O[1], 1]);
+    const WOOD = { tread: [0.84, 0.6, 0.36], riser: [0.6, 0.38, 0.21], side: [0.5, 0.31, 0.17], ink: [0.18, 0.1, 0.05], rail: [0.68, 0.45, 0.25], dark: [0.13, 0.08, 0.05] };
+    const stairsAt = (sc, lf, H, al) => { const N = 12, r = [(sc.top[0] - sc.foot[0]) / N, (sc.top[1] - sc.foot[1]) / N], h = H / N, wv = sc.wv;
+      const E0 = [sx(sc.foot[0]) - wv[0] / 2, sy(sc.foot[1]) - lf - wv[1] / 2], P = (i) => [E0[0] + r[0] * i, E0[1] + r[1] * i - h * (i + 1)];
+      L.shadow(sx((sc.foot[0] + sc.top[0]) / 2), sy((sc.foot[1] + sc.top[1]) / 2) - lf + 6, Math.hypot(sc.top[0] - sc.foot[0], sc.top[1] - sc.foot[1]) * 0.55, 30, 0.35 * al);
+      { const f0 = [E0[0] + wv[0], E0[1] + wv[1]], T = [r[0] * N, r[1] * N - H];   /* the stringer under the steps */
+        quad([f0[0], f0[1] - 3], T, [0, 30], WOOD.ink, al); quad([f0[0] + 2, f0[1] - 1], [T[0] - 2, T[1]], [0, 24], WOOD.side, al); }
+      for (let i = N - 1; i >= 0; i--) { const p = P(i), q = [p[0] + wv[0], p[1] + wv[1]];
+        quad([q[0] - 1, q[1] - 1], [r[0] + 2, r[1]], [0, h + 3], WOOD.ink, al); quad([q[0] + 1, q[1] + 1], [r[0] - 1, r[1]], [0, h], WOOD.side, al);   // the open side: one step's profile
+        quad([p[0], p[1] - 2], [r[0], r[1]], [wv[0], wv[1]], WOOD.ink, al); quad(p, [r[0], r[1]], [wv[0], wv[1]], WOOD.tread, al);   // tread
+        quad([p[0], p[1]], [wv[0], wv[1]], [0, h], WOOD.riser, al); quad([p[0], p[1] - 1.5], [wv[0], wv[1]], [0, 3], WOOD.ink, al); }   // riser and its edge
+      const post = (i, tall) => { const p = P(i), b = [p[0] + wv[0] + r[0] * 0.5, p[1] + wv[1] + r[1] * 0.5]; quad([b[0] - 4, b[1] - tall], [8, 0], [0, tall], WOOD.ink, al); quad([b[0] - 2.5, b[1] - tall + 1], [5, 0], [0, tall - 2], WOOD.rail, al); return [b[0], b[1] - tall]; };
+      const a0 = post(0, 92), a1 = post(N - 1, 76); for (const i of [3, 6, 9]) post(i, 76);
+      quad([a0[0], a0[1] - 3], [a1[0] - a0[0], a1[1] - a0[1]], [0, 9], WOOD.ink, al); quad([a0[0], a0[1] - 1], [a1[0] - a0[0], a1[1] - a0[1]], [0, 5], WOOD.rail, al); };
+    const stairwell = (sc, lf, H, al) => { const wv = sc.wv, U = [sc.top[0] - sc.foot[0], sc.top[1] - sc.foot[1]], O = [sx(sc.foot[0]) - wv[0] / 2, sy(sc.foot[1]) - lf - wv[1] / 2];
+      quad([O[0] - 3, O[1] - 3], [U[0] + 6, U[1]], [wv[0], wv[1] + 6], WOOD.ink, al); quad(O, U, wv, WOOD.dark, al);   // the opening
+      quad(O, U, [0, 26], WOOD.side, al * 0.9); quad(O, [wv[0], wv[1]], [0, 18], WOOD.riser, al * 0.8);   // the shaft's far walls
+      for (let k = 1; k <= 2; k++) { const u = 1 - k / 12, p = [O[0] + U[0] * u, O[1] + U[1] * u + 26 * k * 0.9]; quad(p, [U[0] / 12, U[1] / 12], [wv[0] * 0.9, wv[1] * 0.9], WOOD.tread, al * 0.85); }   // the top steps below
+      const side = [O[0] + wv[0], O[1] + wv[1]], post = (p) => { quad([p[0] - 4, p[1] - 70], [8, 0], [0, 70], WOOD.ink, al); quad([p[0] - 2.5, p[1] - 69], [5, 0], [0, 68], WOOD.rail, al); };
+      for (const u of [0, 0.33, 0.66, 0.9]) post([side[0] + U[0] * u, side[1] + U[1] * u]); post(O);
+      quad([O[0], O[1] - 73], [wv[0], wv[1]], [0, 8], WOOD.ink, al); quad([side[0], side[1] - 73], [U[0] * 0.9, U[1] * 0.9], [0, 8], WOOD.ink, al);
+      quad([O[0], O[1] - 71], [wv[0], wv[1]], [0, 4], WOOD.rail, al); quad([side[0], side[1] - 71], [U[0] * 0.9, U[1] * 0.9], [0, 4], WOOD.rail, al); };
     // walk-in buildings (willy.md §13p): the outside view with a door that swings open; inside, the roof and front walls fade
     if (V.BLDS) V.BLDS.forEach((g, bi) => { if (!on(g.x, g.y - 250, 900)) return;
       const st = SCENE_BLD[g.id] || (SCENE_BLD[g.id] = { r: 0, d: 0, t: GT }), dt = Math.max(0, Math.min(0.1, GT - st.t)); st.t = GT;
@@ -421,10 +446,14 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         L.sprite(n, sx(x0 + (g.A.hinge === 'L' ? 0 : w * (1 - k))), sy(y0), { w: w * k, h, u: { alpha: al } }); };   /* raw-art mapping; k squashes the door leaf towards its hinge */
       Y.push([g.B[1] - 60, () => { const seg = (a, b) => { for (let k = 0; k <= 9; k++) { const p = [a[0] + (b[0] - a[0]) * k / 9, a[1] + (b[1] - a[1]) * k / 9]; L.shadow(sx(p[0]) + 2, sy(p[1]) - 4, 34, 12, 0.4); } };
         L.shadow(sx((g.L[0] + g.R[0]) / 2) + 10, sy((g.F[1] + g.B[1]) / 2) + 6, (g.R[0] - g.L[0]) * 0.55, (g.F[1] - g.B[1]) * 0.55, 0.45); seg(g.L, g.F); seg(g.F, g.R); }]);
-      if (st.r > 0.01) { Y.push([g.B[1], () => art('bld_' + g.id + '_in', st.r)]); Y.push([g.F[1] + 1, () => art('bld_' + g.id + '_rim', st.r)]);
-        for (const f of g.furn) { const A = ASSETS[f.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
-          Y.push([f.r ? f.y : g.B[1] + 1, () => { if (f.r) L.shadow(sx(f.x) + 6, sy(f.y) - 4, f.w * 0.42, f.w * 0.16, 0.35 * st.r);
-            L.sprite(f.n, sx(f.x) - f.w / 2, sy(f.y) - h, { w: f.w, h, flip: !!f.flip, u: { alpha: st.r } }); }]); } }
+      if (st.r > 0.01) { const fv = g.home && inside ? HFL : 1, lf = g.LF ? g.LF[fv] : 0;   /* Willy's home: the storey the hero is on (willy.md §13q) */
+        if (fv > 1) Y.push([g.B[1], () => art('bld_' + g.id + '_f' + fv, st.r)]);
+        else { Y.push([g.B[1], () => art('bld_' + g.id + '_in', st.r)]); Y.push([g.F[1] + 1, () => art('bld_' + g.id + '_rim', st.r)]); }
+        for (const f of (fv > 1 ? g.furnF[fv] : g.furn) || []) { const A = ASSETS[f.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
+          Y.push([f.r ? f.y : g.B[1] + 1, () => { if (f.r) L.shadow(sx(f.x) + 6, sy(f.y) - 4 - lf, f.w * 0.42, f.w * 0.16, 0.35 * st.r);
+            L.sprite(f.n, sx(f.x) - f.w / 2, sy(f.y) - h - lf, { w: f.w, h, flip: !!f.flip, u: { alpha: st.r } }); }]); }
+        for (const sc of g.stairs || []) { if (sc.from === fv) Y.push([Math.min(sc.foot[1], sc.top[1]) - 4, () => stairsAt(sc, lf, g.LF[sc.from + 1] - g.LF[sc.from], st.r)]);
+          if (sc.from + 1 === fv) Y.push([g.B[1] + 2, () => stairwell(sc, lf, g.LF[sc.from + 1] - g.LF[sc.from], st.r)]); } }
       if (st.r < 0.99) { const P = [g.L, g.F, g.R]; let wy = null;   /* sorted by its front wall line, see-through while the hero is behind it */
         for (let j = 0; j < 2; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1]; if (ST.x >= ax && ST.x <= bx) wy = ay + (by - ay) * (ST.x - ax) / (bx - ax); }
         const front = wy != null && ST.y >= wy - 4, EA = ASSETS['bld_' + g.id], top = EA ? g.y + (EA.crop[1] - g.A.F[1]) * g.s : g.B[1], behind = wy != null && !front && !inside && ST.y > top + 60, a = (1 - st.r) * (behind ? 0.55 : 1);
@@ -464,7 +493,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
         fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
-    });
+    }, ST.lift || 0, 1);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
     for (const c of ST.clouds || []) { const C = SIM.ztOf({ t: 'fatty' }).cloud, a = GT - c.t0; if (!C || a > C.life || !on(c.x, c.y)) continue;   /* the fatty's cloud (willy.md §6) */
       const R = C.r * Math.min(1, a / C.grow), al = Math.min(1, (C.life - a) / 0.6);
