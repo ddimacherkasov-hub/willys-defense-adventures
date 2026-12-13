@@ -166,14 +166,14 @@
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
     Y.push([ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
-      const hurt = GT - ST.hurtT < 0.35, down = ST.hp <= 0, aiming = ST.firing || GT - ST.shotT < 0.4;
+      const hurt = GT - ST.hurtT < 0.35, down = ST.hp <= 0, aiming = ST.wpn !== 'bat' && (ST.firing || GT - ST.shotT < 0.4);
       L.shadow(hx + 5, hy + 1, 44, 14, 0.6); L.shadow(hx + 2, hy + 1, 26, 8, 0.6);
       /* bat swing: the arm sweeps from raised-back to through the target */
       const sw = GT - ST.swingT < SIM.K.BAT.swing ? (GT - ST.swingT) / SIM.K.BAT.swing : -1;
       const swA = sw >= 0 ? Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))) + (-1.7 + 2.6 * Math.min(1, sw / 0.45) ** 2) : 0;
       const ra = sw >= 0 ? (ST.faceX > 0 ? swA : Math.PI - swA) : aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
-        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 ? 'bat' : 'pistol',
+        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }]);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
@@ -238,18 +238,24 @@
     L.shadow(F.x, F.y + 10, F.r * 1.05, F.r * 1.05, 0.35);
     L.ring(F.x, F.y, F.r, F.r, held ? [1, 0.75, 0.35] : [1, 1, 1], held ? 0.95 : 0.6, 0.1);
     L.glow(F.x, F.y, F.r * 0.95, held ? [1, 0.45, 0.2] : [0.8, 0.3, 0.2], held ? 0.55 : 0.25, 2);
-    L.label('fire', T('fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
+    L.label('fire', T(ST.wpn === 'bat' ? 'hit' : 'fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
     const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
       L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
-    { const b = B.reload, low = ST.ammo <= 3 && !rel; btn(b, true, low ? [1, 0.5, 0.2] : null);
+    { const b = B.reload, low = ST.ammo <= 3 && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
       if (rel) { const q = 1 - ST.relT / (ST.relDur || K.GUN.reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
       else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', ST.ammo + ' / ∞', b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
     /* weapon condition under RELOAD: pistol and bat wear bars (willy.md §8a) */
     { const b = B.reload, bar = (y, c, lab) => { const col = c > 0.5 ? [0.5, 0.9, 0.4] : c > 0.25 ? [1, 0.8, 0.3] : [1, 0.35, 0.25];
-        L.label('cl' + lab, lab, b.x - 64, y + 7, { size: 20, al: 1, a: 0.8 });
+        const ic = lab === 'GUN' ? 'pistol' : 'bat', A = ASSETS[ic], iw = ic === 'bat' ? 64 : 40;
+        L.sprite(ic, 0, 0, { m: M.of(M.t(b.x - 92, y + 7)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
         L.rrect(b.x - 58, y, 116, 14, 7, dim, dim, 0.8); L.rrect(b.x - 56, y + 2, 112 * Math.max(0.03, c), 10, 5, col, col, 1); };
       bar(b.y - b.r - 52, ST.cond, T('gun_s')); bar(b.y - b.r - 30, ST.batCond, T('bat_s')); }
+    /* SWAP: shows the weapon you switch to */
+    { const b = B.swap, nx = ST.wpn === 'bat' ? 'pistol' : 'bat', A = ASSETS[nx], iw = nx === 'bat' ? 120 : 86;
+      btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
+      L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
+      L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food);

@@ -2,9 +2,9 @@
 // Use T('key', { n: 5 }) in the scene; never write UI text directly in scene.js.
 window.STR = window.STR || {};
 STR.en = {
-  hint: 'Left thumb: move. Right thumb: hold FIRE. Keys: WASD move, Space fire, 1 medkit, 2 food, 3 reload.',
+  hint: 'Left thumb: move. Right thumb: hold FIRE. Keys: WASD move, Space fire, 1 medkit, 2 food, 3 reload, 4 swap gun/bat.',
   fire: 'FIRE',
-  jammed: 'JAMMED!', gun_s: 'GUN', bat_s: 'BAT',
+  jammed: 'JAMMED!', hit: 'HIT', swap: 'SWAP', gun_s: 'GUN', bat_s: 'BAT',
   cleared: 'CLEARED {n}/{m}',
   rule1: 'RULE #1: MOVE TO DODGE',
   rule2: 'RULE #2: THE DOG IS ALWAYS RIGHT',

@@ -17,10 +17,10 @@
   // FIRE button (screen space, bottom right; willy.md §4): hold = auto-aimed shots at the nearest zombie
   const FIRE_BTN = { x: VIEW.W - 220, y: VIEW.H - 210, r: 120, hit: 190 };
   // small buttons around FIRE (willy.md §4 HUD): reload (with the ammo count), medkit and food quick slots
-  const BTN = { reload: { x: VIEW.W - 505, y: VIEW.H - 125, r: 74, hit: 96 }, med: { x: VIEW.W - 465, y: VIEW.H - 415, r: 70, hit: 92 },
-    food: { x: VIEW.W - 235, y: VIEW.H - 500, r: 70, hit: 92 } };
+  const BTN = { reload: { x: VIEW.W - 505, y: VIEW.H - 125, r: 74, hit: 96 }, med: { x: VIEW.W - 420, y: VIEW.H - 560, r: 70, hit: 92 },
+    food: { x: VIEW.W - 235, y: VIEW.H - 500, r: 70, hit: 92 }, swap: { x: VIEW.W - 470, y: VIEW.H - 345, r: 70, hit: 92 } };
   const onBtn = (b, x, y) => Math.hypot(x - b.x, y - b.y) < b.hit;
-  const inSmall = (x, y) => onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.food, x, y);
+  const inSmall = (x, y) => onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.food, x, y) || onBtn(BTN.swap, x, y);
   const tapped = (inp, b) => !!inp.click && onBtn(b, inp.cx ?? inp.px ?? -1e4, inp.cy ?? inp.py ?? -1e4);
   const HINT = (typeof T === 'function') ? T('hint') : 'WASD move, Space fire';
 
@@ -78,7 +78,7 @@
 
   function create() {
     return { t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
-      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, med: K.START_MED, food: K.START_FOOD,
+      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', med: K.START_MED, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
       ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
       z: ZS.map((z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0,
@@ -150,25 +150,29 @@
     S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R); clampW(S);
     const moved = Math.hypot(S.vx, S.vy) * DT;
     if (moved > 0.05) { const b = Math.floor(S.dist / 70); S.dist += moved; if (Math.floor(S.dist / 70) !== b) S.ev.push({ k: 'step', t, x: S.x, y: S.y }); }
+    /* weapon swap: SWAP button or key 4 (willy.md §8a) */
+    if (!down && (tapped(inp, BTN.swap) || inp.slot === 4)) { S.wpn = S.wpn === 'gun' ? 'bat' : 'gun'; S.ev.push({ k: 'swap', t, x: S.x, y: S.y - 150, w: S.wpn }); }
+    const batMode = S.wpn === 'bat';
     // ---- shooting: only while FIRE is held; auto-aim the nearest zombie in range ----
     S.fireCD = Math.max(0, S.fireCD - DT);
-    const tgt = fire ? nearestZ(S, S.x, S.y - 50, K.GUN.range) : null;
+    const tgt = fire && !batMode ? nearestZ(S, S.x, S.y - 50, K.GUN.range) : null;
     if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (Math.abs(S.vx) > 30) S.faceX = Math.sign(S.vx);
-    /* bat: swings by itself at a zombie in reach; no shooting during the swing */
+    /* bat: swings by itself at a zombie in reach; with the bat in hand FIRE swings it (at a zombie a bit further, or into the air) */
     S.batCD = Math.max(0, S.batCD - DT);
-    if (!down && S.batCD <= 0 && t - S.swingT > K.BAT.swing) { const z = nearestZ(S, S.x, S.y, K.BAT.reach);
-      if (z) { S.swingT = t; S.swHit = 0; S.swZ = S.z.indexOf(z); S.batCD = K.BAT.cd; S.swAim = Math.atan2(z.y - S.y, z.x - S.x); S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1; } }
+    if (!down && S.batCD <= 0 && t - S.swingT > K.BAT.swing) { const z = nearestZ(S, S.x, S.y, K.BAT.reach * (batMode && fire ? 1.4 : 1));
+      if (z || (batMode && fire)) { S.swingT = t; S.swHit = 0; S.swZ = z ? S.z.indexOf(z) : -1; S.batCD = K.BAT.cd;
+        S.swAim = z ? Math.atan2(z.y - S.y, z.x - S.x) : (S.faceX > 0 ? 0 : Math.PI); S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1; } }
     if (!S.swHit && t - S.swingT >= K.BAT.wind) { S.swHit = 1; const z = S.z[S.swZ];
-      if (z && alive(z) && Math.hypot(z.x - S.x, (z.y - S.y) * 1.15) < K.BAT.reach + 25) {
+      if (z && alive(z) && Math.hypot(z.x - S.x, (z.y - S.y) * 1.15) < K.BAT.reach * (batMode ? 1.4 : 1) + 25) {
         hurtZ(S, z, K.BAT.dmg * (0.6 + 0.4 * S.batCond), z.x - S.x, z.y - S.y, K.BAT.kb, t); S.batCond = Math.max(0, S.batCond - 1 / K.BAT.wear);
         S.ev.push({ k: 'bat', t, x: (S.x + z.x) / 2, y: (S.y + z.y) / 2 - 70, f: S.faceX }); } }
     const swinging = t - S.swingT < K.BAT.swing;
     if (swinging) S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1;
-    if (fire && S.fireCD <= 0 && S.relT <= 0 && S.ammo <= 0) { S.relT = S.relDur = relTime(S); S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }
-    if (fire && !swinging && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - S.cond) ** 2) {
+    if (fire && !batMode && S.fireCD <= 0 && S.relT <= 0 && S.ammo <= 0) { S.relT = S.relDur = relTime(S); S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }
+    if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - S.cond) ** 2) {
       S.shots++; S.jamT = t; S.fireCD = 0.6; S.ev.push({ k: 'jam', t, x: S.x, y: S.y - 150 }); }   // jammed: lose a beat, keep the bullet
-    else if (fire && !swinging && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0) {
+    else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0) {
       const w = 1 - S.cond, a0 = tgt ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + 0.3 * w);
       S.aim = a0; S.fireCD = 1 / K.GUN.rate; S.shotT = t; S.shots++; S.cond = Math.max(0, S.cond - 1 / K.GUN.wear);
       if (--S.ammo <= 0) { S.relT = S.relDur = relTime(S); S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }   // empty: reloads by itself
