@@ -98,6 +98,9 @@
         Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; }   /* Chaikin corners */
       const R = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = R[R.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
         for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } out.push(R); }
+    /* ends: at a door = full width (the building covers it); on another path = narrows to that path's dirt middle, so no edge cuts across it; loose = narrows to a point */
+    const kind = (q, R0) => (V.BLDS || []).some((g) => Math.hypot(g.door[0] - q[0], g.door[1] - q[1]) < 160) ? 1 : out.some((R) => R !== R0 && R.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 70)) ? 0.6 : 0.5;
+    for (const R of out) { R.fa = kind(R[0], R); R.fb = kind(R[R.length - 1], R); R.len = 0; for (let i = 1; i < R.length; i++) R.len += Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1]); }
     PATHC.set(V, out); return out; };
   const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
@@ -144,18 +147,19 @@
     /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
     if (V.PATHS) { const PW = 150, TL = L.hsz('path_strip', PW);   /* dirt paths (willy.md §13p): one seamless strip along a smoothed line */
-      for (const core of [0, 1]) for (const P of pathLines(V)) { let u = 0;   /* 2nd pass: only the dirt middle, so crossings merge with no edges on top */
+      for (const core of [0, 1]) for (const P of pathLines(V)) { let u = 0, dd = 0;   /* 2nd pass: only the dirt middle, so crossings merge with no edges on top */
         const v0 = core ? 0.24 : 0, v1 = core ? 0.76 : 1, h = PW * (v1 - v0);
         for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], len = Math.hypot(bx - ax, by - ay);
           if (on((ax + bx) / 2, (ay + by) / 2, len + 200)) { const rot = Math.atan2(by - ay, bx - ax), c = Math.cos(rot), sn = Math.sin(rot), u0 = u % 1, u1 = u0 + len / TL;
-            const piece = (x, y, l, s0, s1) => L.sprite('path_strip', sx(x), sy(y) - h / 2, { w: l + 3, h, rot, pivot: [0, h / 2], src: [s0, v0, s1, v1] });
+            const m = dd + len / 2, tp = (k0, d) => k0 + (1 - k0) * Math.min(1, Math.max(0, d / 240)), hk = h * Math.min(tp(P.fa, m - 20), tp(P.fb, P.len - m - 20));   /* ends narrow */
+            const piece = (x, y, l, s0, s1) => L.sprite('path_strip', sx(x), sy(y) - hk / 2, { w: l + 3, h: hk, rot, pivot: [0, hk / 2], src: [s0, v0, s1, v1] });
             if (u1 <= 1) piece(ax, ay, len, u0, u1); else { const l1 = (1 - u0) * TL; piece(ax, ay, l1, u0, 1); piece(ax + c * l1, ay + sn * l1, len - l1, 0, u1 - 1); } }
-          u += len / TL; } } }
+          u += len / TL; dd += len; } } }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
     // blood / slime decals: they stay on the ground (code-drawn; willy.md §2 blood toggle)
-    for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25), dry = Math.max(0, Math.min(1, (SIM.K.SPLAT - a) / 8));   /* dries up over the last 8 s */
+    for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25), dry = Math.max(0, Math.min(1, (SIM.K.SPLAT - a) / 6));   /* dries up over the last 6 s */
       for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g * (0.6 + 0.4 * dry), BL, 0.85 * dry, i + j); }
     // the current rule, written on the ground in big letters (falls in, then stays)
     if (ST.rule) { const a = GT - ST.rule.t, drop = Math.max(0, 1 - a / 0.35), al = Math.min(1, a / 0.2) * (a > 9 ? Math.max(0, 1 - (a - 9) / 1.5) : 1);
