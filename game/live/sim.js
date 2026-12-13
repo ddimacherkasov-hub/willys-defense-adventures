@@ -47,7 +47,7 @@
   const HOME = { F: [920, 800], ww: 800, L: [514, 566], R: [1262, 612], B: [856, 378], door: [786, 612], step: [700, 760] };
   HOME.poly = [HOME.L, HOME.F, HOME.R, HOME.B];
   /* the storehouse (§13q): a small building of its own; storage is dropped at its door. Three looks (bld_store1..3) */
-  const STOREH = { F: [1520, 640], ww: [270, 300, 330], L: [1374, 570], R: [1644, 568], B: [1498, 498], door: [1448, 600] };
+  const STOREH = { F: [1550, 550], ww: [270, 300, 330], L: [1404, 480], R: [1674, 478], B: [1528, 408], door: [1478, 510] };   // set back behind the hospital plot so a level-2 hospital doesn't hide its door
   STOREH.poly = [STOREH.L, STOREH.F, STOREH.R, STOREH.B];
   const homeLv = (S) => Math.max(0, Math.min(3, (S.baseLv || 1) - 1)), storeLv = (S) => Math.max(1, Math.min(3, S.baseLv || 1));
   const baseCost = (lv) => { const c = {}; for (const k in K.BASE.up) c[k] = K.BASE.up[k] * lv; return c; };   // each level costs more                     // footprint rect (ground), drawn upward
@@ -106,13 +106,13 @@
     if (V.TRUCK) { const [tx, ty] = V.TRUCK, f = 1;   /* the truck's ground footprint, as a convex polygon */
       let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); V.SOLIDS.push({ poly: P }); V.truckFlip = f < 0 ? 1 : 0; }
     return V; };
-  /* the base fence (willy.md §13m): sections on the north, east and south sides of x 40…1800, y 560…1640, two open gaps */
+  /* the base fence (willy.md §13m): sections on the north, east and south sides of x 40…1800, y 300…1640, two open gaps */
   const FENCE = (() => { const out = [], run = (ax, ay, bx, by, n) => { for (let i = 0; i < n; i++) out.push({ a: [ax + (bx - ax) * i / n, ay + (by - ay) * i / n], b: [ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n] }); };
-    const ex = (y) => 1800 + 300 * (y - 555) / (1640 - 555);   // the east side leans out to the south-east (a straight vertical line reads as a pole)
-    run(40, 575, 1800, 555, 6); run(1800, 555, ex(1050), 1050, 2); run(ex(1210), 1210, 2100, 1640, 2); run(2100, 1640, 720, 1640, 4); run(560, 1640, 40, 1640, 2);
+    const ex = (y) => 1800 + 300 * (y - 300) / (1640 - 300);   // the east side leans out to the south-east (a straight vertical line reads as a pole)
+    run(40, 315, 1800, 300, 6); run(1800, 300, ex(1050), 1050, 2); run(ex(1210), 1210, 2100, 1640, 2); run(2100, 1640, 720, 1640, 4); run(560, 1640, 40, 1640, 2);   // the north side runs behind Willy's home and the storehouse (willy.md §13t)
     out.push({ a: [720, 1640], b: [560, 1640], gate: 1 }, { a: [ex(1050), 1050], b: [ex(1210), 1210], gate: 1 });   // the two gates (16, 17): open for us, a wall for zombies
     return out.map((f, i) => Object.assign(f, { i, x: (f.a[0] + f.b[0]) / 2, y: (f.a[1] + f.b[1]) / 2 })); })();
-  const CLEANABLE = /^(bush|bush2|crate|bucket|feed_sack|pumpkins|sunflowers|j_\w+)$/, inBase = (x, y) => x > 20 && y > 560 && y < 1640 && x < 1800 + 300 * (y - 555) / 1085;
+  const CLEANABLE = /^(bush|bush2|crate|bucket|feed_sack|pumpkins|sunflowers|j_\w+)$/, inBase = (x, y) => x > 20 && y > 305 && y < 1640 && x < 1800 + 300 * (y - 300) / 1340;
   const CLEAN_GIVES = { j_plank: 'plank', j_planks: 'plank', j_scrap: 'scrap', j_wrench: 'scrap', j_bag: 'cloth' };
   const CLEAN = DECOR.map(([n, x, y], i) => CLEANABLE.test(n) && inBase(x, y) ? i : -1).filter((i) => i >= 0);   // decor indices the player can clear at the base
   const fencePoly = (f, th = 16) => { const [ax, ay] = f.a, [bx, by] = f.b, L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L * th, ny = (bx - ax) / L * th;
@@ -235,8 +235,9 @@
   const PATHS = [[[190, 1380], [90, 1460], [-40, 1560], [-200, 1640]],   // the way out: from the parking spot off the west edge
     [[400, 1450], [800, 1570], [1100, 1590], [1450, 1560], [1720, 1420], [1980, 1130]],   // the yard: truck → house front → out east
     [[790, 1565], [760, 1250], [720, 960], [690, 770]], [[760, 1250], [520, 1240], [320, 1050]],   // up to the home's porch, and over to the workshop
-    [[725, 920], [1000, 880], [1280, 745], [1415, 665]],   // round the home to the storehouse door
+    [[725, 920], [1000, 880], [1290, 700], [1445, 575]],   // round the home to the storehouse door
     [[1720, 1420], [1560, 1200], [1515, 965]],   // to the hospital
+    [[1050, 1585], [1090, 1520], [1110, 1470]],   // up to the survivors' house porch (its steps are at the front-left)
     [[1980, 1130], [2450, 1100], [2800, 1100], [3100, 1110], [3350, 1190], [3800, 1290], [4250, 1430], spur('house', 130), spur('house', 40)],
     [spur('house', 130), [4720, 1650], [4720, 1900], [4950, 2180], [4860, 2440], spur('toolshed', 130), spur('toolshed', 40)],
     [[4950, 2180], [5160, 2340], spur('coop', 120), spur('coop', 40)],
@@ -248,6 +249,10 @@
   const PATHS0 = PATHS.map((P) => P.map((q) => q.slice()));   // as laid out; syncDyn re-bends spurs to upgraded buildings
   const onPath = (x, y, r) => PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < r));
   for (const d of DECOR) if (d[5]) for (let k = 0; k < 8 && onPath(d[1], d[2], 95); k++) d[2] += 40;   // litter steps off the paths (indices stay)
+  { const inP = (P, x, y, m) => { const c = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]); return P.every((q, i) => { const n = P[(i + 1) % P.length], cr = (n[0] - q[0]) * (y - q[1]) - (n[1] - q[1]) * (x - q[0]), cc = (n[0] - q[0]) * (c[1] - q[1]) - (n[1] - q[1]) * (c[0] - q[0]);
+      return Math.sign(cr) === Math.sign(cc) || Math.abs(cr) / Math.hypot(n[0] - q[0], n[1] - q[1]) < m; }) ? c : null; };   // inside a convex outline (with a margin): its centre, else null
+    for (const d of DECOR) if (d[5]) for (const P of [HOME.poly, STOREH.poly]) for (let k = 0; k < 20; k++) { const c = inP(P, d[1], d[2], 40); if (!c) break;   // litter never lies under Willy's home or the storehouse
+      const dx = d[1] - c[0], dy = d[2] - c[1], l = Math.hypot(dx, dy) || 1; d[1] += dx / l * 40; d[2] += dy / l * 40; } }
   const CORN = []; for (let gx = 0; gx < 14; gx++) for (let gy = 0; gy < 8; gy++) { if (h1(gx * 3.3 + gy * 5.1) > 0.9) continue;   // a few gaps
     CORN.push([4520 + gx * 98 + (h1(gx * 13 + gy) - 0.5) * 40, 2930 + gy * 95 + (h1(gx * 7 + gy * 3) - 0.5) * 30, 0.9 + 0.25 * h1(gx + gy * 11)]); }
   const NEWT = [[4400, 650, 1.1], [5850, 1500, 1.0], [3700, 2850, 1.1], [2400, 3600, 1.0], [150, 2950, 1.2], [5850, 2600, 1.0], [3650, 3700, 0.9], [1000, 3650, 1.0], [2300, 2850, 0.9]];
@@ -261,7 +266,7 @@
     DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.7) * JUNK.length)], x, y, 0.16 + 0.08 * h1(i * 5 + 0.9), h1(i * 5 + 0.4) > 0.5 ? 1 : 0, 1]); }
   const FARM_CONT = [['crate', WATER_TOWER[0] + 130, WATER_TOWER[1] + 40, 0]].concat(BGEO.flatMap((g) => g.furn.filter((f) => f.ty).map((f) => [f.ty, f.x, f.y - f.r * 0.5, 0])));   // searchable furniture = containers
   const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BAY: [325, 1255, 0.9, -0.44], BARN: null, HOME, STOREH, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
-    SOLIDS, SOLIDS_DONE: 1, STORE: [1420, 655], FENCE, CLEAN, CONT: FARM_CONT, BLDS: BGEO, PATHS, PADS, CORN, PLOTS: [{ id: 'workshop', x: 340, y: 960, lv: 1, cost: {}, bt: 10 },
+    SOLIDS, SOLIDS_DONE: 1, STORE: [1450, 565], FENCE, CLEAN, CONT: FARM_CONT, BLDS: BGEO, PATHS, PADS, CORN, PLOTS: [{ id: 'workshop', x: 340, y: 960, lv: 1, cost: {}, bt: 10 },
       { id: 'hospital', x: 1510, y: 880, lv: 1, cost: {}, bt: 10 },
       { id: 'garden', x: 980, y: 1130, lv: 1, flat: 1, cost: {}, bt: 10 },
       { id: 'house', x: 1180, y: 1430, lv: 2, cost: { plank: 5, nail: 3, cloth: 1 } },
@@ -349,7 +354,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qc', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'away', 'kills', 'med', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -612,18 +617,20 @@
     { id: 'fence', xp: 100, prog: (S) => [(S.fence || []).filter((f) => f && f.hp > 0).length, LOCS.farm.FENCE.length] }];
   const farmKills = (S) => { const zs = S.loc === 'farm' ? S.z : (S.away.farm || {}).z; return zs ? zs.filter((z) => !z.outer && z.deadT >= 0).length : 0; };   // the 39 (the new fields' zombies are extra)
   const QAVAIL = { clear: () => true, fence3: (S) => S.clearT >= 0 && !!S.built.workshop, cont: (S) => S.trip > 0 || S.loc !== 'farm', fence: (S) => !!(S.qdone || {}).fence3 };   // the rest: once the farm is cleared
-  const activeQ = (S) => QUESTS.filter((q) => !(S.qdone || {})[q.id] && (QAVAIL[q.id] || ((S2) => S2.clearT >= 0))(S)).slice(0, 2);
-  const QUEST_PANEL = { x: 234 + 250, y: 200, w: 520, h: 110 };
+  const activeQ = (S) => { const q = QUESTS.find((q2) => !(S.qdone || {})[q2.id]); return q && (QAVAIL[q.id] || ((S2) => S2.clearT >= 0))(S) ? [q] : []; };   // one at a time, in order (willy.md §13n)
+  const qReady = (S) => { const q = activeQ(S)[0]; return q && (S.qready || {})[q.id] ? q : null; };
+  const claimQ = (S, t) => { const q = qReady(S); if (!q) return false; S.qdone[q.id] = 1; delete S.qready[q.id];   // the player takes the reward by hand
+    if (q.xp) gainXP(S, q.xp, t); if (q.coins) S.coins += q.coins; if (q.mats) for (const k in q.mats) S.store[k] += q.mats[k];
+    S.toasts = (S.toasts || []).filter((o) => o.k !== 'ready'); toast(S, 'done', q.id, t); S.ev.push({ k: 'qdone', t, x: S.x, y: S.y }); quests(S, t); return true; };
+  const QUEST_PANEL = { x: 234 + 250, y: 200, w: 520, h: 110 }, QCLAIM = { x: VIEW.W / 2 + 400, y: 260, w: 240, h: 90 };   // QCLAIM: in the TASKS journal
   const toast = (S, k, id, t) => { S.toasts = (S.toasts || []).filter((q) => t - q.t < 4); const last = S.toasts[S.toasts.length - 1]; S.toasts.push({ k, id, t: Math.max(t, last ? last.t + 3.6 : t) }); };
   function quests(S, t) { if (S.statsV !== K.HERO.ver) { S.statsV = K.HERO.ver; S.stats = {}; S.pts = K.HERO.ptsPer * ((S.lvl || 1) - 1); S.hp = Math.min(S.hp, maxHP(S)); }   // old saves: refund the points under the new numbers (willy.md §13m)
   const silent = !S.qdone; if (silent) { S.qdone = {}; S.qc = S.qc || { stored: 0, cont: 0 }; S.qseen = {}; }
-    for (let guard = 0; guard < QUESTS.length; guard++) { let moved = false;
-      for (const q of activeQ(S)) { const [h, n] = q.prog(S);
-        if (!S.qseen[q.id]) { S.qseen[q.id] = 1; if (!silent && h < n) toast(S, 'new', q.id, t); }
-        if (h >= n) { S.qdone[q.id] = 1; moved = true;
-          if (!silent) { if (q.xp) gainXP(S, q.xp, t); if (q.coins) S.coins += q.coins; if (q.mats) for (const k in q.mats) S.store[k] += q.mats[k]; toast(S, 'done', q.id, t); S.ev.push({ k: 'qdone', t, x: S.x, y: S.y }); } } }
-      if (!moved) break; }
-    if (silent) for (const q of activeQ(S)) S.qseen[q.id] = 1; }
+    S.qready = S.qready || {};
+    if (silent) { for (let guard = 0; guard < QUESTS.length; guard++) { const q = activeQ(S)[0]; if (!q) break; const [h, n] = q.prog(S); if (h < n) break; S.qdone[q.id] = 1; } }   // a fresh tracker on an old save: done ones stay done
+    for (const q of activeQ(S)) { const [h, n] = q.prog(S);
+      if (!S.qseen[q.id]) { S.qseen[q.id] = 1; if (!silent) toast(S, 'new', q.id, t); }
+      if (h >= n && !S.qready[q.id]) { S.qready[q.id] = 1; if (!silent) { toast(S, 'ready', q.id, t); S.ev.push({ k: 'qready', t, x: S.x, y: S.y }); } } } }
   const xpNeed = (L) => Math.floor(K.HERO.base * Math.pow(L, K.HERO.pow));
   const stat = (S, k) => (S.stats && S.stats[k]) || 0;
   const maxHP = (S) => K.HP + K.HERO.per.health * stat(S, 'health');
@@ -687,7 +694,7 @@
           else if (b.id === 'blood') S.blood = S.blood === 'slime' ? 'red' : 'slime';
           else if (b.id === 'sound') S.sound = S.sound === 0 ? 1 : 0; else if (b.id === 'music') S.music = S.music === 0 ? 1 : 0; }
         if (inp.menuKey) S.menu = null; }
-      else if (S.menu === 'quests') { if (inp.click || inp.menuKey || inp.questKey) S.menu = null; }
+      else if (S.menu === 'quests') { if (inp.click && qReady(S) && inRect(inp, QCLAIM)) claimQ(S, t); else if (inp.click || inp.menuKey || inp.questKey) S.menu = null; }
       else if (S.menu === 'hero') { S.heroScroll = Math.max(0, Math.min(heroMaxScroll(), (S.heroScroll || 0) + (inp.scroll || 0) + (inp.wheel || 0) * HERO_STEP));
         for (const b of HERO_ROWS(S)) if (b.vis && inRect(inp, b) && (S.pts || 0) > 0 && stat(S, b.id) < K.HERO.cap) {
           S.stats = S.stats || {}; S.stats[b.id] = stat(S, b.id) + 1; S.pts--; if (b.id === 'health') S.hp += K.HERO.per.health; S.ev.push({ k: 'statup', t, x: S.x, y: S.y, id: b.id }); }
@@ -708,7 +715,7 @@
     if (!S.mapOpen && !S.travel && (tapped(inp, LV_BTN) || inp.heroKey)) { S.menu = 'hero'; S.heroScroll = 0; return S; }
     if (!S.mapOpen && !S.travel && (tapped(inp, BAG_BTN) || inp.bagKey)) { S.menu = 'bag'; S.bagSel = -1; return S; }
     if (!S.mapOpen && !S.travel && buildOn(S) && (tapped(inp, BUILD_BTN) || inp.buildKey)) { S.menu = 'build'; return S; }
-    if (!S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { S.menu = 'quests'; return S; }
+    if (!S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { if (!(inp.click && claimQ(S, t))) S.menu = 'quests'; return S; }   // a finished task: the tap claims it
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
     if (S.mapOpen) { const go = (id) => { S.mapOpen = 0; S.brief = null; S.travel = { to: id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: id }); };
       if (S.brief) {                                                         // the briefing: GO (key 6) or BACK (key 5)
@@ -832,7 +839,7 @@
     const ws = S.built.workshop ? LV.PLOTS.find((p) => p.id === 'workshop') : null;
     const in2 = (id) => BGEO.find((g) => g.plot === id);   // a level-2 building: the NPC works inside it (willy.md §13p)
     if (S.loc === 'farm') for (const n of S.npc) { n.at = null;
-      if (n.k === 'mechanic' && ws) { const g = in2('workshop'); if (g) { const f = g.furn[0]; n.tx = f.x - 20; n.ty = f.y + 42; n.at = f; } else { n.tx = ws.x + 150; n.ty = ws.y + 40; } }
+      if (n.k === 'mechanic' && ws) { const g = in2('workshop'); if (g) { const f = g.furn[0]; n.tx = f.x - 20; n.ty = f.y + 42; n.at = f; } else { n.tx = ws.x + 190; n.ty = ws.y - 10; } }   // beside the workshop, clear of the doghouse plot
       if (n.k === 'doctor' && S.built.hospital) { const g = in2('hospital'); if (g) { const f = g.furn[3]; n.tx = f.x + 60; n.ty = f.y + 30; n.at = g.furn[0]; } else { const hp = LV.PLOTS.find((p) => p.id === 'hospital'); n.tx = hp.x - 150; n.ty = hp.y + 50; } }
       const d = Math.hypot(n.tx - n.x, n.ty - n.y), [wx, wy] = d > 4 ? via(S, n.x, n.y, n.tx, n.ty) : [n.tx, n.ty], dx = wx - n.x, dy = wy - n.y, dw = Math.hypot(dx, dy) || 1;   // round the walls, in by the door
       if (d > 4) { const v = Math.min(dw / DT, K.NPC.walk); n.x += dx / dw * v * DT; n.y += dy / dw * v * DT; n.dist += v * DT; n.sp = v; n.face = Math.sign(dx) || n.face; }
@@ -1042,6 +1049,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, qReady, QCLAIM, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

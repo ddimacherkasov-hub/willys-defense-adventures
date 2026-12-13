@@ -897,15 +897,20 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     if (!ST.mapOpen && !ST.travel && !ST.menu && ST.qdone) { const P = SIM.QUEST_PANEL, x0 = P.x - P.w / 2, act = SIM.activeQ(ST);
       if (act.length) { L.rrect(x0, P.y - P.h / 2, P.w, 22 + act.length * 42, 16, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.55);
         act.forEach((q, i) => { const [h, n] = q.prog(ST), y = P.y - P.h / 2 + 32 + i * 42, fresh = (ST.toasts || []).some((o) => o.id === q.id && o.k === 'new' && GT >= o.t && GT - o.t < 3.5);
+          const rdy = (ST.qready || {})[q.id], pu = 0.5 + 0.5 * Math.sin(GT * 6);
           if (fresh) L.glow(x0 + 26, y, 40, [1, 0.85, 0.35], 0.5 + 0.3 * Math.sin(t * 8), 2.5);
+          if (rdy) { L.glow(x0 + P.w / 2, y, P.w * 0.55, [0.5, 1, 0.4], 0.25 + 0.2 * pu, 2.2); L.rrect(x0 + 4, y - 19, P.w - 8, 38, 14, [0.4, 0.75, 0.3], [0.25, 0.55, 0.2], 0.85); }   // done: claim it
           L.rrect(x0 + 14, y - 12, 24, 24, 6, [1, 0.95, 0.82], [0.8, 0.68, 0.48], 0.95);
-          L.label('qt' + i, T('q_' + q.id), x0 + 50, y, { size: 26, al: 0, col: fresh ? '#ffe27a' : '#fff4d8' });
-          if (n > 1) L.label('qp' + i, h + '/' + n, x0 + P.w - 16, y, { size: 26, al: 1, col: '#9fe6ff' }); }); } }
+          if (rdy) { L.solid(x0 + 19, y - 1, 8, 4, [0.2, 0.5, 0.15], 0.8, 0, 2); L.solid(x0 + 23, y + 4, 14, 4, [0.2, 0.5, 0.15], -0.9, 0, 2); }   // a tick
+          L.label('qt' + i, T('q_' + q.id), x0 + 50, y, { size: 26, al: 0, col: rdy ? '#fffbe8' : fresh ? '#ffe27a' : '#fff4d8' });
+          if (rdy) { const cw2 = L.labelW('qcl', T('claim'), { size: 24 }) + 30, cx3 = x0 + P.w - 12 - cw2;
+            L.rrect(cx3, y - 15, cw2, 30, 15, [1, 0.88, 0.4], [0.9, 0.6, 0.2], 1); L.label('qcl', T('claim'), cx3 + cw2 / 2, y, { size: 24, al: 0.5, col: '#4a2a10' }); }
+          else if (n > 1) L.label('qp' + i, h + '/' + n, x0 + P.w - 16, y, { size: 26, al: 1, col: '#9fe6ff' }); }); } }
     { const o = (ST.toasts || []).find((q) => GT >= q.t && GT - q.t < 3.5), Q = o && SIM.QUESTS.find((q) => q.id === o.id);
-      if (o && Q && !ST.menu && !ST.travel) { const a = GT - o.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.4), dy = -60 * Math.max(0, 1 - a / 0.25), y = 250 + dy, done = o.k === 'done';
-        const sub = done ? T('reward') + ': ' + rewardOf(Q) : T('qi_' + o.id), w = Math.max(560, L.labelW('tsub', sub, { size: 24 }) + 80);
+      if (o && Q && !ST.menu && !ST.travel) { const a = GT - o.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.4), dy = -60 * Math.max(0, 1 - a / 0.25), y = 250 + dy, done = o.k === 'done' || o.k === 'ready', rdy = o.k === 'ready';
+        const sub = rdy ? T('tap_claim') + ': ' + rewardOf(Q) : done ? T('reward') + ': ' + rewardOf(Q) : T('qi_' + o.id), w = Math.max(560, L.labelW('tsub', sub, { size: 24 }) + 80);
         L.shadow(W / 2, y + 62, w / 2, 20, 0.35 * al); L.rrect(W / 2 - w / 2, y - 58, w, 118, 28, done ? [0.85, 1, 0.75] : [1, 0.95, 0.8], done ? [0.55, 0.8, 0.45] : [0.9, 0.78, 0.5], 0.96 * al);
-        L.label('thd', T(done ? 'task_done' : 'new_task'), W / 2, y - 30, { size: 24, al: 0.5, a: al, col: done ? '#2f7a2a' : '#a0521a', out: '#fff4d8' });
+        L.label('thd', T(rdy ? 'task_done' : done ? 'reward_got' : 'new_task'), W / 2, y - 30, { size: 24, al: 0.5, a: al, col: done ? '#2f7a2a' : '#a0521a', out: '#fff4d8' });
         L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
         L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
@@ -921,7 +926,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
           L.label('qli' + i, T('qi_' + q.id), x0 + 36, y + 14, { size: 26, al: 0, col: '#6a4a30', out: '#fff4d8' });
           L.rrect(x0 + 36, y + 46, 560, 20, 10, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 38, y + 48, 556 * Math.min(1, h / n), 16, 8, [0.45, 0.8, 0.35], [0.3, 0.6, 0.22], 1);
           L.label('qlp' + i, h + ' / ' + n, x0 + 620, y + 56, { size: 26, al: 0, col: '#3a2418', out: '#fff4d8' });
-          L.label('qlr' + i, T('reward') + ': ' + rewardOf(q), x0 + 1084, y + 56, { size: 26, al: 1, col: '#a0521a', out: '#fff4d8' }); });
+          L.label('qlr' + i, T('reward') + ': ' + rewardOf(q), x0 + 1084, y + 56, { size: 26, al: 1, col: '#a0521a', out: '#fff4d8' });
+          if ((ST.qready || {})[q.id]) { const B = SIM.QCLAIM; L.glow(B.x, B.y, 170, [0.5, 1, 0.4], 0.3 + 0.15 * Math.sin(GT * 6), 2.2); L.shadow(B.x, B.y + B.h / 2, B.w / 2, 14, 0.35);
+            L.rrect(B.x - B.w / 2, B.y - B.h / 2, B.w, B.h, 26, [0.55, 0.9, 0.4], [0.3, 0.65, 0.22], 1); L.label('qcb', T('claim'), B.x, B.y, { size: 40, al: 0.5, col: '#fffbe8', out: '#24501a' }); } });
         const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]);
         if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
           done.slice(-9).forEach((q, i) => L.label('qd' + i, '• ' + T('q_' + q.id), W / 2 - 520 + (i % 3) * 360, 760 + Math.floor(i / 3) * 50, { size: 26, al: 0, col: '#d8f0c0' })); }
