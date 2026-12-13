@@ -9,3 +9,12 @@
   і `game/live/*.js` (код). Похідні `game/live/assets/` перегенеровуються `prep.py`.
 - Збірка для телефона: `cd game && python3 ../.claude/skills/ref2game/scripts/pack.py --name willys-defense` →
   `game/dist/willys-defense/game/` (статичний сайт з manifest, іконками й офлайн service worker).
+
+## Інші скіли (studioigor, MIT)
+
+- **studioigor** (`.claude/skills/studioigor/`, `/studioigor`) — покроковий процес розробки гри з агентами: ідея, стиль,
+  механіки по одній, плейтести, полірування, реліз; шар гейм-дизайнера. Для нашої гри — як **методика** (плейтести,
+  «чи це весело?», рішення користувача). Код і арт усе одно робимо через ref2game і `willy.md`; не заводимо інший рушій чи стек.
+- **3d-animator** (`.claude/skills/3d-animator/`) — анімація персонажів у 3D (Blender, mocap, ріги, ліпсинк). Наша гра 2.5D
+  з вирізними 2D-рігами, тож звідси беремо **принципи** (вага, удари, телеграфи атак, ноги без ковзання — `references/performance.md`,
+  `locomotion.md`, `procedural.md`), а не Blender-пайплайн.
