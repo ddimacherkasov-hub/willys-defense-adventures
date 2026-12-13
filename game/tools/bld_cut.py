@@ -24,9 +24,9 @@ BLD = {
   'cellar':     dict(ext=dict(L=(120, 700), F=(547, 880), R=(920, 667)), cut=dict(L=(120, 693), F=(600, 873), R=(920, 627), B=(520, 460), door=(0.42, 0.61), rim=(95, 95, 100, 110, 95)),
                      leaf=((253, 447), (400, 513), (400, 787), (253, 727)), hinge='L'),
   'workshop2':  dict(ext=dict(L=(140, 735), F=(530, 942), R=(900, 738)), cut=dict(L=(100, 610), F=(615, 875), R=(935, 610), B=(485, 350), door=(0.6, 0.81), rim=(95, 116, 140, 135, 95)),
-                     leaf=((375, 645), (458, 683), (458, 910), (375, 852)), hinge='R'),
+                     leaf=((375, 645), (458, 683), (458, 910), (375, 852)), hinge='R', upright=1),
   'hospital2':  dict(ext=dict(L=(130, 682), F=(560, 897), R=(920, 662)), cut=dict(L=(100, 605), F=(610, 872), R=(935, 605), B=(490, 352), door=(0.38, 0.6), rim=(95, 120, 115, 132, 90)),
-                     leaf=((292, 515), (405, 565), (405, 780), (292, 730)), hinge='R'),
+                     leaf=((292, 515), (405, 565), (405, 780), (292, 730)), hinge='R', upright=1),
   'trailer':    dict(ext=dict(L=(140, 693), F=(653, 853), R=(913, 627)), cut=dict(L=(140, 693), F=(653, 853), R=(913, 627), B=(460, 400), door=(0.55, 0.74), rim=(170, 170, 170, 210, 200)),
                      leaf=((416, 520), (513, 547), (513, 800), (416, 767)), hinge='R'),
 }
@@ -37,11 +37,20 @@ def affine(src, dst):
     """2x3 matrix M with M·(x, y, 1) = dst for the three src points."""
     A = np.array([[x, y, 1] for x, y in src], float); return np.linalg.solve(A, np.array(dst, float)).T   # rows: x', y'
 
+def upright(src, dst):
+    """like affine(), but walls stay vertical: x' = a·x + b (least squares), y' = c·x + d·y + e (exact)"""
+    X = np.array([[x, 1] for x, y in src], float); ax = np.linalg.lstsq(X, np.array([p[0] for p in dst], float), rcond=None)[0]
+    Y = np.array([[x, y, 1] for x, y in src], float); ay = np.linalg.solve(Y, np.array([p[1] for p in dst], float))
+    return np.array([[ax[0], 0, ax[1]], [ay[0], ay[1], ay[2]]])
+
+def fitm(b, src, dst): return upright(src, dst) if b.get('upright') else affine(src, dst)
+
 def geo(bid):
     """Everything in outside-view px: L, F, R, B, door t (what sim.js needs)."""
     b = BLD[bid]; c = b['cut']; E = b['ext']
     if not c: return dict(L=E['L'], F=E['F'], R=E['R'], B=b['B'], door=b['door'])
-    M = affine([c['L'], c['F'], c['R']], [E['L'], E['F'], E['R']]); B = M @ np.array([*c['B'], 1])
+    M = fitm(b, [c['L'], c['F'], c['R']], [E['L'], E['F'], E['R']]); B = M @ np.array([*c['B'], 1])
+    if b.get('upright'): E = {k: tuple(int(round(v)) for v in M @ np.array([*c[k], 1])) for k in ('L', 'F', 'R')}   # where the fitted cutaway's corners land
     return dict(L=E['L'], F=E['F'], R=E['R'], B=(round(B[0]), round(B[1])), door=c['door'])
 
 def cut(bid):
@@ -57,7 +66,7 @@ def cut(bid):
     m = m.filter(ImageFilter.GaussianBlur(1))
     rim = Image.new('RGBA', room.size, (0, 0, 0, 0)); rim.paste(room, (0, 0), m)
     if b['cut']:   # fit the cutaway (and its rim) onto the outside view
-        E = b['ext']; Mi = affine([E['L'], E['F'], E['R']], [L, F, R])   # output px → cutaway px (PIL wants the inverse map)
+        E = b['ext']; Mi = fitm(b, [E['L'], E['F'], E['R']], [L, F, R]) if not b.get('upright') else np.linalg.inv(np.vstack([upright([L, F, R], [E['L'], E['F'], E['R']]), [0, 0, 1]]))[:2]   # output px → cutaway px (PIL wants the inverse map)
         fit = lambda im: im.transform(im.size, Image.AFFINE, tuple(Mi.flatten()), resample=Image.BICUBIC)
         fit(room).save(f'art/gen/bld_{bid}_in.png'); rim = fit(rim)
     rim.save(f'art/gen/bld_{bid}_rim.png')
