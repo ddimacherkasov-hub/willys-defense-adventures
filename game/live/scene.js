@@ -57,6 +57,10 @@
       if (L.TRACE) { L.joint(o.id, 'hip' + s, P(g.Hh)); L.joint(o.id, 'knee' + s, P(g.Kn)); L.joint(o.id, 'ankle' + s, P(g.An)); } };
     drawLeg(far, true);
     const bodyAt = [hipMid[0], hipMid[1] + drop];
+    /* a second (far) arm, if the drawing had both cut out: drawn behind the body, swinging against the near one */
+    if (R.shR && R.shL) { const sh0 = R.shL, hd0 = R.handL, shW = sub(sh0, hipMid), shP = [hipMid[0] + rot2(shW, lean)[0], bodyAt[1] + rot2(shW, lean)[1]];
+      const dk = o.u; o.u = Object.assign({}, dk, { tint: [0.72, 0.72, 0.8, 0.3] });
+      part('armL', sh0, -(o.arm || 0) * fwd * 0.5 + 0.22 * Math.sin(2 * Math.PI * ph) * run + lean, shP); o.u = dk; }
     part('body', hipMid, lean, bodyAt);
     drawLeg(near, false);
     if (L.TRACE) { const hv = rot2(sub(R.head, hipMid), lean); L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'head', P([bodyAt[0] + hv[0], bodyAt[1] + hv[1]])); L.joint(o.id, 'hip', P(bodyAt)); }
