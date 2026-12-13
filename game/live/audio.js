@@ -77,6 +77,8 @@
     brief: (d) => noise(d, { dur: 0.25, vol: 0.12, type: 'highpass', f0: 2800, a: 0.04 }),
     travel: (d) => { tone(d, { type: 'sawtooth', f0: 45, f1: 90, dur: 1.6, a: 0.2, vol: 0.18, curve: 'lin' }); noise(d, { dur: 1.6, vol: 0.12, type: 'lowpass', f0: 300, f1: 700, a: 0.2 }); },
     need: (d) => notes(d, [330, 247], 0.12, { type: 'square', vol: 0.1, dur: 0.15 }),
+    upgraded: (d) => SND.baseup(d), healed: (d) => notes(d, [659, 784, 1047], 0.08, { type: 'sine', vol: 0.16 }), medmade: (d) => SND.gift(d),
+    fixstart: (d) => { for (let i = 0; i < 3; i++) noise(d, { t: i * 0.09, dur: 0.04, vol: 0.3, f0: 2600, q: 4 }); }, healstart: (d) => SND.heal(d),
     onebuild: (d) => SND.need(d), locked: (d) => SND.need(d), mint: (d) => SND.need(d),
     repaired: (d) => { for (let i = 0; i < 4; i++) noise(d, { t: i * 0.07, dur: 0.03, vol: 0.2, f0: 3000, q: 5 }); notes(d, [1047], 0, { type: 'sine', t: 0.3, vol: 0.14 }); },
     swap: (d) => { noise(d, { dur: 0.04, vol: 0.25, f0: 2000, q: 2 }); noise(d, { t: 0.08, dur: 0.04, vol: 0.2, f0: 1200, q: 2 }); },
