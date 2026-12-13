@@ -374,7 +374,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
       if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300, ub0 = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up);
         if (ub0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, hh) * 1.08), GT - ub0.t0, 5.1)]);   /* under repair: the tarp hides it */
-        else prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);
+        else if (!(V.BLDS || []).some((g) => g.plot === p.id)) prop(p.id, p.x, p.y + 30, hh, hh * 0.7, BV[p.id] ? { building: BV[p.id] } : undefined);   /* level 2: a walk-in building instead */
         { const ub = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up), lv = SIM.blvOf ? SIM.blvOf(ST, p.id) : 1;
           const job = ub ? [(GT - ub.t0) / ub.dur, [1, 0.85, 0.4]] : p.id === 'workshop' && ST.fixJob ? [(GT - ST.fixJob.t0) / ST.fixJob.dur, [0.55, 0.8, 1]] : p.id === 'hospital' && ST.healJob ? [ST.healJob.p / ST.healJob.dur, [0.5, 0.95, 0.5]] : null;
           Y.push([p.y + 60, () => { const bx = sx(p.x) - 80, by = sy(p.y) + 42;   /* at the building's feet, clear of the HUD */

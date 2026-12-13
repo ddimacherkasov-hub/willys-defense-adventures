@@ -139,6 +139,11 @@
       furn: [['fu_workbench', 'R', 0.3, 'f_bench', 52], ['fu_toolcab', 'L', 0.3, 'f_shelf', 32], ['fu_tyres', 'R', 0.78, null, 36], ['fu_barrel', 'L', 0.78, null, 28], ['fu_crates', 'R', 0.6, 'f_shelf', 34]] },
     greenhouse: { s: 0.75, L: [129, 707], F: [587, 927], R: [920, 720], B: [529, 550], door: [0.38, 0.63], hinge: 'R',
       furn: [['fu_potting', 'R', 0.35, 'f_hay', 48], ['fu_potting', 'L', 0.45, 'f_hay', 48], ['fu_barrel', 'R', 0.82, null, 28], ['fu_crates', 'L', 0.88, 'f_shelf', 34]] },
+    /* level-2 base buildings (willy.md §13p): the workshop becomes a garage-workshop, the hospital a small infirmary; both walk-in */
+    workshop2: { s: 0.6, L: [140, 735], F: [530, 942], R: [900, 738], B: [568, 535], door: [0.6, 0.81], hinge: 'R', base: 'workshop',
+      furn: [['fu_workbench', 'R', 0.35, null, 52], ['fu_toolcab', 'L', 0.3, null, 32], ['fu_wallshelf', 'L', 0.65, null, 30], ['fu_tyres', 'R', 0.8, null, 36], ['fu_barrel', 'C', [0.85, 0.2], null, 28]] },
+    hospital2: { s: 0.6, L: [130, 682], F: [560, 897], R: [920, 662], B: [549, 457], door: [0.38, 0.6], hinge: 'R', base: 'hospital',
+      furn: [['fu_bed', 'R', 0.3, null, 60], ['fu_bed', 'R', 0.72, null, 60], ['fu_cupboard', 'L', 0.28, null, 40], ['fu_table', 'C', [0.45, 0.62], null, 40]] },
     trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
       furn: [['fu_bed', 'R', 0.55, 'f_bed', 60], ['fu_cupboard', 'L', 0.35, 'f_cupboard', 40], ['fu_table', 'C', [0.32, 0.55], 'f_table', 44], ['fu_chair', 'C', [0.4, 0.66], null, 18]] } };
   const BLDS = [{ id: 'house', x: 4750, y: 1500 }, { id: 'coop', x: 5450, y: 2250 }, { id: 'toolshed', x: 4600, y: 2350 }, { id: 'cellar', x: 5600, y: 1050 },
@@ -151,18 +156,20 @@
     let p; if (wall === 'C') p = [B[0] + (A.R[0] - B[0]) * u[0] + (A.L[0] - B[0]) * u[1], B[1] + (A.R[1] - B[1]) * u[0] + (A.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
     else { const end = wall === 'L' ? A.L : A.R, inward = unit(end, A.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
     const q = w(p); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' ? 1 : 0, ty, r: r * s }; };
-  const BGEO = BLDS.filter((b) => BLD_ART[b.id]).map((b) => { const A = BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
+  const mkGeo = (b) => { const A = BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
     const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], lf = Math.hypot(F[0] - L[0], F[1] - L[1]), dm = (A.door[0] + A.door[1]) / 2, dh = Math.max((A.door[1] - A.door[0]) / 2, 50 / lf), d0 = lerp2(L, F, dm - dh), d1 = lerp2(L, F, dm + dh);   // the doorway: at least 100 wide to walk through
     return { id: b.id, A, s, x: b.x, y: b.y, w, L, F, R, B, d0, d1, door: lerp2(L, F, (A.door[0] + A.door[1]) / 2),
-      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)) }; });
+      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)) }; };
+  const BGEO = BLDS.filter((b) => BLD_ART[b.id]).map(mkGeo);
   const inQuad = (P, x, y) => { let sg = 0; for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
     if (!c) continue; if (sg && Math.sign(c) !== sg) return false; sg = Math.sign(c); } return true; };
   const inBld = (x, y) => BGEO.findIndex((g) => inQuad([g.L, g.F, g.R, g.B], x, y));   // which building a point is inside (-1: none)
   /* the walls of the walk-in buildings block sight, hits and bullets; walkers go round to the door (willy.md §13p) */
-  for (const g of BGEO) { const c = [(g.L[0] + g.F[0] + g.R[0] + g.B[0]) / 4, (g.L[1] + g.F[1] + g.R[1] + g.B[1]) / 4], e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]);
+  const geoWay = (g) => { const c = [(g.L[0] + g.F[0] + g.R[0] + g.B[0]) / 4, (g.L[1] + g.F[1] + g.R[1] + g.B[1]) / 4], e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]);
     let n = [e[1] / d, -e[0] / d]; if ((g.door[0] - c[0]) * n[0] + (g.door[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
     g.out = [g.door[0] + n[0] * 70, g.door[1] + n[1] * 70]; g.inn = [g.door[0] - n[0] * 70, g.door[1] - n[1] * 70];
-    g.corners = [g.L, g.F, g.R, g.B].map((p) => { const v = [p[0] - c[0], p[1] - c[1]], m = Math.hypot(v[0], v[1]); return [p[0] + v[0] / m * 75, p[1] + v[1] / m * 75]; }); }
+    g.corners = [g.L, g.F, g.R, g.B].map((p) => { const v = [p[0] - c[0], p[1] - c[1]], m = Math.hypot(v[0], v[1]); return [p[0] + v[0] / m * 75, p[1] + v[1] / m * 75]; }); };
+  BGEO.forEach(geoWay);
   const wallHit = (g, x1, y1, x2, y2) => g.walls.some(([a, b]) => segHit(a[0], a[1], b[0], b[1], x1, y1, x2, y2));
   const wallBetween = (S, x1, y1, x2, y2) => S.loc === 'farm' && BGEO.some((g) => wallHit(g, x1, y1, x2, y2));
   /* where a walker at x,y heads for, to reach gx,gy: straight there, or the next step round a building and through its door */
@@ -175,9 +182,20 @@
       for (let v = 0; v < N; v++) if (!done[v] && !wallHit(g, P[u][0], P[u][1], P[v][0], P[v][1])) { const nd = dist[u] + Math.hypot(P[v][0] - P[u][0], P[v][1] - P[u][1]); if (nd < dist[v]) { dist[v] = nd; prev[v] = u; } } }
     if (prev[N - 1] < 0) return goal; const way = []; for (let v = N - 1; v > 0; v = prev[v]) way.unshift(v);
     for (const v of way) if (Math.hypot(P[v][0] - x, P[v][1] - y) > 20) return P[v]; return goal; };
-  for (const g of BGEO) { for (const [a, b] of g.walls) { const P = fencePoly({ a, b, i: -1 }, 11); delete P.fence; delete P.gate; SOLIDS.push(P); }
-    for (const c of [g.L, g.F, g.R, g.B, g.d0, g.d1]) SOLIDS.push({ x: c[0], y: c[1], r: 13 });   // walls with a doorway, posts at the corners
-    for (const f of g.furn) if (f.r) SOLIDS.push({ x: f.x, y: f.y - f.r * 0.5, r: f.r }); }   // furniture stands in the way
+  const geoSolids = (g, dyn, into = SOLIDS) => { const out = [];
+    for (const [a, b] of g.walls) { const P = fencePoly({ a, b, i: -1 }, 11); delete P.fence; delete P.gate; out.push(P); }
+    for (const c of [g.L, g.F, g.R, g.B, g.d0, g.d1]) out.push({ x: c[0], y: c[1], r: 13 });   // walls with a doorway, posts at the corners
+    for (const f of g.furn) if (f.r) out.push({ x: f.x, y: f.y - f.r * 0.5, r: f.r });   // furniture stands in the way
+    for (const o of out) { if (dyn) o.dyn = 1; into.push(o); } };
+  BGEO.forEach((g) => geoSolids(g));
+  /* level-2 base buildings stand where their plot is (S.plotPos) and appear when the upgrade is done: built into BGEO / SOLIDS on the fly */
+  let DYNKEY = '';
+  const syncDyn = (S, plots) => { const want = S.loc === 'farm' ? plots.filter((p) => S.built[p.id] && ((S.blv || {})[p.id] || 1) >= 2 && BLD_ART[p.id + '2'] && !(S.buildT || []).some((b) => b.id === p.id && b.up)) : [];
+    const key = want.map((p) => p.id + p.x + ',' + p.y).join('|'); if (key === DYNKEY) return; DYNKEY = key;
+    for (let i = BGEO.length - 1; i >= 0; i--) if (BGEO[i].dyn) BGEO.splice(i, 1);
+    const SO = LOCS.farm.SOLIDS; for (let i = SO.length - 1; i >= 0; i--) if (SO[i].dyn) SO.splice(i, 1);
+    for (const p of want) { const A = BLD_ART[p.id + '2'], mx = (A.L[0] + A.R[0]) / 2, my = (A.L[1] + A.R[1]) / 2;   // the footprint's middle on the plot
+      const g = mkGeo({ id: p.id + '2', x: p.x + (A.F[0] - mx) * A.s, y: p.y + 20 + (A.F[1] - my) * A.s }); g.dyn = 1; g.plot = p.id; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); } };
   { const [x, y] = WATER_TOWER; SOLIDS.push({ poly: [[x - 200, y - 101], [x, y + 12], [x + 200, y - 101], [x, y - 210]] }); }   // the water tower: its four legs and the bracing between them
   /* the farm's new half (willy.md §13p): dirt paths between the buildings, the cornfield, trees, rocks, bushes and litter.
      Appended after the old decor, so saved CLEAR indices (S.clean) still point at the same things. */
@@ -583,7 +601,8 @@
       if (S.cont) for (let i = S.cont.length; i < FARM.CONT.length; i++) S.cont.push(mkCont({ CONT: [FARM.CONT[i]] })[0]); }
     if (S.splats && S.splats.length && (t - S.splats[0][2] > K.SPLAT || S.splats.some((q) => q[2] > t))) S.splats = S.splats.filter((q) => q[2] <= t && t - q[2] <= K.SPLAT);
     if (LV === FARM) for (const p of FARM.PLOTS) { const q = S.plotPos && S.plotPos[p.id]; p.x = q ? q[0] : p.x0; p.y = q ? q[1] : p.y0; }
-    EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id] && !p.flat).map((p) => ({ x: p.x, y: p.y - 10, r: p.r || 85 })) : [];
+    if (LV === FARM) syncDyn(S, FARM.PLOTS);
+    EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id] && !p.flat && !BGEO.some((g) => g.plot === p.id)).map((p) => ({ x: p.x, y: p.y - 10, r: p.r || 85 })) : [];
     if (S.loc === 'farm' && S.fence) LV.FENCE.forEach((f, i) => { if (S.fence[i] && S.fence[i].hp > 0) EXTRA.push(fencePoly(f)); });   // standing fence sections block everyone
     if (LV.CONT.length && S.cont) LV.CONT.forEach(([type, x, y], i) => { if (S.cont[i] && !CT(type).furn && (S.cont[i].brokeT < 0 || CT(type).search)) EXTRA.push({ x, y: y - 8, r: CT(type).r }); });   // intact containers and cars block the way
     if (S.travel) { const a = t - S.travel.t0;                             // loading screen: the world waits
@@ -737,11 +756,13 @@
         S.introF = f || null; S.introT = t + INTRO_GAP; } }
     if (S.introF && t > S.introT + 1.5) S.introF = null;
     const ws = S.built.workshop ? LV.PLOTS.find((p) => p.id === 'workshop') : null;
-    if (S.loc === 'farm') for (const n of S.npc) { if (n.k === 'mechanic' && ws) { n.tx = ws.x + 150; n.ty = ws.y + 40; }
-      if (n.k === 'doctor' && S.built.hospital) { const hp = LV.PLOTS.find((p) => p.id === 'hospital'); n.tx = hp.x - 150; n.ty = hp.y + 50; }
-      const dx = n.tx - n.x, dy = n.ty - n.y, d = Math.hypot(dx, dy);
-      if (d > 4) { const v = Math.min(d / DT, K.NPC.walk); n.x += dx / d * v * DT; n.y += dy / d * v * DT; n.dist += v * DT; n.sp = v; n.face = Math.sign(dx) || n.face; }
-      else { n.sp = 0; n.face = Math.sign(S.x - n.x) || n.face; }
+    const in2 = (id) => BGEO.find((g) => g.plot === id);   // a level-2 building: the NPC works inside it (willy.md §13p)
+    if (S.loc === 'farm') for (const n of S.npc) { n.at = null;
+      if (n.k === 'mechanic' && ws) { const g = in2('workshop'); if (g) { const f = g.furn[0]; n.tx = f.x - 20; n.ty = f.y + 42; n.at = f; } else { n.tx = ws.x + 150; n.ty = ws.y + 40; } }
+      if (n.k === 'doctor' && S.built.hospital) { const g = in2('hospital'); if (g) { const f = g.furn[3]; n.tx = f.x + 60; n.ty = f.y + 30; n.at = g.furn[0]; } else { const hp = LV.PLOTS.find((p) => p.id === 'hospital'); n.tx = hp.x - 150; n.ty = hp.y + 50; } }
+      const d = Math.hypot(n.tx - n.x, n.ty - n.y), [wx, wy] = d > 4 ? via(S, n.x, n.y, n.tx, n.ty) : [n.tx, n.ty], dx = wx - n.x, dy = wy - n.y, dw = Math.hypot(dx, dy) || 1;   // round the walls, in by the door
+      if (d > 4) { const v = Math.min(dw / DT, K.NPC.walk); n.x += dx / dw * v * DT; n.y += dy / dw * v * DT; n.dist += v * DT; n.sp = v; n.face = Math.sign(dx) || n.face; }
+      else { n.sp = 0; n.face = n.at && Math.hypot(S.x - n.x, S.y - n.y) > 260 ? Math.sign(n.at.x - n.x) || n.face : Math.sign(S.x - n.x) || n.face; }   // at work: faces the bench / the beds
       const near = !down && d <= 4 && Math.hypot(S.x - n.x, (S.y - n.y) * 1.2) < K.NPC.near;
       if (!near) continue;
       if (n.k === 'doctor' && S.hp < maxHP(S) && !S.built.hospital) {   // before the hospital Doc patches you up on the spot
