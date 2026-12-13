@@ -373,9 +373,9 @@
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
         Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);
         if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
-        Y.push([p.y + 31, () => {
-          if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) - 150, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);
-            L.rrect(sx(p.x) - 77, sy(p.y) - 147, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
+        Y.push([p.y + 60, () => {
+          if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);   /* at the site's feet, not across the tarp */
+            L.rrect(sx(p.x) - 77, sy(p.y) + 45, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
     // the cornfield (willy.md §13p): tall stalks sway; whoever walks in them is hidden, the hero's own clump turns see-through
     if (V.CORN) V.CORN.forEach(([x, y, k], i) => { if (!on(x, y, 300)) return; const h = 250 * k, near = Math.abs(ST.x - x) < 90 && ST.y < y + 10 && ST.y > y - 200;
       Y.push([y, () => base('corn', x, y, h, { flip: i % 2 === 1, u: { alpha: near ? 0.45 : 1, sway: [0.012, 3, L.ph(t, 2.1, i), 1] } })]); });

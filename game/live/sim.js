@@ -43,7 +43,7 @@
   const NPCS = [{ k: 'doctor', rig: 'npc_doctor', x: 690, y: 790, tx: 600, ty: 905 }, { k: 'mechanic', rig: 'npc_mechanic', x: 770, y: 805, tx: 860, ty: 935 }];
   const BARN = { x: 520, y: 760, w: 640, h: 300 };                     // footprint rect (ground), drawn upward
   const BALES = [[3100, 800], [2600, 2200], [3600, 1900]];   // the bales by the hospital and the fence corner are gone (they were in the way)
-  const TRACTOR = [[1700, 760]];
+  const TRACTOR = [[1960, 720]];   // clear of the hospital plot
   const ROCKS = [[2350, 1250, 1.0], [900, 2150, 0.9], [3350, 1350, 1.1], [3900, 700, 0.9]];
   const TREES = [[300, 1900, 1.1], [1500, 2350, 1.0], [2900, 450, 1.2], [3950, 2400, 1.0], [2200, 500, 1.0]];
   const GAS = [[1650, 1250], [2750, 1500], [3300, 2050], [2100, 2050]];
@@ -66,10 +66,10 @@
   for (let i = 12; i < 14; i++) DECOR.push([i % 3 === 2 ? 'fence_broken' : (i % 2 ? 'fence2' : 'fence'), 150 + i * 150, 560, 0.42, 0]);   // the old yard fence east of the base (the base's own fence is built: FENCE)
   for (let i = 0; i < 10; i++) DECOR.push([i % 4 === 1 ? 'fence_broken' : 'fence', 2500 + i * 150, 2520, 0.42, 0]);
   [[1100, 600], [2050, 620], [3800, 980], [250, 2450], [3550, 2550]].forEach(([x, y]) => DECOR.push(['sunflowers', x, y, 0.45, 0]));
-  [[1050, 1050], [2950, 1250], [3750, 2300]].forEach(([x, y]) => DECOR.push(['pumpkins', x, y, 0.5, 0]));
+  [[2150, 1300], [2950, 1250], [3750, 2300]].forEach(([x, y]) => DECOR.push(['pumpkins', x, y, 0.5, 0]));
   [[450, 1150], [2500, 600], [1250, 2500], [3950, 1650], [2050, 2450]].forEach(([x, y], i) => DECOR.push([i % 2 ? 'bush2' : 'bush', x, y, 0.42, i % 2]));
-  [[1550, 1100], [2600, 1350], [3300, 1700]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
-  [[1200, 1200], [1700, 1000], [2900, 2100], [600, 1800], [3500, 800]].forEach(([x, y], i) => { const n = ['crate', 'bucket', 'feed_sack', 'crate', 'bucket'][i];
+  [[1880, 1270], [2600, 1350], [3300, 1700]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
+  [[1450, 1230], [1850, 1050], [2900, 2100], [600, 1800], [3500, 800]].forEach(([x, y], i) => { const n = ['crate', 'bucket', 'feed_sack', 'crate', 'bucket'][i];
     DECOR.push([n, x, y, { crate: 0.32, bucket: 0.2, feed_sack: 0.25 }[n], i % 2]); });
   // standing decor blocks the way like rocks and trees (willy.md: crates, buckets, sacks, lamp posts, bushes)
   const BLOCK = { crate: 40, bucket: 24, feed_sack: 28, lamp_post: 14, bush: 42, bush2: 44 };
