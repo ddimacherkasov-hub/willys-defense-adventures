@@ -14,7 +14,7 @@ const tier = (id) => SIM.LOCS[id].tier;
 // one boss per raid location, the right one, HP = 15 shamblers × the tier
 for (const id of Object.keys(WHO)) { const S = at(id), bs = S.z.filter((z) => z.boss);
   ok(bs.length === 1 && bs[0].t === WHO[id], id + ': one boss, ' + (bs[0] || {}).t);
-  const hp = 360 * Math.pow(1.35, tier(id) - 1); ok(Math.abs(bs[0].hp - hp) < 1e-6, id + ': boss HP ' + bs[0].hp.toFixed(0) + ' (15 shamblers × tier)'); }
+  const hp = 360 * (1 + 0.25 * (tier(id) - 1)); ok(Math.abs(bs[0].hp - hp) < 1e-6, id + ': boss HP ' + bs[0].hp.toFixed(0) + ' (15 shamblers, +25 % per tier)'); }
 // it doesn't change the CLEARED numbers or the map locks
 { const S = at('suburb'), info = SIM.raidInfo(S, 'suburb');
   ok(info.total === SIM.LOCS.suburb.ZS.length && info.alive === SIM.LOCS.suburb.ZS.length, 'the boss is not in the zombie count (' + info.alive + ' / ' + info.total + ')');
@@ -46,11 +46,11 @@ for (const id of Object.keys(WHO)) { const [S, b] = solo(id, 160, 0); const hp0 
   ok(th, 'Mister Neighbor throws a gas can at a hero 450 away'); ok(h1v >= 14 && h2 === 0, 'it hurts a hero who stays (−' + h1v + '), not one who walks off (−' + h2 + ')'); }
 // Bongo calls crawlers: they rise around the hero, don't count, drop nothing; at most 4 alive
 { const [S, b] = solo('park', 400, 0); run(S, 3); const ms = S.z.filter((z) => z.minion);
-  ok(ms.length === 3 && ms.every((z) => z.t === 'crawler'), 'Bongo calls 3 crawlers (' + ms.length + ')');
+  ok(ms.length === 2 && ms.every((z) => z.t === 'crawler'), 'Bongo calls 2 crawlers (' + ms.length + ')');
   ok(SIM.raidInfo(S, 'park').total === SIM.LOCS.park.ZS.length, 'they are not in the zombie count');
   const n0 = S.loot.length; ms.forEach((z) => { z.hp = 0.5; }); for (let i = 0; i < 120 * 3 && ms.some((z) => z.deadT < 0); i++) SIM.step(S, { fire: 1 });
   ok(ms.every((z) => z.deadT >= 0) && S.loot.filter((l) => l.k !== 'coin' || true).length === n0, 'shot dead, they drop nothing (' + (S.loot.length - n0) + ' items)');
-  S.hp = 100; run(S, 20, (S) => { S.hp = 100; return {}; }); ok(S.z.filter((z) => z.minion && z.deadT < 0).length <= 4, 'never more than 4 alive (' + S.z.filter((z) => z.minion && z.deadT < 0).length + ')'); }
+  S.hp = 100; run(S, 20, (S) => { S.hp = 100; return {}; }); ok(S.z.filter((z) => z.minion && z.deadT < 0).length <= 3, 'never more than 3 alive (' + S.z.filter((z) => z.minion && z.deadT < 0).length + ')'); }
 // the leash: the hero runs far, the boss walks back home and keeps its wounds
 { const [S, b] = solo('suburb', 300, 0); run(S, 0.5); b.hp -= 100; const hp = b.hp; S.x -= 2200; run(S, 15, (S) => { S.hp = 100; return {}; });
   ok(Math.hypot(b.x - b.hx, b.y - b.hy) < 60 && b.m === 'idle', 'the hero ran off: the boss is back by the stash (' + b.m + ')'); ok(b.hp === hp, 'it did not heal (' + b.hp.toFixed(0) + ')'); }

@@ -137,6 +137,8 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
   S.render = (t) => {
     const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc;
     let shk = 0;
+    const bossStepPh = (z) => (z.dist / 75) % 1;   // a boss's heavy step: every 75 px of walking (willy.md §13j 6g)
+    for (const z of ST.z || []) if (z.boss && z.deadT < 0 && (z.m === 'chase' || z.m === 'home') && Math.hypot(z.x - ST.x, z.y - ST.y) < 800 && bossStepPh(z) < 0.12) shk = Math.max(shk, 3 * (1 - bossStepPh(z) / 0.12));
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue;
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
       if (e.k === 'bboom' && a < 0.4) shk = Math.max(shk, 10 * (1 - a / 0.4) ** 2);
@@ -270,14 +272,19 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
-    const ZRIG = { runner: 'z_runner', fatty: 'z_fatty', spitter: 'z_spitter', crawler: 'z_crawler', stalker: 'z_stalker', neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo' };
-    const LOCALS = { suburb: ['z_mailman', 'z_housewife'], gas: ['z_mechanic', 'z_clerk'], industrial: ['z_worker'], park: ['z_clown', 'z_mascot'] };
-    const zRig = (z) => { const r = ZRIG[z.t]; if (r && RIGS[r]) return r; const lc = LOCALS[ST.loc]; if (lc && z.kind < 3 && RIGS[lc[z.kind % lc.length]]) return lc[z.kind % lc.length]; return ZN[z.kind]; };
+    const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
+      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo' };   /* two looks per type (willy.md §13j 6g) */
+    const LOCALS = { suburb: ['z_mailman', 'z_housewife', 'z_jogger', 'z_pizza'], gas: ['z_mechanic', 'z_clerk', 'z_biker', 'z_carwash'],
+      industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'] };   /* 3–4 locals per location, plus the farm's five now and then */
+    const pickR = (a, i) => Array.isArray(a) ? a[i % a.length] : a;
+    const ownRig = (n, ty) => [].concat(ZRIG[ty] || []).includes(n) || n.startsWith('z_') && !ZN.includes(n);   // drawn from its own art: no placeholder tint
+    const zRig = (z) => { const r = pickR(ZRIG[z.t], z.i); if (r && RIGS[r]) return r; const lc = LOCALS[ST.loc]; if (lc) { const k = z.i % (lc.length + 1); if (k < lc.length && RIGS[lc[k]]) return lc[k]; } return ZN[z.kind]; };
     const ZTINT = { runner: [1, 0.55, 0.45, 0.22], fatty: [0.72, 0.95, 0.4, 0.3], spitter: [0.78, 0.5, 0.98, 0.3], crawler: [0.62, 0.55, 0.42, 0.28],
       neighbor: [1, 0.62, 0.4, 0.45], trucker: [0.45, 0.62, 1, 0.45], foreman: [1, 0.82, 0.15, 0.45], bongo: [1, 0.35, 0.82, 0.5] };   // bosses: until their art (6f)
     for (const z of ST.z) {
       const dead = z.deadT >= 0, da = dead ? GT - z.deadT : 0; if (dead && da > 1.2) continue; if (!on(z.x, z.y)) continue;
-      const T = SIM.ztOf ? SIM.ztOf(z) : SIM.K.Z, ty = z.t || 'shambler', look = T.look || 1;
+      const T = SIM.ztOf ? SIM.ztOf(z) : SIM.K.Z, ty = z.t || 'shambler', look = (T.look || 1) * (z.boss ? 1 : 0.96 + 0.16 * rnd(z.i, 3.3));   // every zombie its own height (−4 %…+12 %: shorter legs would snap the knees)
+      const VT = [[0.72, 0.92, 0.5], [0.72, 0.6, 0.9], [0.62, 0.66, 0.62], [0.9, 0.82, 0.45], [0.6, 0.8, 0.85]], vt = VT[z.i % 5].concat(0.08 + 0.1 * rnd(z.i, 7.7));   // and its own skin tone
       if (z.m === 'under') { actor(z.x, z.y - 20, () => { const x = sx(z.x), y = sy(z.y);   /* a crawler waits: a low mound of dug-up earth */
         L.shadow(x, y, 36, 11, 0.35); for (let j = 0; j < 4; j++) L.puff(x - 24 + j * 16, y - 4 - 3 * Math.sin(j * 2.1 + z.i), 14 + 4 * rnd(z.i, j), [0.42, 0.33, 0.22], 0.75, z.i + j); }); continue; }
       actor(z.x, z.y, () => {
@@ -285,14 +292,21 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         const WU = z.boss && z.atk ? T.atk[z.atk.j].windup : T.windup, wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / WU) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
         const rise = z.m === 'rise' ? Math.min(1, (GT - z.t0) / T.rise) : 1;   // a crawler coming out of the ground
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
+        if (z.boss && !dead) { const pu = 0.5 + 0.5 * Math.sin(GT * 3.2 + z.i);   /* a boss stands in a pulsing red aura (willy.md §13j 6g) */
+          L.glow(x, y - 10, 150 + 20 * pu, [1, 0.2, 0.1], 0.28 + 0.12 * pu, 2); L.ring(x, y, (96 + 8 * pu) / 0.85, (36 + 3 * pu) / 0.85, [1, 0.3, 0.15], 0.55 + 0.25 * pu, 0.07); }
         L.shadow(x + 4, y + 1, 40 * look, 13 * look, 0.58 * (1 - sink)); L.shadow(x + 2, y + 1, 24 * look, 7 * look, 0.55 * (1 - sink));
         const lurch = 0.06 * Math.sin(z.dist / 60 * Math.PI) * walk, crawl = ty === 'crawler' ? z.face * -1.2 : 0, dash = ty === 'runner' ? 0.2 * walk : 0;
-        L.inked(() => rig(n, x, y + 30 * sink + (crawl ? 10 : 0), H0, z.face, { p: z.dist / cycOf(n, ZCYC), run: walk, cyc: cycOf(n, ZCYC), lift: 0.035,
+        const zc = cycOf(n, ZCYC) * Math.max(1, H0 / 132);   // taller zombies and bosses take longer strides (smaller ones keep the usual)
+        L.inked(() => rig(n, x, y + 30 * sink + (crawl ? 10 : 0), H0, z.face, { p: z.dist / zc, run: walk, cyc: zc, lift: 0.035,
           lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch + dash, fall: dead ? z.face * -1.35 * fall : crawl,
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
-          u: { tint: hit ? [1, 1, 1, 0.75] : (n === ZRIG[ty] ? [1, 1, 1, 0] : ZTINT[ty] || [1, 1, 1, 0]), alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
+          u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: 1 - sink }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
         if (wind > 0 && ty !== 'spitter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
+        if (z.boss && !dead && walk > 0 && bossStepPh(z) < 0.15) { const q = bossStepPh(z) / 0.15; for (let j = 0; j < 3; j++) L.puff(x + (j - 1) * 34, y - 6 - 10 * q, 22 + 20 * q, DUST, 0.55 * (1 - q), Math.floor(z.dist / 75) + j); }   // heavy steps
+        if (z.boss && !dead && (z.m === 'idle' || z.m === 'home')) { const cy = y - H0 - 46 + 6 * Math.sin(GT * 3 + z.i);   /* a red crown over a boss that hasn't seen you yet */
+          L.glow(x, cy, 46, [1, 0.3, 0.2], 0.5, 2.5); L.rrect(x - 26, cy - 4, 52, 16, 5, [0.95, 0.25, 0.18], [0.7, 0.1, 0.08], 1);
+          for (const dx of [-20, 0, 20]) L.solid(x + dx - 7, cy - (dx ? 18 : 26), 14, dx ? 16 : 24, [0.95, 0.25, 0.18], 0, 0, 0, 1); }
         if (z.m === 'inv' && !dead) { const a = GT - z.t0, pop = Math.min(1, a / 0.18), fade = z.lt ? Math.max(0, 1 - (GT - z.lt) / 2.5) : 1;   // heard a noise: a "?" over the head (willy.md §13j 6c)
           L.label('zq', '?', x + z.face * 6, y - (ty === 'crawler' ? 90 : 172 * look) - 14 * pop - 4 * Math.sin(GT * 5 + z.i), { size: 46, al: 0.5, a: pop * (0.35 + 0.65 * fade), col: '#ffe08a', out: '#3a2418' }); }
         if (z.m === 'rise') for (let j = 0; j < 5; j++) L.puff(x + (rnd(z.i, j) - 0.5) * 80, y - 10 - 30 * rise * rnd(z.i, j + 7), 18 + 20 * rise, DUST, 0.7 * (1 - rise * 0.6), z.i + j);
@@ -963,7 +977,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     // zombie walk cycle: the hero waits inside zombie 0's aggro radius; one cycle = 150 px at its speed
     const s2 = run(5, () => ({})); const z0 = s2.z[0], ZN0 = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'][z0.kind]; s2.x = z0.x - 420; s2.y = z0.y; s2.cam = [s2.x - W / 2 + 200, s2.y - H / 2];
     for (let i = 0; i < 60; i++) SIM.step(s2, {});
-    const zw = [], zs = SIM.K.Z.speed * (0.85 + 0.3 * (Math.sin(0 * 127.1 + 311.7) * 43758.5453 % 1 + 1) % 1), zper = 2, zn = Math.round(cycOf(ZN0, ZCYC) / zs / SIM.DT / 2), zcam = s2.cam.slice();
+    const zw = [], zs = SIM.K.Z.speed * (0.85 + 0.3 * (Math.sin(0 * 127.1 + 311.7) * 43758.5453 % 1 + 1) % 1), zper = 2, zk = Math.max(1, 0.96 + 0.16 * L.rnd(z0.i, 3.3)), zn = Math.round(cycOf(ZN0, ZCYC) * zk / zs / SIM.DT / 2), zcam = s2.cam.slice();
     for (let i = 0; i < zn; i++) { zw.push(Object.assign(clone(s2), { cam: zcam })); for (let k = 0; k < zper; k++) SIM.step(s2, {}); }
     /* raids (willy.md §13j): each location on arrival, a container breaking, a car search, the map with locks */
     const raid = (id) => { const s = run(10, () => ({})); s.t += 30; s.clearT = 0; s.travel = { to: id, t0: s.t }; for (let i = 0; i < 120 * 2.6; i++) SIM.step(s, {}); s.toasts = []; return s; };   /* no task toasts: they belong to the farm story, not to these raid frames */
@@ -1026,7 +1040,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
     return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ...bossQA, ...(bdown ? [['boss_down', bdown]] : []), ...(rw ? [['rescue_wait', rw], ['rescue_follow', rf], ['farm_rescued', farmR]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
       cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
-      cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
+      cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) * zk / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };
   };
 })();
