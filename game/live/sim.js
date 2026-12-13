@@ -10,6 +10,7 @@
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
     GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 300 },
     SG: { dmg: 9, pellets: 6, spread: 0.3, rate: 1.1, range: 380, speed: 1500, kb: 140, mag: 2, reload: 1.5, wear: 200 },   // shotgun: shells are a stock (willy.md §13g)
+    BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 2, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 } },   // workshop prices (willy.md §13h)
     NPC: { near: 170, walk: 110, heal: 12, repair: 0.05, gift: 10, make: 6, makeT: 45 },
     BAT: { dmg: 16, reach: 95, cd: 0.75, wind: 0.12, swing: 0.3, kb: 420, wear: 150 },   // auto melee when a zombie is close (willy.md §8a)   // pistol: endless reserve (willy.md §8a)
@@ -82,7 +83,11 @@
       let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); V.SOLIDS.push({ poly: P }); V.truckFlip = f < 0 ? 1 : 0; }
     return V; };
   const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BARN, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
-    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], PLOTS: [{ id: 'workshop', x: 290, y: 960, cost: { plank: 5, scrap: 3, nail: 3 } }] });
+    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], PLOTS: [{ id: 'workshop', x: 290, y: 960, lv: 1, cost: { plank: 5, scrap: 3, nail: 3 } },
+      { id: 'hospital', x: 1510, y: 880, lv: 1, cost: { plank: 4, nail: 2, cloth: 3 } },
+      { id: 'garden', x: 980, y: 1130, lv: 1, flat: 1, cost: { plank: 3, nail: 1 } },
+      { id: 'house', x: 1180, y: 1430, lv: 2, cost: { plank: 5, nail: 3, cloth: 1 } },
+      { id: 'doghouse', x: 560, y: 1110, lv: 2, r: 40, cost: { plank: 2, nail: 1 } }] });   // base plots (willy.md §13h, §13j)
   const LOCS = { farm: FARM };
   if (typeof window === 'undefined' && typeof require === 'function') {   // node (qa, pack): load every live/loc_*.js next to this file
     try { const fs = require('fs'), path = require('path'); for (const f of fs.readdirSync(__dirname)) if (/^loc_\w+\.js$/.test(f)) require(path.join(__dirname, f)); } catch (e) { /* no files */ } }
@@ -109,7 +114,7 @@
   const mkZ = (z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0, kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 });
   function create(loc) {
     const V = LOCS[loc] || FARM, START = V.START; LV = V;
-    return { loc: V.id, menu: null, blood: 'red', bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: null, mapOpen: 0, travel: null, away: {}, ctx: null,
+    return { loc: V.id, menu: null, blood: 'red', baseLv: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, buildT: null, mapOpen: 0, travel: null, away: {}, ctx: null,
       t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
       hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
@@ -124,7 +129,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'away', 'kills', 'med', 'food', 'lid']) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'away', 'kills', 'med', 'food', 'lid', 'baseLv', 'garden', 'blood']) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -198,7 +203,7 @@
   function step(S, inp) {
     const t = S.t + DT;
     LV = LOCS[S.loc] || FARM;
-    EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id]).map((p) => ({ x: p.x, y: p.y - 10, r: 85 })) : [];
+    EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id] && !p.flat).map((p) => ({ x: p.x, y: p.y - 10, r: p.r || 85 })) : [];
     if (S.travel) { const a = t - S.travel.t0;                             // loading screen: the world waits
       if (!S.travel.done && a >= 1.0) { S.travel.done = 1; enterLoc(S, S.travel.to); }
       if (a >= 2.4) S.travel = null; S.t = t; S.steps++; return S; }
@@ -290,6 +295,7 @@
       else say(S, t, e.who, e.key); }
     const ws = S.built.workshop ? LV.PLOTS.find((p) => p.id === 'workshop') : null;
     if (S.loc === 'farm') for (const n of S.npc) { if (n.k === 'mechanic' && ws) { n.tx = ws.x + 150; n.ty = ws.y + 40; }
+      if (n.k === 'doctor' && S.built.hospital) { const hp = LV.PLOTS.find((p) => p.id === 'hospital'); n.tx = hp.x - 150; n.ty = hp.y + 50; }
       const dx = n.tx - n.x, dy = n.ty - n.y, d = Math.hypot(dx, dy);
       if (d > 4) { const v = Math.min(d / DT, K.NPC.walk); n.x += dx / d * v * DT; n.y += dy / d * v * DT; n.dist += v * DT; n.sp = v; n.face = Math.sign(dx) || n.face; }
       else { n.sp = 0; n.face = Math.sign(S.x - n.x) || n.face; }
@@ -308,7 +314,7 @@
       if (S.buildT && t - S.buildT.t0 >= 3) { S.built[S.buildT.id] = 1; S.ev.push({ k: 'built', t, x: S.buildT.x, y: S.buildT.y - 120, id: S.buildT.id }); S.buildT = null; }
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
         if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
-      else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) {
+      else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) { if ((p.lv || 1) > S.baseLv) continue;
         if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = S.buildT && S.buildT.id === p.id; S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost), busy: busy ? 1 : 0 };
           if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT = { id: p.id, t0: t, x: p.x, y: p.y }; S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
           else if (act1 && !busy) S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); break; }
@@ -316,7 +322,14 @@
           if (act1) { if (S.ctx.shells) { pay(S.store, K.WORK.shells); S.shells += K.WORK.shellsN; S.ev.push({ k: 'gift', t, x: S.x, y: S.y - 160, n: K.WORK.shellsN }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); }
           if (act2) { if (S.ctx.fix && (S.cond < 1 || S.sgCond < 1 || S.batCond < 1)) { pay(S.store, K.WORK.fix); S.cond = S.sgCond = S.batCond = 1; S.ev.push({ k: 'repaired', t, x: S.x, y: S.y - 160 }); }
             else S.ev.push({ k: S.ctx.fix ? 'mint' : 'need', t, x: S.x, y: S.y - 160 }); }
-          break; } } }
+          break; } }
+      if (!S.ctx && S.loc === 'farm' && S.clearT >= 0 && V.STORE && S.baseLv < K.BASE.maxLv && nearP(V.STORE[0], V.STORE[1], 190)) {   // UPGRADE BASE at the barn door
+        S.ctx = { k: 'upgrade', ok: canPay(S.store, K.BASE.up) };
+        if (act1) { if (S.ctx.ok) { pay(S.store, K.BASE.up); S.baseLv++; S.ev.push({ k: 'baseup', t, x: V.STORE[0], y: V.STORE[1] - 260, lv: S.baseLv }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
+      if (S.loc === 'farm') for (const p of V.PLOTS) if (S.built[p.id]) {
+        if (p.id === 'hospital' && nearP(p.x, p.y, 230) && S.hp < K.HP) { S.hp = Math.min(K.HP, S.hp + K.BASE.hospHeal * DT); if (t - S.healT > 0.6) { S.healT = t; S.ev.push({ k: 'docheal', t, x: S.x, y: S.y - 90 }); } }
+        if (p.id === 'garden' && S.garden.n > 0 && nearP(p.x, p.y, 170)) { S.food += S.garden.n; S.ev.push({ k: 'harvest', t, x: S.x, y: S.y - 160, n: S.garden.n }); S.garden.n = 0; } } }
+    if (S.built.garden) { S.garden.t += DT; if (S.garden.t >= K.BASE.gardenEvery) { S.garden.t = 0; S.garden.n = Math.min(K.BASE.gardenMax, S.garden.n + 1); } }
     // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover ----
     for (const z of S.z) {
       if (!alive(z)) continue;
@@ -347,7 +360,7 @@
     // ---- dog: follows on a spring, fetches loot near the hero, barks at close zombies ----
     { let gx, gy, spd = K.DOG.run;
       if (D.m === 'follow') { const back = S.faceX > 0 ? -1 : 1; gx = S.x + back * K.DOG.follow; gy = S.y + 40;
-        const cand = S.loot.find((l) => l.got < 0 && t - l.t0 > 0.45 && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR);
+        const cand = S.loot.find((l) => l.got < 0 && t - l.t0 > 0.45 && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
         if (cand && !down) { D.m = 'fetch'; D.tgt = cand.id; } }
       if (D.m === 'fetch') { const l = S.loot.find((q) => q.id === D.tgt);
         if (!l || l.got >= 0) D.m = 'follow'; else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
