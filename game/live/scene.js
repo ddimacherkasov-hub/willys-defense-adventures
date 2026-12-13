@@ -218,6 +218,13 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62 * h / 240, 0.6); }
       for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6 * h / 240, 10 * h / 240, 0.8); }
       Y.push([y, () => base(spr, x, y, h, Object.assign({ flip: f < 0 }, o))]); };
+    /* Willy's home and the storehouse (willy.md §13q): one sprite per level, all fitted to the same ground corners (F = the art's lowest point) */
+    const fitBld = (n, art, F, ww, Lc, Rc) => { const A = ASSETS[n]; if (!A) return; const k = ww / art[0], c = A.crop, ax = F[0] + ((c[0] + c[2]) / 2 - art[1]) * k, ay = F[1] + (c[3] - art[2]) * k, h = A.h * k, w = A.w * k;
+      const v = (q) => [(q[0] - ax) / w, (ay - q[1]) / h]; prop(n, ax, ay, h, 0, { building: [...v(Lc), ...v(F), ...v(Rc)], wall: [[Lc[0] - 40, Lc[1]], F, [Rc[0] + 40, Rc[1]]] }); };
+    const HART = { bld_home0: [881, 538, 907], bld_home1: [883, 538, 908], bld_home2: [882, 539, 908], bld_home3: [706, 533, 920],   /* [bbox width, lowest x, bbox bottom] in art px */
+      bld_store1: [843, 468, 946], bld_store2: [867, 466, 939], bld_store3: [901, 562, 915] };
+    if (V.HOME) { const H = V.HOME, n = 'bld_home' + SIM.homeLv(ST); fitBld(n, HART[n], H.F, H.ww, H.L, H.R); }
+    if (V.STOREH) { const H = V.STOREH, l = SIM.storeLv(ST), n = 'bld_store' + l; fitBld(n, HART[n], H.F, H.ww[l - 1], H.L, H.R); }
     if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1, wall: [[440, 716], [479, 716], [920, 800], [1225, 677], [1265, 677]] }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
@@ -647,6 +654,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       if (V.CORN && V.CORN.length) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of V.CORN) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
         L.rrect(px(x0), py(y0 - 100), (x1 - x0) * sx2, (y1 - y0 + 100) * sy2, 4 * k, [0.85, 0.72, 0.3], [0.7, 0.58, 0.22], 0.8); }
       if (V.BLDS) for (const g of V.BLDS) L.rrect(px(g.L[0]), py(g.B[1]), (g.R[0] - g.L[0]) * sx2, Math.max(8 * k, (g.F[1] - g.B[1]) * sy2), 3 * k, [0.7, 0.5, 0.35], [0.5, 0.32, 0.2], 1);
+      for (const H of [V.HOME, V.STOREH]) if (H) { const x0 = H.L[0], x1 = H.R[0], y0 = H.B[1]; L.rrect(px(x0), py(y0), (x1 - x0) * sx2, (H.F[1] - y0) * sy2, 3 * k, H === V.HOME ? [0.95, 0.8, 0.45] : [0.75, 0.2, 0.15], [0.45, 0.25, 0.12], 1); }
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
       for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
       if (FARM && V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec) continue; const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]);
@@ -735,8 +743,8 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       if (c.k === 'locked') L.label('ctx', T('truck_locked'), W / 2, H / 2 + 160, { size: 34, al: 0.5, col: '#ffd9a0' });
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
-      if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(K.BASE.up), c.ok, 'barn'); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
-        L.label('ctx2', T('up_hint'), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
+      if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(c.cost || K.BASE.up), c.ok, 'bld_home' + Math.min(3, SIM.homeLv(ST) + 1)); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
+        L.label('ctx2', T((ST.baseLv || 1) === 1 ? 'up_hint' : 'up_hint' + Math.min(3, SIM.homeLv(ST) + 1)), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
       /* building level 2 (willy.md §13k): an UPGRADE button above the others, the level in the title */
       const upB = (b, id) => { if (!c.up) return; big(b, c.ubusy ? '...' : c.uother ? T('busy_b') : T('upgrade'), c.uother ? T('onebuild') : cost(c.ucost), c.uok, null);
         L.label('ctx2', T('up_' + id), W / 2, H / 2 - 300, { size: 26, al: 0.5 }); };
@@ -802,7 +810,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       for (const c of SIM.mapCards()) { const here = c.id === ST.loc, LV2 = SIM.LOCS[c.id], z = LV2.ZS.length, hw = c.w / 2, hh = c.h / 2, k = c.w / 380;
         const lock = SIM.lockedBy(ST, c.id), pct = Math.round(SIM.clearedOf(ST, c.id) * 100), shake = ST.ev.some((e) => e.k === 'locked' && e.id === c.id && GT - e.t < 0.3) ? 6 * Math.sin(GT * 70) : 0, cx2 = c.x + shake;
         L.shadow(cx2, c.y + hh - 10, hw, 30, 0.4); L.rrect(cx2 - hw, c.y - hh, c.w, c.h, 28 * k, here || lock ? [0.75, 0.7, 0.6] : [1, 0.95, 0.82], here || lock ? [0.6, 0.55, 0.45] : [0.88, 0.78, 0.58], 1);
-        const ic = LV2.BARN ? 'barn' : 'truck', A = ASSETS[ic], iw = 250 * k, ih = iw * A.h / A.w; L.sprite(ic, cx2 - iw / 2, c.y - 70 * k - ih / 2, { w: iw, h: ih, u: { alpha: here || lock ? 0.5 : 1 } });
+        const ic = LV2.HOME ? 'bld_home1' : LV2.BARN ? 'barn' : 'truck', A = ASSETS[ic], iw = 250 * k, ih = iw * A.h / A.w; L.sprite(ic, cx2 - iw / 2, c.y - 70 * k - ih / 2, { w: iw, h: ih, u: { alpha: here || lock ? 0.5 : 1 } });
         /* every text on a card shrinks to fit its width (5 cards on a narrow phone; qa.mjs: no overlaps) */
         const fit = (id, s, y, size, o) => { const w = L.labelW(id, s, { size }), sz = w > c.w - 28 ? Math.floor(size * (c.w - 28) / w) : size; L.label(id, s, cx2, y, Object.assign({ size: sz, al: 0.5 }, o)); };
         fit('mc' + c.id, LV2.name, c.y + 90 * k, 36, { col: '#3a2418', out: '#fff4d8' });
