@@ -1,5 +1,5 @@
 // Location 2 — QUIET SUBURB (willy.md §7, §13j: tier 1, evening, key art A). Owned by Denis + Vasily (raids & loot).
-// Two rows of house lots along one street: fenced yards with cabinets and boxes, trash cans at the kerb, cars parked
+// Two rows of house lots along one street (four kinds of house, both sides): yards with toys, picket fences or hedges and mailboxes, cabinets and boxes, trash cans at the kerb, cars parked
 // on the street, a gold stash in the last yard. Loot focus: cloth, food, medkits (loot.js FOCUS.suburb).
 //
 // Format (all coordinates in world px; y is the ground contact point; draw order = y) — see sim.js mkLevel:
@@ -11,21 +11,36 @@
     const DECOR = [], DIRT = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
     const STREET = 1550;                                                      // the street runs left → right
     const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33) => { DECOR.push([n, x, y, k, 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 }); };   // a building: sprite + footprint
+    // props (willy.md §13j «огляд локацій»): H = height in world px; prop() can't be walked through
+    const A = (n) => (typeof ASSETS !== 'undefined' && ASSETS[n]) || null;
+    const put = (n, x, y, H, f = 0) => DECOR.push([n, x, y, A(n) ? H / A(n).h : 1, f ? 1 : 0]);
+    const prop = (n, x, y, H, r, f = 0) => { put(n, x, y, H, f); SOLIDS.push({ x, y: y - 8, r }); };
+    // four kinds of house, both sides of the street: the upper ones stand behind their yards, the lower ones behind theirs (south)
+    const HOUSE = [['house_a', 0.49, 467, 430], ['house_c', 0.663, 520, 377], ['house_b', 0.575, 509, 460], ['house_d', 0.573, 325, 470]];
+    const YARD = [['p_swing', 190, 70], ['p_trampoline', 150, 75], ['p_pool', 75, 0], ['p_grill', 110, 30], ['p_gnome', 60, 0], ['p_swing', 190, 70]];
     const LOTS = []; for (const up of [1, 0]) for (let i = 0; i < 6; i++) LOTS.push([1100 + i * 700, up ? 950 : 2150, up]);
     LOTS.forEach(([lx, ly, up], i) => {
-      const back = up ? ly - 170 : ly + 200, kerb = up ? ly + 250 : ly - 250;
-      for (let k = 0; k < 4; k++) DECOR.push([(i + k) % 5 === 3 ? 'fence_broken' : (k % 2 ? 'fence2' : 'fence'), lx - 225 + k * 150, back, 0.42, 0]);   // the back fence
-      DIRT.push([lx, ly, 0.45, 'dirt_patch']);                                // the yard (dirt), the street is asphalt
-      if (up) { if (i % 2) bld('house_b', lx, ly - 190, 0.575, 509, 460); else bld('house_a', lx, ly - 190, 0.49, 467, 430); }   // the houses behind the upper yards
-      if (i % 2 === 0) CONT.push(['cabinet', lx - 110, ly - 40, i % 4 === 0 ? 1 : 0]);   // garden cabinets / dressers carried out
+      const kerb = up ? ly + 250 : ly - 250, front = up ? ly + 175 : ly - 185, hv = HOUSE[(i * 3 + (up ? 0 : 1)) % 4], hy = up ? ly - 190 : ly + 410;
+      bld(hv[0], lx + (up ? 0 : 30), hy, hv[1], hv[2], hv[3]); if (i % 3 === 1) DECOR[DECOR.length - 1][4] = 1;   // some houses mirrored
+      DIRT.push([lx, ly, 0.45, 'dirt_patch']);                                // the yard
+      // the street side of the yard: a white picket fence or a hedge, a mailbox at the kerb
+      if ((i + (up ? 0 : 1)) % 3 === 2) { prop('p_hedge', lx - 120, front, 110, 50); prop('p_hedge', lx + 110, front, 110, 50); }
+      else { put('p_picket', lx - 160, front, 95); put('p_picket', lx - 20, front, 95, 1); if (i % 2) put('p_picket', lx + 120, front, 95); }
+      prop('p_mailbox', lx + 255, front + (up ? 10 : -10), 110, 14);
+      // one yard toy or the barbecue, never the same as the neighbour
+      const Y = YARD[(i + (up ? 0 : 3)) % YARD.length]; (Y[2] ? prop : put)(Y[0], lx - 30, ly + (up ? 95 : 110), Y[1], ...(Y[2] ? [Y[2]] : []), i % 2);
+      if (i % 2 === 0) CONT.push(['cabinet', lx - 110, ly - 40, i % 4 === 0 ? 1 : 0]);   // dressers carried out into the yard
       if (i % 3 !== 1) CONT.push(['box', lx + 70, ly - 70, 0]);
-      if (i === 3) CONT.push(['toolbox', lx + 160, ly + 30, 0]);             // a garage corner
+      if (i === 3) CONT.push(['toolbox', lx + 160, ly + 30, 0]);
       else if (i % 4 === 0) CONT.push(['crate', lx + 160, ly + 30, 0]);
       if (i % 2 === 1) CONT.push(['trash', lx + 200, kerb, 0]);              // bins at the kerb
       if (i % 3 === 0) CONT.push(['car', lx - 160, kerb + (up ? 40 : -40), i % 2]);   // parked on the street
-      DECOR.push([i % 2 ? 'bush2' : 'bush', lx - 235, ly + 70, 0.42, i % 2]);
+      DECOR.push([i % 2 ? 'bush2' : 'bush', lx - 235, ly + (up ? -60 : 70), 0.42, i % 2]);
       if (i % 2 === 1) DECOR.push(['lamp_post', lx + 40, up ? STREET - 120 : STREET + 140, 0.55, 0]);
     });
+    // between the houses and at the ends of the street: hedges, gnomes, a welcome sign by the truck
+    for (let i = 0; i < 5; i++) { prop('p_hedge', 1450 + i * 700, 640, 110, 50, i % 2); put('p_gnome', 1430 + i * 700, 2390, 60, i % 2); }
+    prop('p_roadsign', 820, 1330, 230, 14); put('p_grill', 700, 2350, 110, 1); prop('p_trampoline', 760, 700, 150, 75);
     CONT.push(['stash', 4620, 2210, 0]);                                     // the last yard: guarded by the biggest group
     const JUNK = ['j_can', 'j_can2', 'j_plank', 'j_scrap', 'j_tyre', 'j_bag', 'j_shoe'];
     for (let i = 0; i < 140; i++) DECOR.push([JUNK[Math.floor(h1(i * 7 + 0.2) * JUNK.length)], 200 + h1(i * 7 + 1) * 4600, 650 + h1(i * 7 + 2) * 2100, 0.16 + 0.08 * h1(i * 7 + 3), h1(i * 7 + 4) > 0.5 ? 1 : 0, 1]);
@@ -38,7 +53,8 @@
       BOSS: { t: 'neighbor', x: 4460, y: 2260 },   // the mini-boss (zombies.js; willy.md §13j 6d): Mister Neighbor guards the stash in the last yard
       ZONES: [[1500, 1560, 240, 5], [2600, 1450, 300, 8], [3250, 1900, 300, 8], [4300, 1850, 340, 10]],
       ROCKS: [],
-      TREES: [[250, 2600, 1.1], [200, 650, 1.0], [2800, 520, 1.1], [4900, 560, 1.0], [4850, 2780, 1.2], [1450, 2780, 1.0]],
+      TREES: [[250, 2600, 1.1], [200, 650, 1.0], [2800, 420, 1.1], [4900, 560, 1.0], [4850, 2780, 1.2], [1450, 2840, 1.0], [1100, 380, 0.9], [2150, 400, 1.0], [3500, 380, 0.95],
+        [4250, 420, 1.05], [2850, 2850, 1.1], [3550, 2870, 0.95], [4300, 2900, 1.0], [600, 2900, 1.0], [180, 1900, 0.9], [4930, 1300, 0.9]],
       GAS: [[2300, 1470], [3400, 1640], [4000, 1420]],
       ROADS: [[-2000, 7000, STREET, 300]],                                       // the street
       DIRT, DECOR, CONT, SOLIDS,

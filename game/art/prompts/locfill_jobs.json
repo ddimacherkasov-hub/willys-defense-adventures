@@ -1,0 +1,56 @@
+[
+ {
+  "name": "houses_cd",
+  "prompt": "art/prompts/houses_cd.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "suburb_props",
+  "prompt": "art/prompts/suburb_props.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "gas_canopy",
+  "prompt": "art/prompts/gas_canopy.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "gas_diner",
+  "prompt": "art/prompts/gas_diner.txt",
+  "size": "1024x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "gas_props",
+  "prompt": "art/prompts/gas_props.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "warehouse_b",
+  "prompt": "art/prompts/warehouse_b.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "ind_props",
+  "prompt": "art/prompts/ind_props.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "park_carousel",
+  "prompt": "art/prompts/park_carousel.txt",
+  "size": "1024x1024",
+  "alpha": "key"
+ },
+ {
+  "name": "park_props",
+  "prompt": "art/prompts/park_props.txt",
+  "size": "1536x1024",
+  "alpha": "key"
+ }
+]

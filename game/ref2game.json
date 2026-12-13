@@ -42,7 +42,12 @@
    "zlocals_*",
    "zbosses",
    "boss_*",
-   "ztypes_b"
+   "ztypes_b",
+   "houses_cd",
+   "suburb_props",
+   "gas_props",
+   "ind_props",
+   "park_props"
   ],
   "max": 2048,
   "walk": {

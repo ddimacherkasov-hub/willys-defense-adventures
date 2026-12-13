@@ -5,7 +5,7 @@ The chroma key (ff00ff) leaves a darker violet ellipse where the character "stan
 and would merge with the feet (rigcut then can't find two feet). This clears strongly violet pixels in the bottom band of each
 character only (a purple wig or shirt higher up is kept), then drops leftover specks.
 
-    python tools/unoval.py art/gen/SHEET.png [--band 0.16] [--out OUT.png]
+    python tools/unoval.py art/gen/SHEET.png [--band 0.16] [--loose] [--out OUT.png]
 """
 import argparse
 import numpy as np
@@ -13,10 +13,11 @@ from PIL import Image
 from scipy import ndimage
 
 ap = argparse.ArgumentParser(); ap.add_argument('sheet'); ap.add_argument('--band', type=float, default=0.16); ap.add_argument('--out')
+ap.add_argument('--loose', action='store_true', help='also the darker, softer violet shadow under props (shadow over the key)')
 a = ap.parse_args()
 im = Image.open(a.sheet).convert('RGBA'); P = np.array(im).astype(np.int32)
 R, G, B, A = P[..., 0], P[..., 1], P[..., 2], P[..., 3]
-violet = (R > G + 45) & (B > G + 55) & (G < 130) & (A > 0)
+violet = ((R > G + 35) & (B > G + 30) & (G < 120) & (A > 0)) if a.loose else ((R > G + 45) & (B > G + 55) & (G < 130) & (A > 0))
 lab, n = ndimage.label(ndimage.binary_dilation(A > 24, iterations=6))
 cleared = 0
 for k, sl in enumerate(ndimage.find_objects(lab), 1):
