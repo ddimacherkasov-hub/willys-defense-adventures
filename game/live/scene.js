@@ -137,6 +137,12 @@
       const hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
       Y.push([y, () => base(n, x, y, h, o)]); };
+    /* the pickup sprite (farm truck, raid cars until they get own art): a body shadow + a dark spot where each wheel meets the ground */
+    const truckAt = (x, y, h, flip, o) => { const w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
+      const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
+      { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62 * h / 240, 0.6); }
+      for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6 * h / 240, 10 * h / 240, 0.8); }
+      Y.push([y, () => base('truck', x, y, h, Object.assign({ flip: f < 0 }, o))]); };
     if (V.BARN) { const b = V.BARN; prop('barn', b.x + b.w / 2, b.y + 40, 560, 330, { building: 1 }); }
     V.BALES.forEach(([x, y]) => prop('hay_bale', x, y, 95, 62));
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
@@ -156,7 +162,8 @@
           if (da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }
       const hit = GT - c.hitT < 0.12, sh = hit ? 5 * Math.sin(GT * 90) : 0, done = c.brokeT >= 0;
       const tint = hit ? [1, 1, 1, 0.7] : own ? [1, 1, 1, 0] : (A[3] || [1, 1, 1, 0]);
-      prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
+      if (n === 'truck') truckAt(x + sh, y, h, !!f, { u: { tint, alpha: done ? 0.8 : 1 } });
+      else prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
       if (!done && type === 'stash') Y.push([y + 1, () => L.glow(sx(x), sy(y) - h * 0.5, 110, [1, 0.8, 0.3], 0.25 + 0.1 * Math.sin(t * 3 + i), 3)]);
       else if (!done && Math.sin(t * 1.3 + i * 2.1) > 0.97) Y.push([y + 1, () => L.star(sx(x) + h * 0.25, sy(y) - h * 0.85, 18, [1, 0.95, 0.7], (Math.sin(t * 1.3 + i * 2.1) - 0.97) * 33)]);   // a glint: there is loot inside
       if (!done && c.srch > 0) Y.push([y + 2, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
@@ -187,12 +194,7 @@
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
       }]); }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
-    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) { const [x, y] = V.TRUCK, h = 240, w = L.hsz('truck', h), k = h / ASSETS.truck.h, f = V.truckFlip ? -1 : 1;
-      /* contact shadows: under the body, then a dark spot under each wheel (image px of the wheels' ground contact) */
-      const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
-      { const [cx2, cy2] = at(520, 540); L.shadow(cx2 + 8, cy2 + 6, w * 0.5, 62, 0.6); }
-      for (const [px, py, r] of [[430, 716, 30], [815, 470, 30], [215, 605, 24], [610, 365, 22]]) { const [qx, qy] = at(px, py); L.shadow(qx + 4, qy + 2, r * 1.6, 10, 0.8); }
-      Y.push([y, () => base('truck', x, y, h, { flip: f < 0 })]); }
+    if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {});
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
       if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300; prop(p.id, p.x, p.y + 30, hh, hh * 0.7);
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
