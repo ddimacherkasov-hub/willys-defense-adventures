@@ -10,7 +10,7 @@
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
     GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 300 },
     SG: { dmg: 9, pellets: 6, spread: 0.3, rate: 1.1, range: 380, speed: 1500, kb: 140, mag: 2, reload: 1.5, wear: 200 },   // shotgun: shells are a stock (willy.md §13g)
-    BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 4, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
+    BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 4, zoneStep: 250, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
     BAG: { slots: 6, stack: 10 },   // the backpack (willy.md §13p): slots, and how many of one material fit in a slot
@@ -592,8 +592,15 @@
   const BUILD_ROWS = (S) => buildList(S).map((p, i) => ({ id: p.id, p, x: VIEW.W / 2, y: 250 + i * 128, w: 940, h: 112 }));
   const buildOn = (S) => S.loc === 'farm' && S.clearT >= 0 && !S.place && buildList(S).length > 0;
   /* does a building fit here? not on another building, a plot, a solid, the fence, a path, nor on the hero; inside the farm */
+  /* where buildings may stand (willy.md §13u): inside the base fence, the whole footprint; S.zoneLv will grow it later by K.BASE.zoneStep */
+  const buildZone = (S, x, y, R) => { const g = ((S && S.zoneLv) || 0) * ((K.BASE && K.BASE.zoneStep) || 0), inZ = (px, py) => px > 20 - g && py > 305 - g && py < 1640 + g && px < 1800 + g + 300 * (py - 300) / 1340;
+    return inZ(x - R * 0.8, y) && inZ(x + R * 0.8, y) && inZ(x, y - R * 0.6) && inZ(x, y + R * 0.35); };
   const placeOk = (S, id, x, y) => { const V = LOCS.farm, W = V.WORLD, me = V.PLOTS.find((q) => q.id === id), R = me.flat ? 110 : me.r ? 80 : 125;
     if (x < W.x0 + 250 || x > W.x1 - 250 || y < W.y0 + 350 || y > W.y1 - 150) return false;
+    if (!buildZone(S, x, y, R)) return false;   // only inside the base fence (willy.md §13u)
+    const pd = (P, px, py) => { let ins = true, d = 1e9; for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; d = Math.min(d, segDist({ a, b: c }, px, py)); } let pos = 0, neg = 0;
+      for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], cr = (c[0] - a[0]) * (py - a[1]) - (c[1] - a[1]) * (px - a[0]); if (cr > 0) pos++; else if (cr < 0) neg++; } ins = !pos || !neg; return ins ? -d : d; };
+    for (const P of [HOME.poly, STOREH.poly, ...BGEO.filter((g) => g.x < 2200 && g.y < 1700).map((g) => [g.L, g.F, g.R, g.B])]) if (pd(P, x, y) < R * 0.75) return false;   // not on Willy's home, the storehouse or a walk-in building
     if (Math.hypot(S.x - x, (S.y - y) * 1.2) < R + 50) return false;
     for (const q of V.PLOTS) if (q.id !== id && Math.hypot(q.x - x, (q.y - y) * 1.3) < R + (q.flat ? 110 : q.r ? 80 : 125) + 20) return false;
     const o = { x, y }; collide(o, R); if (Math.hypot(o.x - x, o.y - y) > 1) return false;
@@ -1049,6 +1056,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, qReady, QCLAIM, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, qReady, QCLAIM, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

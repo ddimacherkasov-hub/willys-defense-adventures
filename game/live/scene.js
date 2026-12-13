@@ -788,7 +788,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       if (ST.place) { const pb = SIM.PLACE_BTN, cb = SIM.CANCEL_BTN, ok = ST.place.ok && !(ST.buildT || []).length;
         btn(pb, ok, ok ? [0.5, 1, 0.45] : null); L.label('plc', T('place'), pb.x, pb.y, { size: 30, al: 0.5, a: ok ? 1 : 0.55 });
         btn(cb, true); L.label('cnl', T('cancel'), cb.x, cb.y, { size: 26, al: 0.5 });
-        L.label('plh', T(ST.place.ok ? 'place_hint' : 'place_no'), W / 2, H - 260, { size: 32, al: 0.5, col: ST.place.ok ? '#fff4d8' : '#ff9a7a' });
+        L.label('plh', T(ST.place.ok ? 'place_hint' : SIM.buildZone && !SIM.buildZone(ST, ST.place.x, ST.place.y, 100) ? 'place_zone' : 'place_no'), W / 2, H - 260, { size: 32, al: 0.5, col: ST.place.ok ? '#fff4d8' : '#ff9a7a' });
         L.label('pln', T('n_' + ST.place.id), W / 2, 150, { size: 44, al: 0.5, col: '#ffe27a' }); } }
     /* context buttons: MAP at the truck, BUILD on a plot, SHELLS / REPAIR at the workshop */
     if (ST.ctx && !ST.mapOpen && !ST.travel) { const c = ST.ctx, b1 = B.act1, b2 = B.act2;
