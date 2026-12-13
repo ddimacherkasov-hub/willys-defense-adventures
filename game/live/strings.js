@@ -35,7 +35,7 @@ STR.en = {
   stored: 'STORED', need: 'NOT ENOUGH MATERIALS', mint: 'NOTHING TO FIX', repaired: 'ALL FIXED!', built_workshop: 'WORKSHOP BUILT!',
   build_menu: 'BUILD', place: 'PLACE', cancel: 'CANCEL', place_hint: 'Move it with the stick, then PLACE', place_no: 'Can\'t build here', map: 'MAP', build: 'BUILD', make_shells: 'SHELLS ×6', repair: 'REPAIR', workshop: 'WORKSHOP', plot_workshop: 'BUILD A WORKSHOP',
   truck_locked: 'Clear the farm first: the truck can wait.', clear_b: 'CLEAR', tidy: 'tidy up the base', m_plank: 'planks', m_scrap: 'scrap', m_nail: 'nails', m_cloth: 'cloth',
-  night_in: 'NIGHT IN {t}', night: 'NIGHT', night_coming: 'NIGHT IS COMING', night_fall: 'NIGHT. THEY ARE COMING.',
+  night_in: 'NIGHT IN {t}', day_n: 'DAY {n}', f_evening: 'EVENING. NIGHT IS COMING', f_night: 'NIGHT FALLS', f_morning: 'DAY {n}. GOOD MORNING', night: 'NIGHT', night_coming: 'NIGHT IS COMING', night_fall: 'NIGHT. THEY ARE COMING.',
   boss_neighbor: 'MISTER NEIGHBOR', boss_trucker: 'THE TRUCKER', boss_foreman: 'THE FOREMAN', boss_bongo: 'BONGO THE CLOWN',
   boss_down: '{name} IS DOWN!', b_boss: 'BOSS: {name}', b_boss_dead: 'BOSS DEFEATED',
   help: 'HELP!', help_call: 'SOMEONE IS CALLING FOR HELP!', joined: 'THANK YOU! LEAD THE WAY!', to_truck: 'TAKE {name} TO YOUR TRUCK',

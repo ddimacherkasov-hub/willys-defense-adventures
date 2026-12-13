@@ -538,7 +538,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.label('say' + l.who, str, bx, by, { size: sz, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' }); }
 
     /* ===== the raid clock: dusk, then night (willy.md §13j 6b) ===== */
-    const NF = SIM.nightF ? SIM.nightF(ST, GT) : 0;
+    const FNF = SIM.farmNightF ? SIM.farmNightF(ST) : 0, NF = Math.max(SIM.nightF ? SIM.nightF(ST, GT) : 0, FNF);   /* the farm's own evening and night too (willy.md §13s) */
     if (NF > 0) { const dark = NF * NF * (3 - 2 * NF), warm = Math.min(1, NF * 2.2) * (1 - dark);
       if (warm > 0) L.rrect(0, 0, W, H, 0, [0.98, 0.52, 0.2], [0.85, 0.35, 0.18], 0.17 * warm);   // the dusk: warm, low light
       if (dark > 0) { L.rrect(0, 0, W, H, 0, [0.03, 0.05, 0.14], [0.02, 0.02, 0.08], 0.68 * dark);   // the night veil
@@ -548,6 +548,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
           const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);
           L.glow(sx(x), sy(y) - lh * 0.9, 60, [1, 0.85, 0.5], 0.8 * dark * fl, 2); L.glow(sx(x), sy(y) - 20, 230, [1, 0.78, 0.45], 0.42 * dark * fl, 2.2); });
+        if (FNF > 0) for (const g of BG || []) { if (!on(g.door[0], g.door[1], 500)) continue;   // Home at night: warm light from the doors and windows
+          const fl = 0.92 + 0.08 * Math.sin(GT * 2.3 + g.door[0]);
+          L.glow(sx(g.door[0]), sy(g.door[1]) - 60, 210, [1, 0.75, 0.4], 0.5 * dark * fl, 2.2); L.glow(sx(g.F[0]), sy(g.F[1]) - 150, 150, [1, 0.8, 0.45], 0.3 * dark * fl, 2.4); }
         for (const z of ST.z) { if (z.deadT >= 0 || z.m === 'under' || !on(z.x, z.y)) continue; const lk = (SIM.ztOf(z).look || 1), st = z.t === 'stalker';   // glowing eyes
           const ex = sx(z.x) + z.face * 7 * lk, ey = sy(z.y) - (z.t === 'crawler' ? 40 : 118 * lk), col = st ? [0.6, 1, 0.4] : [1, 0.32, 0.14], am = (st ? 1 : 0.85) * dark;
           L.glow(ex - 6, ey, st ? 16 : 11, col, am, 2); L.glow(ex + 6, ey, st ? 16 : 11, col, am, 2); } } }
@@ -659,8 +662,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     L.label('cleared', T('cleared', { n: dead, m: total }), W / 2, 60, { size: 46, al: 0.5 });
     { const rt = SIM.raidT ? SIM.raidT(ST, GT) : null, Nn = SIM.NIGHT;   /* the clock (willy.md §13r): a clock face and the time; in a raid, time left until night, or NIGHT */
       const mins = SIM.dayClock ? SIM.dayClock(ST, GT) : 480, hh = Math.floor(mins / 60), mi = Math.floor(mins % 60), tstr = String(hh).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
-      const left = rt !== null && Nn ? Math.max(0, Nn.day + Nn.dusk - rt) : null, isN = left !== null && left <= 0, dusk = left !== null && rt > Nn.day && !isN;
-      const sub = left === null ? '' : isN ? T('night') : T('night_in', { t: Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') });
+      const left = rt !== null && Nn ? Math.max(0, Nn.day + Nn.dusk - rt) : null, isN = (left !== null && left <= 0) || (ST.loc === 'farm' && SIM.farmPhase && SIM.farmPhase(ST) === 'night'), dusk = !isN && ((left !== null && rt > Nn.day) || (ST.loc === 'farm' && SIM.farmPhase && /dusk|dawn/.test(SIM.farmPhase(ST))));
+      const fph = left === null && ST.loc === 'farm' && SIM.farmPhase ? SIM.farmPhase(ST) : null;
+      const sub = fph ? T('day_n', { n: ST.day || 1 }) : left === null ? '' : isN ? T('night') : T('night_in', { t: Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') });
       const tw = L.labelW('clock_t', tstr, { size: 34 }), sw = sub ? L.labelW('clock', sub, { size: 24 }) : 0, cw = 70 + tw + 24, cx0 = W / 2 - cw / 2, cy2 = 112;
       const tc = isN ? [0.66, 0.77, 1] : dusk ? [1, 0.55, 0.2] : [1, 0.85, 0.3];
       L.rrect(cx0, cy2 - 26, cw, 52, 26, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
@@ -674,10 +678,11 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.label('clock_t', tstr, cx0 + 62, cy2, { size: 34, al: 0, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#fff4d8' });
       if (sub) { L.rrect(W / 2 - sw / 2 - 16, cy2 + 30, sw + 32, 34, 17, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.6);   // under it: time left till night, or NIGHT
         L.label('clock', sub, W / 2, cy2 + 47, { size: 24, al: 0.5, a: 0.9, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#d8ccb4' }); }
-      const nb = ST.ev.filter((e) => (e.k === 'dusk' || e.k === 'nightfall') && GT - e.t >= 0 && GT - e.t <= 3.2).slice(-1);   /* one banner: the newest */
+      const nb = ST.ev.filter((e) => /^(dusk|nightfall|fdusk|fnight|fmorning)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.2).slice(-1);   /* one banner: the newest */
       for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
         const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);
-        L.label('nightb', T(e.k === 'dusk' ? 'night_coming' : 'night_fall'), W / 2, H / 2 - 210, { size: 64, al: 0.5, a: al, col: e.k === 'dusk' ? '#ffb070' : '#a9c4ff' }); } }
+        const bt = { dusk: 'night_coming', nightfall: 'night_fall', fdusk: 'f_evening', fnight: 'f_night', fmorning: 'f_morning' }[e.k], bc = /dusk/.test(e.k) ? '#ffb070' : e.k === 'fmorning' ? '#fff0b0' : '#a9c4ff';
+        L.label('nightb', T(bt, { n: e.n || ST.day || 1 }), W / 2, H / 2 - 210, { size: 64, al: 0.5, a: al, col: bc }); } }
     /* a boss fighting you (willy.md §13j 6d): its name and HP bar at the bottom centre; when it falls, a banner */
     { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
       if (bz) { const bw = 600, bx = W / 2 - bw / 2, by = H - 120, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
