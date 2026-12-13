@@ -1,0 +1,20 @@
+// live/raid.js — the county map and the pre-raid briefing, as data (willy.md §13j, steps 5a and 5b). Owned by Denis + Vasily.
+// PINS: where each location sits on the painted map art/gen/county_map.png (fractions 0..1 of the picture), and on which
+// side of the pin its label goes ('down' / 'up'). MAP_AR: the picture's aspect. sim.js lays the pins out on screen (mapCards),
+// scene.js draws the map, the pins and the briefing panel. A location without a pin falls back to the old card row.
+(function (root) {
+  const RAID = {
+    MAP: 'county_map', MAP_AR: 1920 / 1080,
+    PINS: {
+      farm: { u: 0.140, v: 0.430, label: 'down' },
+      suburb: { u: 0.485, v: 0.245, label: 'down' },
+      gas: { u: 0.830, v: 0.245, label: 'down' },
+      industrial: { u: 0.880, v: 0.690, label: 'down' },
+      park: { u: 0.525, v: 0.780, label: 'up' },
+    },
+    // the briefing: warn when the gun is this worn / the hero this hurt
+    WARN: { cond: 0.3, hp: 50 },
+  };
+  root.RAID = RAID;
+  if (typeof module !== 'undefined') module.exports = RAID;
+})(typeof window !== 'undefined' ? window : globalThis);

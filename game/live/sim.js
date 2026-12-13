@@ -201,9 +201,19 @@
   /* one row of cards: the farm, then the raid locations in LOOT.ORDER (willy.md §13j), then any other location file */
   const mapIds = () => { const ord = (LOOT && LOOT.ORDER) || [], ids = Object.keys(LOCS).filter((id) => id !== 'farm');
     return ['farm', ...ids.sort((a, b) => ((ord.indexOf(a) + 1) || 99) - ((ord.indexOf(b) + 1) || 99))]; };
-  const mapCards = () => { const ids = mapIds(), n = ids.length, cw = Math.min(380, (VIEW.W - 220 - 24 * (n - 1)) / Math.max(1, n)), ch = Math.min(400, cw * 1.25), gap = cw + 24;
+  /* the painted county map (willy.md §13j, step 5a): when every location has a pin in RAID.PINS, the map screen is the picture
+     fitted to the screen with a pin per location; otherwise the old row of cards */
+  const RAID = root.RAID || (typeof require === 'function' ? (() => { try { return require('./raid.js'); } catch (e) { return null; } })() : null);
+  const pinMode = !!(RAID && mapIds().every((id) => RAID.PINS[id]));
+  const MAP_RECT = (() => { const AR = (RAID && RAID.MAP_AR) || 16 / 9, mw = Math.min(VIEW.W, VIEW.H * AR), mh = mw / AR; return { x: (VIEW.W - mw) / 2, y: (VIEW.H - mh) / 2, w: mw, h: mh }; })();
+  const mapCards = () => { const ids = mapIds(), n = ids.length;
+    if (pinMode) return ids.map((id) => { const P = RAID.PINS[id]; return { id, name: LOCS[id].name, pin: 1, label: P.label || 'down',
+      x: MAP_RECT.x + P.u * MAP_RECT.w, y: MAP_RECT.y + P.v * MAP_RECT.h, w: 300, h: 120, r: 46, hit: 95 }; });
+    const cw = Math.min(380, (VIEW.W - 220 - 24 * (n - 1)) / Math.max(1, n)), ch = Math.min(400, cw * 1.25), gap = cw + 24;
     return ids.map((id, i) => ({ id, name: LOCS[id].name, x: VIEW.W / 2 + (i - (n - 1) / 2) * gap, y: VIEW.H / 2 + 40, w: cw, h: ch, r: cw / 2, hit: cw / 2 + 10 })); };
-  const MAP_CLOSE = { x: VIEW.W / 2, y: VIEW.H - 120, r: 70, hit: 90 };
+  const MAP_CLOSE = pinMode ? { x: MAP_RECT.x + MAP_RECT.w - 80, y: MAP_RECT.y + 80, r: 56, hit: 80 } : { x: VIEW.W / 2, y: VIEW.H - 120, r: 70, hit: 90 };
+  // the pre-raid briefing (step 5b): a panel over the map with GO and BACK
+  const BRIEF = { panel: { x: VIEW.W / 2, y: VIEW.H / 2, w: 1060, h: 760 }, go: { x: VIEW.W / 2 + 200, y: VIEW.H / 2 + 290, w: 340, h: 116 }, back: { x: VIEW.W / 2 - 200, y: VIEW.H / 2 + 290, w: 340, h: 116 } };
   // pause menu, big map, new game (willy.md §4, §13c): the world is frozen while a menu is open
   const PAUSE_BTN = { x: VIEW.W - 110 - 360 - 62, y: 70, r: 44, hit: 66 };
   const MENU = () => ['resume', 'map', 'blood', 'newgame'].map((id, i) => ({ id, x: VIEW.W / 2, y: VIEW.H / 2 - 150 + i * 118, w: 560, h: 96 }));
@@ -214,6 +224,12 @@
   const clearedOf = (S, id) => { const zs = id === S.loc ? S.z : (S.away[id] || {}).z; if (!zs) return 0; return zs.length ? zs.filter((z) => z.deadT >= 0).length / zs.length : 1; };
   const lockedBy = (S, id) => { const ord = (LOOT && LOOT.ORDER) || [], k = ord.indexOf(id); if (k <= 0) return null;
     const prev = ord.slice(0, k).reverse().find((q) => LOCS[q]); return prev && clearedOf(S, prev) < LOOT.K.UNLOCK ? prev : null; };
+  /* what the briefing shows about a location: danger tier, zombies left, cleared %, containers not yet searched, loot focus */
+  const raidInfo = (S, id) => { const V = LOCS[id], a = id === S.loc ? S : S.away[id], total = V.ZS.length;
+    const alive = a && a.z ? a.z.filter((z) => z.deadT < 0).length : total, cont = a && a.cont && a.cont.length === V.CONT.length ? a.cont : null;
+    const f = (LOOT && LOOT.FOCUS[id]) || {}, focus = Object.keys(f).sort((p, q) => f[q] - f[p]).slice(0, 3);
+    return { id, name: V.name, tier: V.tier || 0, total, alive, pct: Math.round(clearedOf(S, id) * 100), cont: V.CONT.length,
+      contLeft: cont ? cont.filter((c) => c.brokeT < 0).length : V.CONT.length, focus, locked: lockedBy(S, id), visited: !!a }; };
   function enterLoc(S, id) {
     const V = LOCS[id]; S.away[S.loc] = { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     S.loc = id; LV = V; const a = S.away[id];
@@ -245,9 +261,17 @@
       return S; }
     if (!S.mapOpen && !S.travel && (tapped(inp, PAUSE_BTN) || inp.menuKey)) { S.menu = 'pause'; return S; }
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
-    if (S.mapOpen) { if (tapped(inp, MAP_CLOSE) || inp.slot === 5) S.mapOpen = 0;
-      else for (const c of mapCards()) if (c.id !== S.loc && tapped(inp, c)) { if (lockedBy(S, c.id)) { S.ev.push({ k: 'locked', t, x: S.x, y: S.y, id: c.id }); continue; }
-        S.mapOpen = 0; S.travel = { to: c.id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: c.id }); }
+    if (S.mapOpen) { const go = (id) => { S.mapOpen = 0; S.brief = null; S.travel = { to: id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: id }); };
+      if (S.brief) {                                                         // the briefing: GO (key 6) or BACK (key 5)
+        if (inRect(inp, BRIEF.go) || inp.slot === 6) { if (lockedBy(S, S.brief)) S.ev.push({ k: 'locked', t, x: S.x, y: S.y, id: S.brief }); else go(S.brief); }
+        else if (inRect(inp, BRIEF.back) || inp.slot === 5) S.brief = null; }
+      else if (tapped(inp, MAP_CLOSE) || inp.slot === 5) S.mapOpen = 0;
+      else for (const c of mapCards()) if (c.id !== S.loc && tapped(inp, c)) {
+        if (LOCS[c.id].home) go(c.id);                                        // home: no briefing
+        else if (pinMode) { S.brief = c.id; S.ev.push({ k: 'brief', t, x: S.x, y: S.y, id: c.id }); }
+        else if (lockedBy(S, c.id)) S.ev.push({ k: 'locked', t, x: S.x, y: S.y, id: c.id });
+        else go(c.id);
+        break; }
       inp = {}; }
     // delayed chain explosions
     for (const e of S.ev) if (e.k === 'chain' && !e.done && t >= e.t) { e.done = 1; explode(S, e.j, t); }
@@ -356,7 +380,7 @@
         if (n) { for (const k of MATS) { S.store[k] += S.bag[k]; S.bag[k] = 0; } S.ev.push({ k: 'stored', t, x: S.x, y: S.y - 160, n }); } }
       if (S.buildT && t - S.buildT.t0 >= 3) { S.built[S.buildT.id] = 1; S.ev.push({ k: 'built', t, x: S.buildT.x, y: S.buildT.y - 120, id: S.buildT.id }); S.buildT = null; }
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
-        if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
+        if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.brief = null; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
       else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) {
         if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = S.buildT && S.buildT.id === p.id; S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost), busy: busy ? 1 : 0 };
           if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT = { id: p.id, t0: t, x: p.x, y: p.y }; S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
@@ -437,6 +461,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, PAUSE_BTN, MENU, CONFIRM, miniRect, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, PAUSE_BTN, MENU, CONFIRM, miniRect, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -6,7 +6,8 @@
   "quality": "high",
   "opaque": [
    "bg_sky*",
-   "*_tex"
+   "*_tex",
+   "ground_*"
   ],
   "key": "ff00ff",
   "jobs": 3,
@@ -31,7 +32,8 @@
   "manifest": "live/assets.js",
   "notrim": [
    "bg_*",
-   "*_tex"
+   "*_tex",
+   "ground_*"
   ],
   "skip": [
    "*_sheet",
