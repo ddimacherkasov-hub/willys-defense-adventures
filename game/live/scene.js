@@ -102,14 +102,14 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
 
   const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
   const PATHC = new Map();   // smoothed path polylines per level, cut into short pieces that never wrap the strip texture
-  const pathLines = (V) => { if (PATHC.has(V)) return PATHC.get(V); let out = [];
+  const pathLines = (V) => { const ck = PATHC.get(V); if (ck && ck.k === V.pathsKey) return ck.out; let out = [];
     for (let P of V.PATHS) { for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
         Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; }   /* Chaikin corners */
       const R = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = R[R.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
         for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } out.push(R); }
-    PATHC.set(V, out); return out; };
+    PATHC.set(V, { k: V.pathsKey, out }); return out; };
   const PMASK = new Map();   /* per location: distance to the nearest path line, 1/4 of the world size, 0..128 world px in R */
-  const pathMask = (V) => { if (PMASK.has(V)) return PMASK.get(V); const Wd = V.WORLD, K = 4, RM = 128, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K), D = new Float32Array(w * h).fill(RM);
+  const pathMask = (V) => { const mk = PMASK.get(V); if (mk && mk.k === V.pathsKey) return mk; const Wd = V.WORLD, K = 4, RM = 128, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K), D = new Float32Array(w * h).fill(RM);
     for (const P of pathLines(V)) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - RM - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + RM - Wd.x0) / K));
       const j0 = Math.max(0, Math.floor((Math.min(ay, by) - RM - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + RM - Wd.y0) / K));
@@ -120,7 +120,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         for (let gx = 0; gx < w; gx++) { const x = Wd.x0 + (gx + 0.5) * K, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.max(0, Math.hypot(ax + dx * t - x, ay + dy * t - y) - e), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
     for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 3] = 255; }
-    c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('pathmask_' + (V.id || 'farm'), cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K] }; PMASK.set(V, r); return r; };
+    c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('pathmask_' + (V.id || 'farm'), cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K], k: V.pathsKey }; PMASK.set(V, r); return r; };
   const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */

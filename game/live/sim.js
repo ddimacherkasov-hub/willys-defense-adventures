@@ -195,7 +195,15 @@
     for (let i = BGEO.length - 1; i >= 0; i--) if (BGEO[i].dyn) BGEO.splice(i, 1);
     const SO = LOCS.farm.SOLIDS; for (let i = SO.length - 1; i >= 0; i--) if (SO[i].dyn) SO.splice(i, 1);
     for (const p of want) { const A = BLD_ART[p.id + '2'], mx = (A.L[0] + A.R[0]) / 2, my = (A.L[1] + A.R[1]) / 2;   // the footprint's middle on the plot
-      const g = mkGeo({ id: p.id + '2', x: p.x + (A.F[0] - mx) * A.s, y: p.y + 20 + (A.F[1] - my) * A.s }); g.dyn = 1; g.plot = p.id; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); } };
+      const g = mkGeo({ id: p.id + '2', x: p.x + (A.F[0] - mx) * A.s, y: p.y + 20 + (A.F[1] - my) * A.s }); g.dyn = 1; g.plot = p.id; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
+    /* paths follow: the path that ended at the old site now bends to the new building's door (willy.md §13p) */
+    PATHS.length = 0; PATHS0.forEach((P) => PATHS.push(P.map((q) => q.slice())));
+    for (const g of BGEO) if (g.dyn) { const e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]), c = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2]; let n = [e[1] / d, -e[0] / d];
+      if ((g.door[0] - c[0]) * n[0] + (g.door[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
+      const at = (k) => [Math.round(g.door[0] + n[0] * k), Math.round(g.door[1] + n[1] * k)];
+      let best = null, bd = 520; for (const P of PATHS) { const q = P[P.length - 1], dd = Math.hypot(q[0] - g.door[0], q[1] - g.door[1]); if (dd < bd) { bd = dd; best = P; } }
+      if (best) { best.pop(); best.push(at(150), at(40)); } }
+    LOCS.farm.pathsKey = key; };
   { const [x, y] = WATER_TOWER; SOLIDS.push({ poly: [[x - 200, y - 101], [x, y + 12], [x + 200, y - 101], [x, y - 210]] }); }   // the water tower: its four legs and the bracing between them
   /* the farm's new half (willy.md §13p): dirt paths between the buildings, the cornfield, trees, rocks, bushes and litter.
      Appended after the old decor, so saved CLEAR indices (S.clean) still point at the same things. */
@@ -217,6 +225,7 @@
     [spur('greenhouse', 120), [1900, 3440], [2300, 3400], [2720, 3490], spur('garage', 120), spur('garage', 40)],
     [spur('garage', 120), [3300, 3490], [3700, 3310], [4000, 3150], [4300, 2800], [4380, 2600], spur('toolshed', 130)], [[4300, 2800], [4470, 2930]],
     [[1100, 3100], [1000, 3260], [880, 3610], spur('trailer', 120), spur('trailer', 40)]];
+  const PATHS0 = PATHS.map((P) => P.map((q) => q.slice()));   // as laid out; syncDyn re-bends spurs to upgraded buildings
   const onPath = (x, y, r) => PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < r));
   for (const d of DECOR) if (d[5]) for (let k = 0; k < 8 && onPath(d[1], d[2], 95); k++) d[2] += 40;   // litter steps off the paths (indices stay)
   const CORN = []; for (let gx = 0; gx < 14; gx++) for (let gy = 0; gy < 8; gy++) { if (h1(gx * 3.3 + gy * 5.1) > 0.9) continue;   // a few gaps
