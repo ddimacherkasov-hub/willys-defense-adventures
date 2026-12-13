@@ -1,0 +1,9 @@
+[
+ {"name": "boss_neighbor", "prompt": "art/prompts/boss_neighbor.txt", "size": "1024x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "boss_trucker", "prompt": "art/prompts/boss_trucker.txt", "size": "1024x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "boss_foreman", "prompt": "art/prompts/boss_foreman.txt", "size": "1024x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "boss_bongo", "prompt": "art/prompts/boss_bongo.txt", "size": "1024x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "zlocals_c", "prompt": "art/prompts/zlocals_c.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "zlocals_d", "prompt": "art/prompts/zlocals_d.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "ztypes_b", "prompt": "art/prompts/ztypes_b.txt", "size": "1536x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]}
+]
