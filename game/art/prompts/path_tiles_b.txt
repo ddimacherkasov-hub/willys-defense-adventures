@@ -1,0 +1,13 @@
+A game TILESET sheet (a sprite sheet for a programmer) of farm dirt footpath tiles, exactly 6 square tiles laid out in a 3 columns x 2 rows grid, every tile the same size and touching its neighbours, no gaps, no borders, no labels, no text. Seen straight from above, flat on the ground, like a top-down road tileset.
+Every tile is a square of flat solid magenta #ff00ff background (NO grass at all, only magenta) with a worn warm ochre-tan packed-earth path on it, the same dirt as the reference: faint footprints, a few tiny pebbles, a slightly darker worn middle, soft ragged edges with a few small grass tufts poking in.
+The path is exactly half the tile wide and, wherever it leaves a tile, it meets the tile edge exactly in the MIDDLE of that edge, cut straight at the edge, so the tiles join seamlessly into one continuous path when placed next to each other in any combination.
+Row 1, left to right:
+1. STRAIGHT: path runs from the left edge to the right edge.
+2. CORNER: a smooth rounded 90-degree turn from the left edge to the bottom edge.
+3. T-JUNCTION: path runs left edge to right edge, with a branch going down to the bottom edge.
+Row 2, left to right:
+4. CROSSROADS: paths to all four edges, meeting in a rounded open dirt square in the middle.
+5. DEAD END: path comes in from the left edge and ends in a soft rounded worn end in the middle of the tile, magenta around it.
+6. STRAIGHT (second variant): left edge to right edge, slightly different footprints and pebbles.
+Nothing standing on the tiles: no rocks, no props, no shadows from objects. Even lighting, no vignette.
+The dirt band is perfectly centred on each tile (its centre line passes through the exact middle of the tile) and has the SAME width in all six tiles.
