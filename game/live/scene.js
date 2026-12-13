@@ -3,7 +3,7 @@
 // shadows → Y-SORTED objects (barn, bales, tractor, rocks, trees, gas cans, loot, zombies, dog, hero) → canopies → FX → HUD.
 (function () {
   const S = (window.SCENE = {}), L = LIB, M = L.M, W = SIM.VIEW.W, H = SIM.VIEW.H;
-  S.REPEAT = ['ground_tex', 'dirt_tex', ...Object.keys(window.ASSETS || {}).filter((n) => /^(ground_|road_)/.test(n) && n !== 'ground_tex')];   // every location's ground tiles and road strips (willy.md §13j)
+  S.REPEAT = ['ground_tex', 'dirt_tex', ...Object.keys(window.ASSETS || {}).filter((n) => (/^(ground_|road_)/.test(n) || /_tex$/.test(n)) && n !== 'ground_tex' && n !== 'dirt_tex')];   // every location's ground tiles and road strips (willy.md §13j)
   const ASSETS = window.ASSETS;
   /* dirt paths (willy.md §13p): a distance mask of the path lines + the seamless dirt_tex, both in world space, so joins have no seams */
   const PATHFS = `
@@ -14,7 +14,28 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
   float sh = clamp(1.0 - abs(e + 4.0) / 7.0, 0.0, 1.0) * 0.2;   // soft shade on the grass just outside
   vec3 c = texture(u_dirt, w / u_ts).rgb * (0.92 + 0.08 * inner); c = mix(c, vec3(0.35, 0.24, 0.12), 0.45 * rim);
   o = vec4(c * m, m + sh * (1.0 - m)); }`;
-  S.programs = () => { L.init(W, H, { paths: PATHFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  /* raid locations (willy.md §13j «приземлення»): paths AND roads in one pass over one mask. R = distance to a path line (as above),
+     G = distance to the road's centre line, B = its side (signed: one switch at the centre, where the distance is 0, so filtering never mixes far values). The road strip (road_h) is laid along the curve: u runs with x
+     (roads run left → right and bend gently), v across the road, so the dashes and kerbs follow every bend. The path uses the
+     location's own surface (sand, gravel, dirt); where it runs onto the asphalt it crosses the kerb strip and its dirt breaks into crumbs that thin out on the asphalt. */
+  const GROUNDFS = `
+uniform sampler2D u_dirt, u_mask, u_road; uniform vec2 u_cam, u_wo, u_wsz; uniform float u_ts, u_hw, u_rh, u_rtw, u_hasr, u_sat; uniform vec3 u_rim, u_tint;
+void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u_mask, mu); float d = mk.r * 128.0, dr = mk.g * 256.0 * (mk.b > 0.5 ? 1.0 : -1.0);
+  float R = u_hw + (vnoise(w / 30.0) - 0.5) * 18.0 + (vnoise(w / 8.0) - 0.5) * 5.0, e = R - d;
+  float m = clamp(e / 2.0 + 0.5, 0.0, 1.0), rim = clamp(1.0 - abs(e - 3.0) / 3.5, 0.0, 1.0), inner = clamp(e / 20.0, 0.0, 1.0);
+  float sh = clamp(1.0 - abs(e + 4.0) / 7.0, 0.0, 1.0) * 0.1;
+  vec3 dirt = texture(u_dirt, w / u_ts).rgb * u_tint * (0.92 + 0.08 * inner); dirt = mix(vec3(dot(dirt, vec3(0.3, 0.55, 0.15))), dirt, u_sat); vec3 c = mix(dirt, u_rim, 0.45 * rim);
+  vec4 col = vec4(c * m, m + sh * (1.0 - m));
+  if (u_hasr > 0.5) { float v = 0.5 + (dr + (vnoise(w / 22.0) - 0.5) * 10.0) / u_rh;   // a little wobble: crumbling kerbs
+    vec4 rd = (v > 0.0 && v < 1.0) ? texture(u_road, vec2(w.x / u_rtw, v)) : vec4(0.0);
+    // the path crosses the kerb strip as itself, then its dirt is carried onto the asphalt as crumbs that thin out within ~70 px
+    float deep = u_rh * 0.42 - abs(dr), near = clamp((u_hw + 14.0 - d) / 44.0, 0.0, 1.0), cover = near * (1.0 - smoothstep(-4.0, 48.0, deep));
+    float gr = vnoise(w / 7.0) * 0.5 + vnoise(w / 2.6) * 0.3 + vnoise(w / 20.0) * 0.2, crumb = smoothstep(1.02 - cover - 0.07, 1.02 - cover + 0.07, gr);
+    vec3 rc = rd.a > 0.0 ? rd.rgb / rd.a : vec3(0.0);
+    if (deep < 0.0) rc = mix(rc, c, m); else rc = mix(rc, dirt * 0.88, crumb * 0.9);
+    col = vec4(rc * rd.a + col.rgb * (1.0 - rd.a), rd.a + col.a * (1.0 - rd.a));}
+  o = col; }`;
+  S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -121,6 +142,53 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
     for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 3] = 255; }
     c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('pathmask_' + (V.id || 'farm'), cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K], k: V.pathsKey }; PMASK.set(V, r); return r; };
+  /* raid locations (willy.md §13j «приземлення»): a prop's shadow is made from its own silhouette. Each column's pixels cast from
+     that column's ground line (the sprite's bottom contour) up and to the right, flattened, plus a dark contact band along the
+     contour itself, so the thing sits on the ground instead of hovering over a round blob. Built once per sprite (and mirror). */
+  const SHC = {}, SH_NH = 64, SH_X = 0.55, SH_Y = 0.3, SH_PAD = 8;
+  const blur = (D, w, h, r) => { const T = new Float32Array(D.length);
+    for (let y = 0; y < h; y++) { let s = 0; for (let x = -r; x <= r; x++) s += D[y * w + Math.max(0, Math.min(w - 1, x))];
+      for (let x = 0; x < w; x++) { T[y * w + x] = s / (2 * r + 1); s += D[y * w + Math.min(w - 1, x + r + 1)] - D[y * w + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += T[Math.max(0, Math.min(h - 1, y)) * w + x];
+      for (let y = 0; y < h; y++) { D[y * w + x] = s / (2 * r + 1); s += T[Math.min(h - 1, y + r + 1) * w + x] - T[Math.max(0, y - r) * w + x]; } } };
+  const silShadow = (n, f) => { const key = n + (f ? '~f' : ''); if (key in SHC) return SHC[key];
+    let T; try { T = G.tex(n); } catch (e) { T = null; } if (!T || !T.im) return (SHC[key] = null);
+    const sh = SH_NH, sw = Math.max(4, Math.round(SH_NH * T.w / T.h)), c0 = document.createElement('canvas'); c0.width = sw; c0.height = sh;
+    const g0 = c0.getContext('2d'); if (f) { g0.translate(sw, 0); g0.scale(-1, 1); } g0.drawImage(T.im, 0, 0, sw, sh);
+    const A = g0.getImageData(0, 0, sw, sh).data, al = (i, j) => A[(j * sw + i) * 4 + 3] / 255, P = SH_PAD;
+    const cw = sw + Math.ceil(sh * SH_X) + 2 * P, ch = sh + 2 * P, C = new Float32Array(cw * ch), O = new Float32Array(cw * ch), bot = new Array(sw).fill(-1);
+    for (let i = 0; i < sw; i++) for (let j = sh - 1; j >= 0; j--) if (al(i, j) > 0.5) { bot[i] = j; break; }
+    for (let i = 0; i < sw; i++) { const b = bot[i]; if (b < 0) continue;
+      for (let j = 0; j <= b; j++) { const a = al(i, j); if (a < 0.3) continue; const hh = b - j, gx = i + hh * SH_X + P, gy = b - hh * SH_Y + P, q = a * (1 - 0.45 * hh / sh);
+        for (const dx of [0, 1]) { const k = Math.round(gy) * cw + Math.floor(gx) + dx; if (q > C[k]) C[k] = q; } }
+      for (let d = -1; d <= 2; d++) { const k = (b + d + P) * cw + i + P; O[k] = 1; } }
+    blur(C, cw, ch, 3); blur(C, cw, ch, 2); blur(O, cw, ch, 1);
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d'), im = g.createImageData(cw, ch);
+    for (let k = 0; k < cw * ch; k++) { const v = 1 - (1 - Math.min(1, C[k] * 1.3) * 0.5) * (1 - Math.min(1, O[k] * 1.6) * 0.62); im.data[k * 4 + 3] = Math.round(v * 255); }
+    g.putImageData(im, 0, 0); G.canvasTex('sil_' + key, cv);
+    return (SHC[key] = { n: 'sil_' + key, sw, sh, cw, ch, bot }); };
+  /* raid locations: the path mask plus the roads' signed distance in G (see GROUNDFS); roads: V.ROADP = [{ P: [[x, y]…], rh }] */
+  const smooth = (P0) => { let P = P0; for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
+      Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; } return P; };
+  const GMASK = new Map();
+  const groundMask = (V) => { const mk = GMASK.get(V); if (mk) return mk; const Wd = V.WORLD, K = 4, RM = 128, RD = 256, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K);
+    const D = new Float32Array(w * h).fill(RM), E = new Float32Array(w * h).fill(RD), Sg = new Float32Array(w * h).fill(1);
+    const run = (P, R, cb) => { for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + R - Wd.x0) / K));
+      const j0 = Math.max(0, Math.floor((Math.min(ay, by) - R - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + R - Wd.y0) / K));
+      for (let gy = j0; gy <= j1; gy++) { const y = Wd.y0 + (gy + 0.5) * K; for (let gx = i0; gx <= i1; gx++) { const x = Wd.x0 + (gx + 0.5) * K;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); cb(gy * w + gx, Math.hypot(ax + dx * t - x, ay + dy * t - y), (dx * (y - ay) - dy * (x - ax)) < 0 ? -1 : 1); } } } };
+    if (V.PATHS) for (const P of pathLines(V)) run(P, RM, (i, d) => { if (d < D[i]) D[i] = d; });
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, hh = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+      const sx2 = fx * fx * (3 - 2 * fx), sy2 = fy * fy * (3 - 2 * fy), a = hh(xi, yi) + (hh(xi + 1, yi) - hh(xi, yi)) * sx2, b = hh(xi, yi + 1) + (hh(xi + 1, yi + 1) - hh(xi, yi + 1)) * sx2; return a + (b - a) * sy2; };
+    for (const [ax, ay, bx, by, e] of V.PADS || []) run([[ax, ay], [bx, by]], RM + e * 1.25, (i, d) => {   /* a wide pad: its rim wanders (large-scale noise), never a perfect oval */
+      const x = (i % w) * K + Wd.x0, y = Math.floor(i / w) * K + Wd.y0, ee = e > 120 ? e * (0.82 + 0.36 * vn(x / 230, y / 230)) : e; d = Math.max(0, d - ee); if (d < D[i]) D[i] = d; });
+    for (const r of V.ROADP || []) { const P = smooth(r.P), Q = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = Q[Q.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
+        for (let k = 1; k <= n; k++) Q.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); }
+      run(Q, RD, (i, d, sg) => { if (d < E[i]) { E[i] = d; Sg[i] = sg; } }); }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 1] = Math.round(E[i] / RD * 255); im.data[i * 4 + 2] = Sg[i] > 0 ? 255 : 0; im.data[i * 4 + 3] = 255; }
+    c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('groundmask_' + V.id, cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K] }; GMASK.set(V, r); return r; };
   const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
@@ -169,8 +237,13 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.sprite(n, sx(a), sy(y) - rh / 2, { w: b - a, h: rh, src: [(a - x0) / tw, 0, (b - x0) / tw, 1] }); }
     /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
-    if (V.PATHS && V.PATHS.length) { const pm = pathMask(V);   /* dirt paths (willy.md §13p): one shader pass over the screen, no strips, no seams */
+    if (!FARM && (V.ROADP || V.PATHS)) { const gm = groundMask(V), r = (V.ROADP || [])[0], RA = ASSETS.road_h, GT2 = V.GROUND2 || {};   /* raid locations: paths + curved roads (willy.md §13j) */
+      G.full(L.P.ground, { u_dirt: G.tex(ASSETS[GT2.tex] ? GT2.tex : 'dirt_tex'), u_road: G.tex('road_h'), u_mask: gm.t, u_cam: [cx, cy], u_wo: gm.o, u_wsz: gm.sz, u_ts: GT2.ts || 640, u_hw: 56,
+        u_rh: r ? r.rh : 300, u_rtw: r ? r.rh * RA.w / RA.h : 600, u_hasr: r ? 1 : 0, u_rim: GT2.rim || [0.35, 0.24, 0.12], u_tint: GT2.tint || [1, 1, 1], u_sat: GT2.sat || 1 }); }
+    else if (V.PATHS && V.PATHS.length) { const pm = pathMask(V);   /* dirt paths (willy.md §13p): one shader pass over the screen, no strips, no seams */
       G.full(L.P.paths, { u_dirt: G.tex('dirt_tex'), u_mask: pm.t, u_cam: [cx, cy], u_wo: pm.o, u_wsz: pm.sz, u_ts: 640, u_hw: 56 }); }
+    for (const [x, y, r, a] of V.STAINS || []) if (on(x, y, r + 60)) {   /* oil and soot on the ground: three soft blots, never a perfect oval */
+      L.shadow(sx(x), sy(y), r, r * 0.42, a); L.shadow(sx(x) + r * 0.38, sy(y) + r * 0.1, r * 0.55, r * 0.24, a * 0.8); L.shadow(sx(x) - r * 0.42, sy(y) - r * 0.06, r * 0.42, r * 0.2, a * 0.7); }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
@@ -201,7 +274,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); } }
 
     // ===== shadows, then the Y-sorted world =====
-    const Y = [];
+    const Y = [], NOTUFT = { lamp_post: 1, p_roadsign: 1, p_billboard: 1, p_striker: 1 };
     const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; const w = L.hsz(n, h);   /* contact shadow: centred under the footprint, a soft wide pool + a dark core where it touches */
       const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
       if (o && o.building) {   /* the base is drawn as a V: front wall from the left corner down to the near corner, side wall back up */
@@ -209,6 +282,14 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         const V3 = o.building === 1 ? [-0.45, 0.15, 0.1, 0, 0.48, 0.22] : o.building;   /* [left x, left up, front x, front up, right x, right up] in sprite widths / heights */
         L.shadow(sx(x) + w * V3[2], sy(y) - h * (V3[1] + V3[5]) * 0.3, w * 0.42, h * (V3[1] + V3[5]) * 0.3 + 10, 0.55);
         seg(V3[0], V3[1], V3[2], V3[3]); seg(V3[2], V3[3], V3[4], V3[5]); }
+      else if (!FARM && silShadow(n, o && o.flip)) { const Q = silShadow(n, o && o.flip), kx = w / Q.sw, ky = h / Q.sh, sink = Math.min(6, 2 + h * 0.012);   /* raid locations: the silhouette's own shadow */
+        L.sprite(Q.n, sx(x) - w / 2 - SH_PAD * kx, sy(y) - h + sink - SH_PAD * ky, { w: Q.cw * kx, h: Q.ch * ky, u: { alpha: o && o.u && o.u.alpha < 1 ? 0.6 : 1 } });
+        if (h >= 200 && V.TUFTSET && !NOTUFT[n]) {   /* tall things: weeds, grass and rubble along the bottom edge hide where the art's base meets the ground */
+          const TS = V.TUFTSET, step = Math.max(3, Math.round(Q.sw * 62 / w)), seed = x * 0.013 + y * 0.007;
+          for (let i = 1; i < Q.sw - 1; i += step) { const j = Math.min(Q.sw - 2, i + Math.floor(rnd(seed, i) * step * 0.6)), b = Q.bot[j]; if (b < 0 || rnd(seed, i + 50) < 0.3) continue;
+            const tn = TS[Math.floor(rnd(seed, i + 90) * TS.length)]; if (!ASSETS[tn]) continue;
+            const tx = x - w / 2 + (j + 0.5) * kx, ty = y - h + sink + (b + 1) * ky + 3, th = 38 + 34 * rnd(seed, i + 7);
+            Y.push([y + 0.5 + i * 0.001, () => base(tn, tx, ty, th, { flip: rnd(seed, i + 3) > 0.5 })]); } } }
       else { L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7); }   /* light from the upper left: it peeks out lower right */
       let key = y, hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
       if (o && o.wall) { const P = o.wall; let wy = null;   /* a slanted building: the wall line at the hero's x decides in front / behind (not one corner) */
@@ -706,6 +787,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.95);
       for (const [r0, r1, y, rh] of V.ROADS || []) { const x0 = Math.max(r0, V.WORLD.x0), x1 = Math.min(r1, V.WORLD.x1); if (x1 > x0)   /* roads run past the world edge: clip to the map */
         L.rrect(px(x0), py(y) - rh * 0.35 * sy2, (x1 - x0) * sx2, Math.max(2, rh * 0.7 * sy2), 2, [0.42, 0.4, 0.44], [0.35, 0.33, 0.37], 0.85); }
+      for (const r of V.ROADP || []) { const P = smooth(r.P); for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 120);   /* curved roads */
+        for (let q = 0; q <= n; q++) { const x = ax + (bx - ax) * q / n, y = ay + (by - ay) * q / n; if (x < V.WORLD.x0 || x > V.WORLD.x1) continue;
+          L.rrect(px(x) - 60 * sx2, py(y) - r.rh * 0.35 * sy2, 120 * sx2, Math.max(2, r.rh * 0.7 * sy2), 2, [0.42, 0.4, 0.44], [0.35, 0.33, 0.37], 0.85); } } }
       for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
       if (V.PATHS) for (const P of V.PATHS) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 250);   /* paths, the cornfield, the buildings (willy.md §13p) */
         for (let q = 0; q <= n; q++) L.rrect(px(ax + (bx - ax) * q / n) - 3 * k, py(ay + (by - ay) * q / n) - 3 * k, 6 * k, 6 * k, 3 * k, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.75); }
