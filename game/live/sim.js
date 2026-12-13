@@ -9,6 +9,8 @@
   // hero / weapon / dog / zombie numbers (willy.md §6: the first zombies are weak, slow and soft-hitting)
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
     GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 300 },
+    SG: { dmg: 9, pellets: 6, spread: 0.3, rate: 1.1, range: 380, speed: 1500, kb: 140, mag: 2, reload: 1.5, wear: 200 },   // shotgun: shells are a stock (willy.md §13g)
+    NPC: { near: 170, walk: 110, heal: 12, repair: 0.05, gift: 10, make: 6, makeT: 45 },
     BAT: { dmg: 16, reach: 95, cd: 0.75, wind: 0.12, swing: 0.3, kb: 420, wear: 150 },   // auto melee when a zombie is close (willy.md §8a)   // pistol: endless reserve (willy.md §8a)
     MOB: 100, MED: { heal: 50 }, FOOD: { heal: 15, mob: 40, buff: 8, run: 1.15 }, START_MED: 1, START_FOOD: 2,
     DOG: { run: 520, follow: 120, fetchR: 340, carry: 0.25 },
@@ -26,6 +28,8 @@
 
   // ---------------- the level, as data (y = ground contact point; draw order = y) ----------------
   const START = [700, 1500];
+  const SG_SPOT = [3150, 1020];                                         // the shotgun lies here (willy.md §13g)
+  const NPCS = [{ k: 'doctor', rig: 'npc_doctor', x: 690, y: 790, tx: 600, ty: 905 }, { k: 'mechanic', rig: 'npc_mechanic', x: 770, y: 805, tx: 860, ty: 935 }];
   const BARN = { x: 520, y: 760, w: 640, h: 300 };                     // footprint rect (ground), drawn upward
   const BALES = [[1250, 900], [1330, 960], [1900, 1700], [1980, 1640], [3100, 800], [2600, 2200], [3600, 1900]];
   const TRACTOR = [[1700, 760]];
@@ -78,7 +82,7 @@
 
   function create() {
     return { t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
-      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', med: K.START_MED, food: K.START_FOOD,
+      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
       ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
       z: ZS.map((z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0,
@@ -95,7 +99,13 @@
 
   function nearestZ(S, x, y, R) { let best = null, bd = R; for (const z of S.z) { if (!alive(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15); if (d < bd) { bd = d; best = z; } } return best; }
   /* worn guns reload slower, hit softer, spread wider and jam (willy.md §8a); they never break */
-  const relTime = (S) => K.GUN.reload * (1 + 0.6 * (1 - S.cond));
+  const FA = (S) => S.wpn === 'sg' ? 'sg' : 'gun';                       // the firearm in hand (or the pistol with the bat out)
+  const GK = (w) => w === 'sg' ? K.SG : K.GUN;
+  const condOf = (S, w) => w === 'sg' ? S.sgCond : S.cond;
+  const relTime = (S, w) => GK(w).reload * (1 + 0.6 * (1 - condOf(S, w)));
+  const canReload = (S, w) => w === 'sg' ? S.sgAmmo < K.SG.mag && S.shells > 0 : S.ammo < K.GUN.mag;
+  const startReload = (S, t, w) => { S.relT = S.relDur = relTime(S, w); S.relW = w; S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); };
+  const say = (S, t, who, key) => { S.lines = S.lines.filter((l) => l.who !== who); S.lines.push({ who, key, t }); };
   function hurtZ(S, z, dmg, dx, dy, kb, t) {
     if (!alive(z)) return; z.hp -= dmg; z.hitT = t; const d = Math.hypot(dx, dy) || 1; z.kx += dx / d * kb; z.ky += dy / d * kb;
     if (z.m === 'windup') { z.m = 'chase'; z.t0 = t; }                                   // a hit interrupts the swing
@@ -142,8 +152,10 @@
       S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: K.MED.heal }); }
     if (!down && (tapped(inp, BTN.food) || inp.slot === 2) && S.food > 0) { S.food--; S.hp = Math.min(K.HP, S.hp + K.FOOD.heal);
       S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff; S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: K.FOOD.heal }); }
-    if (!down && (tapped(inp, BTN.reload) || inp.slot === 3) && S.relT <= 0 && S.ammo < K.GUN.mag) { S.relT = S.relDur = relTime(S); S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }
-    if (S.relT > 0) { S.relT -= DT; if (S.relT <= 0) { S.relT = 0; S.ammo = K.GUN.mag; S.ev.push({ k: 'reloaded', t, x: S.x, y: S.y - 80 }); } }
+    if (!down && (tapped(inp, BTN.reload) || inp.slot === 3) && S.relT <= 0 && S.wpn !== 'bat' && canReload(S, FA(S))) startReload(S, t, FA(S));
+    if (S.relT > 0) { S.relT -= DT; if (S.relT <= 0) { S.relT = 0;
+      if (S.relW === 'sg') { const n = Math.min(K.SG.mag - S.sgAmmo, S.shells); S.sgAmmo += n; S.shells -= n; } else S.ammo = K.GUN.mag;
+      S.ev.push({ k: 'reloaded', t, x: S.x, y: S.y - 80 }); } }
     const sp = K.RUN * (fire ? K.FIRE_SLOW : 1) * (t < S.buffT ? K.FOOD.run : 1), tx = jx * sp, ty = jy * sp;
     const app = (v, tgt) => { const a = (Math.abs(tgt) > Math.abs(v) ? K.ACC : K.DEC) * DT; return v < tgt ? Math.min(tgt, v + a) : Math.max(tgt, v - a); };
     S.vx = app(S.vx, tx); S.vy = app(S.vy, ty);
@@ -151,11 +163,12 @@
     const moved = Math.hypot(S.vx, S.vy) * DT;
     if (moved > 0.05) { const b = Math.floor(S.dist / 70); S.dist += moved; if (Math.floor(S.dist / 70) !== b) S.ev.push({ k: 'step', t, x: S.x, y: S.y }); }
     /* weapon swap: SWAP button or key 4 (willy.md §8a) */
-    if (!down && (tapped(inp, BTN.swap) || inp.slot === 4)) { S.wpn = S.wpn === 'gun' ? 'bat' : 'gun'; S.ev.push({ k: 'swap', t, x: S.x, y: S.y - 150, w: S.wpn }); }
+    if (!down && (tapped(inp, BTN.swap) || inp.slot === 4)) { S.wpn = S.wpn === 'gun' ? (S.hasSg ? 'sg' : 'bat') : S.wpn === 'sg' ? 'bat' : 'gun'; S.relT = 0; S.ev.push({ k: 'swap', t, x: S.x, y: S.y - 150, w: S.wpn }); }
     const batMode = S.wpn === 'bat';
     // ---- shooting: only while FIRE is held; auto-aim the nearest zombie in range ----
     S.fireCD = Math.max(0, S.fireCD - DT);
-    const tgt = fire && !batMode ? nearestZ(S, S.x, S.y - 50, K.GUN.range) : null;
+    const fw = FA(S), G = GK(fw), fc = condOf(S, fw), am = fw === 'sg' ? S.sgAmmo : S.ammo;
+    const tgt = fire && !batMode ? nearestZ(S, S.x, S.y - 50, G.range) : null;
     if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (Math.abs(S.vx) > 30) S.faceX = Math.sign(S.vx);
     /* bat: swings by itself at a zombie in reach; with the bat in hand FIRE swings it (at a zombie a bit further, or into the air) */
@@ -169,24 +182,45 @@
         S.ev.push({ k: 'bat', t, x: (S.x + z.x) / 2, y: (S.y + z.y) / 2 - 70, f: S.faceX }); } }
     const swinging = t - S.swingT < K.BAT.swing;
     if (swinging) S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1;
-    if (fire && !batMode && S.fireCD <= 0 && S.relT <= 0 && S.ammo <= 0) { S.relT = S.relDur = relTime(S); S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }
-    if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - S.cond) ** 2) {
+    if (fire && !batMode && S.fireCD <= 0 && S.relT <= 0 && am <= 0) { if (canReload(S, fw)) startReload(S, t, fw);
+      else if (t - S.emptyT > 1) { S.emptyT = t; S.ev.push({ k: 'empty', t, x: S.x, y: S.y - 150 }); } }   // shotgun without shells
+    if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - fc) ** 2) {
       S.shots++; S.jamT = t; S.fireCD = 0.6; S.ev.push({ k: 'jam', t, x: S.x, y: S.y - 150 }); }   // jammed: lose a beat, keep the bullet
-    else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && S.ammo > 0) {
-      const w = 1 - S.cond, a0 = tgt ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + 0.3 * w);
-      S.aim = a0; S.fireCD = 1 / K.GUN.rate; S.shotT = t; S.shots++; S.cond = Math.max(0, S.cond - 1 / K.GUN.wear);
-      if (--S.ammo <= 0) { S.relT = S.relDur = relTime(S); S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); }   // empty: reloads by itself
-      const mx = S.x + Math.cos(a) * 58, my = S.y - 62 + Math.sin(a) * 30;
-      S.b.push({ x: mx, y: my, vx: Math.cos(a) * K.GUN.speed, vy: Math.sin(a) * K.GUN.speed, t0: t, x0: mx, y0: my, dmg: K.GUN.dmg * (0.6 + 0.4 * (1 - w)) });
-      S.ev.push({ k: 'shot', t, x: mx, y: my, a });
+    else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0) {
+      const w = 1 - fc, a0 = tgt ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + 0.3 * w), n = G.pellets || 1;
+      S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
+      if (fw === 'sg') { S.sgCond = Math.max(0, S.sgCond - 1 / G.wear); S.sgAmmo--; } else { S.cond = Math.max(0, S.cond - 1 / G.wear); S.ammo--; }
+      if ((fw === 'sg' ? S.sgAmmo : S.ammo) <= 0 && canReload(S, fw)) startReload(S, t, fw);   // empty: reloads by itself
+      const mx = S.x + Math.cos(a1) * 58, my = S.y - 62 + Math.sin(a1) * 30;
+      for (let j = 0; j < n; j++) { const a = a1 + (n > 1 ? (j / (n - 1) - 0.5) * G.spread + (h1(S.shots * 3.1 + j) - 0.5) * 0.06 : 0), sp = G.speed * (n > 1 ? 0.9 + 0.2 * h1(S.shots + j * 1.7) : 1);
+        S.b.push({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: t, x0: mx, y0: my, dmg: G.dmg * (0.6 + 0.4 * (1 - w)), kb: G.kb, rg: G.range, sg: n > 1 ? 1 : 0 }); }
+      S.ev.push({ k: 'shot', t, x: mx, y: my, a: a1, sg: n > 1 ? 1 : 0 });
     }
     // ---- bullets: travel, hit the first zombie or gas can on the way ----
     S.b = S.b.filter((b) => {
       const n = 3; for (let s = 0; s < n; s++) {
         b.x += b.vx * DT / n; b.y += b.vy * DT / n;
-        for (const z of S.z) if (alive(z) && Math.hypot(z.x - b.x, (z.y - 55) - b.y) < 38) { hurtZ(S, z, b.dmg, b.vx, b.vy, K.GUN.kb, t); return false; }
+        for (const z of S.z) if (alive(z) && Math.hypot(z.x - b.x, (z.y - 55) - b.y) < 38) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t); return false; }
         for (let g = 0; g < GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(GAS[g][0] - b.x, GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; } }
-      return Math.hypot(b.x - b.x0, b.y - b.y0) < K.GUN.range + 80; });
+      return Math.hypot(b.x - b.x0, b.y - b.y0) < b.rg + 80; });
+    // ---- the shotgun on the ground; after the last zombie the survivors leave the barn (willy.md §13g) ----
+    if (S.sgItem && !down && Math.hypot(S.x - SG_SPOT[0], (S.y - SG_SPOT[1]) * 1.2) < 75) { S.sgItem = 0; S.hasSg = 1; S.ev.push({ k: 'found', t, x: SG_SPOT[0], y: SG_SPOT[1] - 40 }); }
+    if (S.clearT < 0 && S.kills >= S.z.length) { S.clearT = t;
+      S.talk = [[1.5, -1, 'door'], [3.5, 0, 'doc1'], [6.5, 1, 'mec1'], [9.5, 0, 'doc2'], [12.5, 1, 'sg?']].map(([d, who, key]) => ({ t: t + d, who, key })); }
+    while (S.talk.length && t >= S.talk[0].t) { const e = S.talk.shift();
+      if (e.key === 'door') { S.npc = NPCS.map((n, i) => ({ i, k: n.k, rig: n.rig, x: n.x, y: n.y, tx: n.tx, ty: n.ty, face: 1, dist: 0, sp: 0 })); S.ev.push({ k: 'door', t, x: 730, y: 780 }); }
+      else if (e.key === 'sg?') { if (!S.hasSg) say(S, t, 1, 'mec_find'); }
+      else say(S, t, e.who, e.key); }
+    for (const n of S.npc) { const dx = n.tx - n.x, dy = n.ty - n.y, d = Math.hypot(dx, dy);
+      if (d > 4) { const v = Math.min(d / DT, K.NPC.walk); n.x += dx / d * v * DT; n.y += dy / d * v * DT; n.dist += v * DT; n.sp = v; n.face = Math.sign(dx) || n.face; }
+      else { n.sp = 0; n.face = Math.sign(S.x - n.x) || n.face; }
+      const near = !down && d <= 4 && Math.hypot(S.x - n.x, (S.y - n.y) * 1.2) < K.NPC.near;
+      if (!near) continue;
+      if (n.k === 'doctor' && S.hp < K.HP) { S.hp = Math.min(K.HP, S.hp + K.NPC.heal * DT); if (t - S.healT > 0.6) { S.healT = t; S.ev.push({ k: 'docheal', t, x: S.x, y: S.y - 90 }); } }
+      if (n.k === 'mechanic' && !S.talk.length) {
+        if (S.hasSg && !S.sgGift) { S.sgGift = 1; S.shells += K.NPC.gift; S.makeT = t + K.NPC.makeT; say(S, t, 1, 'mec_sg'); S.ev.push({ k: 'gift', t, x: S.x, y: S.y - 160, n: K.NPC.gift }); }
+        else if (S.sgGift && S.shells + S.sgAmmo < 4 && t >= S.makeT) { S.shells += K.NPC.make; S.makeT = t + K.NPC.makeT; say(S, t, 1, 'mec_more'); S.ev.push({ k: 'gift', t, x: S.x, y: S.y - 160, n: K.NPC.make }); }
+        const r = K.NPC.repair * DT; if (S.cond < 1 || S.sgCond < 1 || S.batCond < 1) { S.cond = Math.min(1, S.cond + r); S.sgCond = Math.min(1, S.sgCond + r); S.batCond = Math.min(1, S.batCond + r); S.fixT = t; } } }
     // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover ----
     for (const z of S.z) {
       if (!alive(z)) continue;
@@ -258,6 +292,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const z of ZS) for (const s of SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

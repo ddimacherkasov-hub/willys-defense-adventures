@@ -68,8 +68,8 @@
       else a = (o.arm || 0) * fwd - 0.22 * Math.sin(2 * Math.PI * ph) * run + lean;
       part('arm' + as, sh0, a, shP);
       if (o.gun) { const hand = [shP[0] + rot2(sub(hd0, sh0), a)[0], shP[1] + rot2(sub(hd0, sh0), a)[1]], hp = P(hand), G = ASSETS[o.gun];
-        const bat = o.gun === 'bat', gw = R.h * (bat ? 0.42 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
-        L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : [gw * 0.28, gh * 0.62], u: o.u });
+        const bat = o.gun === 'bat', sg = o.gun === 'shotgun', gw = R.h * (bat ? 0.42 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
+        L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) { L.joint(o.id, 'grip', hp); } }
       if (L.TRACE) L.joint(o.id, 'sh' + as, P(shP)); }
   }
@@ -159,6 +159,16 @@
           u: { tint: hit ? [1, 1, 1, 0.75] : [1, 1, 1, 0], alpha: 1 - sink }, id: 'z' + z.i }), { r: 1.6, col: INK });
         if (wind > 0) L.ring(x + z.face * 44, y - 80, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
       }]); }
+    // the shotgun waiting on the ground (willy.md §13g)
+    if (ST.sgItem && on(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const [x0, y0] = SIM.SG_SPOT; Y.push([y0, () => { const x = sx(x0), y = sy(y0), A = ASSETS.shotgun, w = 120, h = w * A.h / A.w, b = 4 + 4 * Math.sin(t * 3);
+      L.shadow(x, y + 2, 60, 12, 0.45); L.glow(x, y - 20 - b, 90, [1, 0.8, 0.35], 0.3 + 0.12 * Math.sin(t * 4), 3);
+      L.sprite('shotgun', 0, 0, { m: M.of(M.t(x, y - 18 - b), M.r(-0.12)), w, h, pivot: [w / 2, h / 2] });
+      if (Math.sin(t * 2.3) > 0.6) L.star(x + 40, y - 40 - b, 22, [1, 0.95, 0.7], (Math.sin(t * 2.3) - 0.6) * 2.5); }]); }
+    // survivors from the barn: rigs like the hero's, walking out, then turning to face Willy
+    for (const n of ST.npc) Y.push([n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
+      L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
+      L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null,
+        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); }]);
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
     { const D = ST.dog; Y.push([D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
       L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
@@ -173,10 +183,18 @@
       const swA = sw >= 0 ? Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))) + (-1.7 + 2.6 * Math.min(1, sw / 0.45) ** 2) : 0;
       const ra = sw >= 0 ? (ST.faceX > 0 ? swA : Math.PI - swA) : aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
-        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : 'pistol',
+        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }]);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
+    // speech bubbles over the survivors: pop in, hold ~4.5 s, fade
+    const lastL = ST.lines.reduce((m, l) => (!m || l.t > m.t) && GT >= l.t ? l : m, null);   /* one bubble at a time: the newest line */
+    for (const l of lastL ? [lastL] : []) { const n = ST.npc[l.who], a = GT - l.t; if (!n || a < 0 || a > 5) continue;
+      const str = T(l.key), sz = 30, tw = L.labelW('say' + l.who, str, { size: sz }), al = Math.min(1, a / 0.15) * Math.min(1, (5 - a) / 0.4), pop = 1 + 0.15 * Math.max(0, 1 - a / 0.15);
+      const bx = Math.max(20 + tw / 2 + 24, Math.min(W - 20 - tw / 2 - 24, sx(n.x))), by = Math.max(205, sy(n.y) - 230);
+      L.rrect(bx - tw / 2 - 24 * pop, by - 30 * pop, tw + 48 * pop, 60 * pop, 26, [1, 0.97, 0.88], [0.93, 0.86, 0.7], 0.95 * al);
+      if (sy(n.y) - 230 >= 205) L.rrect(sx(n.x) - 10, by + 26, 20, 20, 4, [0.93, 0.86, 0.7], [0.93, 0.86, 0.7], 0.95 * al);
+      L.label('say' + l.who, str, bx, by, { size: sz, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' }); }
 
     // ===== bullets and event FX =====
     for (const b of ST.b) { const x = sx(b.x), y = sy(b.y), a = Math.atan2(b.vy, b.vx);
@@ -197,6 +215,11 @@
       if ((e.k === 'heal' || e.k === 'eat') && a < 0.9) L.label('heal' + (Math.floor(e.t * 10) % 3), '+' + e.n, ex, ey - 70 * a, { size: 42, al: 0.5, a: 1 - a / 0.9, col: '#8dff8a' });
       if (e.k === 'bat' && a < 0.25) { const q = a / 0.25; L.star(ex, ey, 46 * (1 - q * 0.5), [1, 0.95, 0.8], 1 - q); L.ring(ex, ey, 20 + 50 * q, 14 + 30 * q, [1, 1, 1], 0.7 * (1 - q), 0.12); }
       if (e.k === 'jam' && a < 0.9) L.label('jam', T('jammed'), ex, ey - 40 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 0.9)), col: '#ffb14a' });
+      if (e.k === 'empty' && a < 0.9) L.label('empty', T('no_shells'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 0.9)), col: '#ffb14a' });
+      if (e.k === 'gift' && a < 1.4) L.label('gift', '+' + e.n + ' ' + T('shells'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ffe27a' });
+      if (e.k === 'docheal' && a < 0.6) L.label('dh' + (Math.floor(e.t * 10) % 2), '+', ex + 30 * Math.sin(e.t * 7), ey - 60 * a, { size: 46, al: 0.5, a: 1 - a / 0.6, col: '#8dff8a' });
+      if (e.k === 'door' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 4; j++) L.puff(ex - 60 + 40 * j, ey - 10 * q, 30 + 40 * q, DUST, 0.5 * (1 - q), e.t + j); }
+      if (e.k === 'shot' && e.sg && a < 0.12) { const q = a / 0.12; L.glow(ex, ey, 110, [1, 0.8, 0.4], 0.9 * (1 - q), 3); L.puff(ex + Math.cos(e.a) * 40 * q, ey + Math.sin(e.a) * 20 * q, 26 + 40 * q, [0.85, 0.82, 0.78], 0.5 * (1 - q), e.t); }
       if (e.k === 'reloaded' && a < 0.5) L.ring(ex, ey + 20, 30 + 30 * a, 20 + 20 * a, [1, 0.9, 0.6], 0.7 * (1 - a / 0.5), 0.1);
       if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + e.dmg, ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
@@ -227,12 +250,20 @@
       L.ring(px(ST.cam[0] + W / 2), py(ST.cam[1] + H / 2), W / 2 / 4200 * MW, H / 2 / 2700 * MH, [1, 1, 1], 0.35, 0.04);
       for (const z of ST.z) if (z.deadT < 0) L.rrect(px(z.x) - 3.5, py(z.y) - 3.5, 7, 7, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1], 1);
       for (const l of ST.loot) if (l.got < 0) L.rrect(px(l.x1) - 2.5, py(l.y1) - 2.5, 5, 5, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2], 1);
+      if (ST.sgItem && ST.clearT >= 0) { const pu = 6 + 2 * Math.sin(t * 5); L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16, [1, 0.85, 0.3], 0.7, 3);
+        L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
+      for (const n of ST.npc) L.rrect(px(n.x) - 4.5, py(n.y) - 4.5, 9, 9, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95], 1);
       L.rrect(px(ST.dog.x) - 4, py(ST.dog.y) - 4, 8, 8, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25], 1);
       L.glow(px(ST.x), py(ST.y), 18, [1, 1, 1], 0.6, 3); L.rrect(px(ST.x) - 6, py(ST.y) - 6, 12, 12, 6, [1, 1, 1], [0.85, 0.9, 1], 1);
       const coins = '×' + (ST.bank + ST.coins), cw = coins.length * 56 * 0.62;   /* right-aligned to the safe edge, the coin rides left of the number */
       L.text(coins, W - SAFE, my + MH + 48, 56, 1); L.sprite('coin', W - SAFE - cw - 76, my + MH + 14, { w: 66, h: 66 }); }
     if (ST.hp <= 0) L.label('down', T('down'), W / 2, H / 2 - 120, { size: 64, al: 0.5 });
-    if (dead === total) L.label('done', T('farm_done'), W / 2, H / 2 - 200, { size: 80, al: 0.5, col: '#ffe27a' });
+    { const e = ST.ev.find((q) => q.k === 'found'); const a = e ? GT - e.t : 9;
+      if (a >= 0 && a < 3.5) { const al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.5), A = ASSETS.shotgun, w = 260 * (1 + 0.2 * Math.max(0, 1 - a / 0.25));
+        L.glow(W / 2, H / 2 - 230, 240, [1, 0.8, 0.35], 0.4 * al, 3); L.sprite('shotgun', W / 2 - w / 2, H / 2 - 230 - w * A.h / A.w / 2, { w, h: w * A.h / A.w, u: { alpha: al } });
+        L.label('found', T('sg_found'), W / 2, H / 2 - 110, { size: 72, al: 0.5, a: al, col: '#ffe27a' });
+        L.label('found2', T('sg_found2'), W / 2, H / 2 - 45, { size: 34, al: 0.5, a: al }); } }
+    if (ST.clearT >= 0 && GT - ST.clearT < 5) L.label('done', T('farm_done'), W / 2, H / 2 - 200, { size: 80, al: 0.5, col: '#ffe27a' });
     // bottom right: FIRE (pressed look while held); RELOAD with the magazine; medkit and food quick slots
     const F = SIM.FIRE_BTN, held = ST.firing, rel = ST.relT > 0;
     L.shadow(F.x, F.y + 10, F.r * 1.05, F.r * 1.05, 0.35);
@@ -241,18 +272,19 @@
     L.label('fire', T(ST.wpn === 'bat' ? 'hit' : 'fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
     const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
       L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
-    { const b = B.reload, low = ST.ammo <= 3 && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
+    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : K.GUN.mag, am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
+    { const b = B.reload, low = (fw === 'sg' ? am + ST.shells <= 2 : am <= 3) && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
       if (rel) { const q = 1 - ST.relT / (ST.relDur || K.GUN.reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
-      else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', ST.ammo + ' / ∞', b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
+      else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', am + ' / ' + (fw === 'sg' ? ST.shells : '∞'), b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
     /* weapon condition under RELOAD: pistol and bat wear bars (willy.md §8a) */
     { const b = B.reload, bar = (y, c, lab) => { const col = c > 0.5 ? [0.5, 0.9, 0.4] : c > 0.25 ? [1, 0.8, 0.3] : [1, 0.35, 0.25];
-        const ic = lab === 'GUN' ? 'pistol' : 'bat', A = ASSETS[ic], iw = ic === 'bat' ? 64 : 40;
+        const ic = lab === 'GUN' ? 'pistol' : lab === 'SG' ? 'shotgun' : 'bat', A = ASSETS[ic], iw = ic === 'pistol' ? 40 : 64;
         L.sprite(ic, 0, 0, { m: M.of(M.t(b.x - 92, y + 7)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
         L.rrect(b.x - 58, y, 116, 14, 7, dim, dim, 0.8); L.rrect(b.x - 56, y + 2, 112 * Math.max(0.03, c), 10, 5, col, col, 1); };
-      bar(b.y - b.r - 52, ST.cond, T('gun_s')); bar(b.y - b.r - 30, ST.batCond, T('bat_s')); }
+      bar(b.y - b.r - 52, fw === 'sg' ? ST.sgCond : ST.cond, fw === 'sg' ? 'SG' : 'GUN'); bar(b.y - b.r - 30, ST.batCond, 'BAT'); }
     /* SWAP: shows the weapon you switch to */
-    { const b = B.swap, nx = ST.wpn === 'bat' ? 'pistol' : 'bat', A = ASSETS[nx], iw = nx === 'bat' ? 120 : 86;
+    { const b = B.swap, nx = ST.wpn === 'gun' ? (ST.hasSg ? 'shotgun' : 'bat') : ST.wpn === 'sg' ? 'bat' : 'pistol', A = ASSETS[nx], iw = nx === 'pistol' ? 86 : 120;
       btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
       L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
       L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
