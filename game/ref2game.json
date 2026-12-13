@@ -40,7 +40,9 @@
    "*_raw",
    "keyart_*",
    "zlocals_*",
-   "zbosses"
+   "zbosses",
+   "boss_*",
+   "ztypes_b"
   ],
   "max": 2048,
   "walk": {
