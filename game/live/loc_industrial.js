@@ -1,4 +1,4 @@
-// Location 4 — INDUSTRIAL ZONE (willy.md §7, §13i: tier 3, dusk). Owned by Denis + Vasily.
+// Location 4 — INDUSTRIAL ZONE (willy.md §7, §13j: tier 3, dusk). Owned by Denis + Vasily.
 // Four fenced storage yards (pallets of crates, toolbox rows, an office with cabinets), barrels between them, and a far
 // yard with two gold stashes behind the biggest group. Loot focus: scrap, nails, planks.
 (function (root) {

@@ -1,4 +1,4 @@
-// live/loot.js — raid loot: containers, drop tables, location focus, zombie drops (willy.md §13i). DATA + pure functions.
+// live/loot.js — raid loot: containers, drop tables, location focus, zombie drops (willy.md §13j). DATA + pure functions.
 // Every roll is deterministic: a hash of (location, container, trip, roll) — never Math.random() (engine.md: the sim is a
 // function of time and input). sim.js calls LOOT.roll / LOOT.zombie; scene.js reads LOOT.C for sizes; tools/loot_report.cjs
 // prints the expected haul of every location from the same numbers.

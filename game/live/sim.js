@@ -71,7 +71,7 @@
   /* ---------------- locations (willy.md §13h): the farm is built above; every other location is data in live/loc_<id>.js ----------------
      A location file registers LOC_DEFS[id] = { name, WORLD, START, TRUCK, ZONES, ROCKS, TREES, BALES, TRACTOR, GAS, DIRT, DECOR, SOLIDS, ground }
      (or a function ({ h1, K }) => that object). Solids are built from rocks, trees, bales, tractors, blocking decor and the truck. */
-  // raid loot (willy.md §13i): containers, drop tables, location focus — data and pure functions in live/loot.js
+  // raid loot (willy.md §13j): containers, drop tables, location focus — data and pure functions in live/loot.js
   const LOOT = root.LOOT || (typeof require === 'function' ? (() => { try { return require('./loot.js'); } catch (e) { return null; } })() : null);
   const mkLevel = (d) => { const V = Object.assign({ name: String(d.id || '').toUpperCase(), BARN: null, BALES: [], TRACTOR: [], ROCKS: [], TREES: [], GAS: [], ZONES: [], DIRT: [],
       DECOR: [], TUFTS: [], PLOTS: [], CONT: [], tier: 0, ground: 'ground_tex', TRUCK: null, WORLD: { x0: 0, y0: 0, x1: 4200, y1: 2700 }, START: [600, 1400] }, d);
@@ -109,7 +109,7 @@
     if (d < rr && d > 0) { o.x = s.x + dx / d * rr; o.y = s.y + dy / d * rr / 1.4; } } };
 
   const mkZ = (z, i) => ({ i, x: z.x, y: z.y, hx: z.x, hy: z.y, kind: z.kind, zone: z.zone, hp: K.Z.hp, m: 'idle', t0: 0, kx: 0, ky: 0, face: 1, dist: 0, deadT: -1, hitT: -9 });
-  // containers of a location (willy.md §13i): CONT = [[type, x, y, flip]]; state per container: hp, brokeT, srch (car search), rs (restocked)
+  // containers of a location (willy.md §13j): CONT = [[type, x, y, flip]]; state per container: hp, brokeT, srch (car search), rs (restocked)
   const CT = (type) => (LOOT && LOOT.C[type]) || { hp: 1, rolls: 0, r: 30, h: 80, t: {} };
   const mkCont = (V) => V.CONT.map(([type]) => ({ hp: CT(type).hp || 0, brokeT: -1, srch: 0, rs: 0, hitT: -9 }));
   function create(loc) {
@@ -156,7 +156,7 @@
       S.splats.push([z.x + dx / d * 20, z.y, t, z.i]); if (S.splats.length > 80) S.splats.shift();
       const n = 1 + (h1(z.i * 5.1) > 0.6 ? 1 : 0);
       const salt = S.loc === 'farm' ? 0 : S.loc.length * 7.3;
-      /* materials (~50 %) and a medkit / food: LOOT.zombie (willy.md §13h numbers, location focus §13i) */
+      /* materials (~50 %) and a medkit / food: LOOT.zombie (willy.md §13h numbers, location focus §13j) */
       const drops = LOOT ? LOOT.zombie(h1, z.i, salt, S.loc) : [];
       drops.forEach((k) => { const m = MATS.includes(k), a = h1(z.i + (m ? 7.7 : 4.4)) * 6.283;
         S.loot.push({ id: S.lid++, k, x: z.x, y: z.y, x1: z.x + Math.cos(a) * (m ? 64 : 60), y1: z.y + Math.sin(a) * (m ? 38 : 36), t0: t, got: -1, by: 0 }); });
@@ -165,7 +165,7 @@
   }
   const take = (S, l) => { const n = l.n || 1; if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
     else if (MATS.includes(l.k)) S.bag[l.k] += n; else S.coins += n; };
-  /* containers (willy.md §13i): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
+  /* containers (willy.md §13j): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
   function breakCont(S, ci, t) {
     const c = S.cont[ci], [type, x, y] = LV.CONT[ci]; if (!c || c.brokeT >= 0) return; c.brokeT = t; c.srch = 0;
     const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: c.rs ? LOOT.K.RESTOCK_MUL : 1 }) : [];
@@ -198,7 +198,7 @@
     (inp.touches ? inp.touches.some(([x, y]) => onFire(x, y)) : (inp.press && onFire(inp.px ?? -1e4, inp.py ?? -1e4))));
 
   // map cards (screen space) and the travel between locations: truck → map → loading screen → the other location (willy.md §13d, §13h)
-  /* one row of cards: the farm, then the raid locations in LOOT.ORDER (willy.md §13i), then any other location file */
+  /* one row of cards: the farm, then the raid locations in LOOT.ORDER (willy.md §13j), then any other location file */
   const mapIds = () => { const ord = (LOOT && LOOT.ORDER) || [], ids = Object.keys(LOCS).filter((id) => id !== 'farm');
     return ['farm', ...ids.sort((a, b) => ((ord.indexOf(a) + 1) || 99) - ((ord.indexOf(b) + 1) || 99))]; };
   const mapCards = () => { const ids = mapIds(), n = ids.length, cw = Math.min(380, (VIEW.W - 220 - 24 * (n - 1)) / Math.max(1, n)), ch = Math.min(400, cw * 1.25), gap = cw + 24;
@@ -280,7 +280,7 @@
     S.fireCD = Math.max(0, S.fireCD - DT);
     const fw = FA(S), G = GK(fw), fc = condOf(S, fw), am = fw === 'sg' ? S.sgAmmo : S.ammo;
     const tgt = fire && !batMode ? nearestZ(S, S.x, S.y - 50, G.range) : null;
-    /* no zombie in range: FIRE aims at the nearest intact container instead (willy.md §13i: break it with a shot) */
+    /* no zombie in range: FIRE aims at the nearest intact container instead (willy.md §13j: break it with a shot) */
     const ctg = fire && !batMode && !tgt && LV.CONT.length ? nearestC(S, S.x, S.y, G.range * 0.7) : -1;
     if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (ctg >= 0) { const [ty, cx, cy] = LV.CONT[ctg]; S.aim = Math.atan2(cy - CT(ty).h * 0.45 - (S.y - 62), cx - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
@@ -324,7 +324,7 @@
         for (let ci = 0; ci < LV.CONT.length; ci++) { const [ty, cx, cy] = LV.CONT[ci], C = CT(ty), c = S.cont[ci];   // breakable containers stop bullets
           if (C.hp && c && c.brokeT < 0 && Math.abs(cx - b.x) < C.r + 8 && Math.abs(cy - C.h * 0.45 - b.y) < C.h * 0.5 + 8) { hitCont(S, ci, b.dmg, t); return false; } } }
       return Math.hypot(b.x - b.x0, b.y - b.y0) < b.rg + 80; });
-    // ---- cars: stand still next to one to search it (willy.md §13i) ----
+    // ---- cars: stand still next to one to search it (willy.md §13j) ----
     if (LV.CONT.length) { const still = !down && !fire && Math.hypot(S.vx, S.vy) < 40;
       LV.CONT.forEach(([ty, cx, cy], i) => { const c = S.cont[i], C = CT(ty); if (!C.search || !c || c.brokeT >= 0) return;
         if (still && Math.hypot(S.x - cx, (S.y - cy) * 1.2) < C.r + 80) { c.srch += DT; if (c.srch >= C.search) breakCont(S, i, t); }

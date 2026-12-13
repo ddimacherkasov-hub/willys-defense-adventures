@@ -1,4 +1,4 @@
-// Location 3 — GAS STATION by the highway (willy.md §7, §13i: tier 2, sunset, key art C). Owned by Denis + Vasily.
+// Location 3 — GAS STATION by the highway (willy.md §7, §13j: tier 2, sunset, key art C). Owned by Denis + Vasily.
 // A forecourt with pumps (lots of gas cans: chain explosions), the shop's shelves behind it, a repair garage on the right,
 // cars and trailers along the highway at the bottom, a gold stash in the garage. Loot focus: scrap, shells, coins.
 (function (root) {

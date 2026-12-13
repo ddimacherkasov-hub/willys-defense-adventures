@@ -92,7 +92,7 @@
   }
 
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
-  // raid containers (willy.md §13i): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
+  // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
   const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
     cabinet: ['cabinet', 'crate', 0, [0.7, 0.5, 0.35, 0.5]], toolbox: ['toolbox', 'crate', 0, [0.9, 0.22, 0.18, 0.55]], arcade: ['arcade', 'crate', 0, [0.6, 0.3, 0.95, 0.55]],
     car: ['car', 'truck', 0, [0.55, 0.62, 0.75, 0.55]], stash: ['stash', 'crate', 0, [1, 0.8, 0.2, 0.65]] };
@@ -147,7 +147,7 @@
       const behind = Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 10 && ST.y > y - h * 0.9;          // fade when the hero walks behind it
       Y.push([y, () => base('tree', x, y, h, { pad: 0.04, u: { alpha: behind ? 0.5 : 1, sway: [0.004, 4, L.ph(t, 3.7, i), 1] } })]); });
     V.GAS.forEach(([x, y], g) => { if (ST.gas[g] >= 0) return; prop('gas_can', x, y, 62, 26); });
-    // raid containers (willy.md §13i): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
+    // raid containers (willy.md §13j): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
     if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y, f], i) => { const c = ST.cont[i]; if (!c || !on(x, y, 400)) return;
       const A = CART[type] || CART.crate, own = !!ASSETS[A[0]], n = own ? A[0] : A[1], h = DH[type] || 100;
       if (c.brokeT >= 0 && type !== 'car') { Y.push([y - 30, () => { const da = GT - c.brokeT;
@@ -427,7 +427,7 @@
     for (let i = 0; i < 60; i++) SIM.step(s2, {});
     const zw = [], zs = SIM.K.Z.speed * (0.85 + 0.3 * (Math.sin(0 * 127.1 + 311.7) * 43758.5453 % 1 + 1) % 1), zper = 2, zn = Math.round(cycOf(ZN0, ZCYC) / zs / SIM.DT / 2), zcam = s2.cam.slice();
     for (let i = 0; i < zn; i++) { zw.push(Object.assign(clone(s2), { cam: zcam })); for (let k = 0; k < zper; k++) SIM.step(s2, {}); }
-    /* raids (willy.md §13i): each location on arrival, a container breaking, a car search, the map with locks */
+    /* raids (willy.md §13j): each location on arrival, a container breaking, a car search, the map with locks */
     const raid = (id) => { const s = run(10, () => ({})); s.t += 30; s.clearT = 0; s.travel = { to: id, t0: s.t }; for (let i = 0; i < 120 * 2.6; i++) SIM.step(s, {}); return s; };
     const near = (s, type, dx, dy) => { const V = SIM.LOCS[s.loc], i = V.CONT.findIndex(([t]) => t === type), [, x, y] = V.CONT[i];
       s.z.forEach((z) => { z.deadT = -9; }); Object.assign(s, { x: x + dx, y: y + dy, vx: 0, vy: 0, cam: [x + dx - W / 2, y + dy - H / 2] }); return i; };

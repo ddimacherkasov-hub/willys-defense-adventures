@@ -1,4 +1,4 @@
-// Location 2 — QUIET SUBURB (willy.md §7, §13i: tier 1, evening, key art A). Owned by Denis + Vasily (raids & loot).
+// Location 2 — QUIET SUBURB (willy.md §7, §13j: tier 1, evening, key art A). Owned by Denis + Vasily (raids & loot).
 // Two rows of house lots along one street: fenced yards with cabinets and boxes, trash cans at the kerb, cars parked
 // on the street, a gold stash in the last yard. Loot focus: cloth, food, medkits (loot.js FOCUS.suburb).
 //

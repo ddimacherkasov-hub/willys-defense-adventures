@@ -1,4 +1,4 @@
-// tools/loot_report.cjs — balance and layout check for the raid locations (willy.md §13i).
+// tools/loot_report.cjs — balance and layout check for the raid locations (willy.md §13j).
 //   cd game && node tools/loot_report.cjs
 // Prints, per location: container counts, the expected haul of a full sweep (containers + zombies, from loot.js), and
 // layout problems (containers overlapping each other, solids, the truck, the start, gas cans or the world edge).

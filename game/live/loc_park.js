@@ -1,4 +1,4 @@
-// Location 5 — FUNFAIR (willy.md §7, §13i: tier 4, night with garlands). Owned by Denis + Vasily.
+// Location 5 — FUNFAIR (willy.md §7, §13j: tier 4, night with garlands). Owned by Denis + Vasily.
 // The entrance with a car park, two arcade halls (rows of machines full of coins), food stalls with cabinets and boxes,
 // bins along the paths, crates behind the stalls, two gold stashes (behind each hall). Loot focus: coins, cloth.
 (function (root) {
