@@ -141,7 +141,7 @@
       furn: [['fu_potting', 'R', 0.35, 'f_hay', 48], ['fu_potting', 'L', 0.45, 'f_hay', 48], ['fu_barrel', 'R', 0.82, null, 28], ['fu_crates', 'L', 0.88, 'f_shelf', 34]] },
     /* level-2 base buildings (willy.md §13p): the workshop becomes a garage-workshop, the hospital a small infirmary; both walk-in */
     workshop2: { s: 0.78, L: [120, 735], F: [582, 942], R: [868, 738], B: [465, 535], door: [0.6, 0.81], hinge: 'R', base: 'workshop',
-      furn: [['fu_workbench', 'R', 0.35, null, 52], ['fu_toolcab', 'L', 0.3, null, 32], ['fu_wallshelf', 'L', 0.65, null, 30], ['fu_tyres', 'R', 0.8, null, 36], ['fu_barrel', 'C', [0.85, 0.2], null, 28]] },
+      furn: [['fu_workbench', 'R', 0.35, null, 52], ['fu_toolcab', 'L', 0.3, null, 32], ['fu_wallshelf', 'L', 0.65, null, 30], ['fu_tyres', 'R', 0.8, null, 36], ['fu_barrel', 'R', 0.62, null, 28]] },
     hospital2: { s: 0.78, L: [117, 682], F: [594, 897], R: [899, 662], B: [482, 457], door: [0.38, 0.6], hinge: 'R', base: 'hospital',
       furn: [['fu_bed', 'R', 0.3, null, 60], ['fu_bed', 'R', 0.72, null, 60], ['fu_cupboard', 'L', 0.28, null, 40], ['fu_table', 'C', [0.45, 0.62], null, 40]] },
     trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
@@ -203,7 +203,10 @@
   const spur = (id, k) => { const g = BGEO.find((q) => q.id === id), c = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2], e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]);
     let n = [e[1] / d, -e[0] / d]; if ((g.door[0] - c[0]) * n[0] + (g.door[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
     return [Math.round(g.door[0] + n[0] * k), Math.round(g.door[1] + n[1] * k)]; };
-  const PATHS = [[[400, 1450], [800, 1570], [1100, 1590], [1450, 1560], [1720, 1420], [1980, 1130]],   // the yard: truck → house front → out east
+  /* the truck's parking spot: a wide patch of dirt under it, and the road out of the farm starts there (pathMask: dist − pad) */
+  const PADS = [[175, 1375, 430, 1225, 70]];
+  const PATHS = [[[190, 1380], [90, 1460], [-40, 1560], [-200, 1640]],   // the way out: from the parking spot off the west edge
+    [[400, 1450], [800, 1570], [1100, 1590], [1450, 1560], [1720, 1420], [1980, 1130]],   // the yard: truck → house front → out east
     [[790, 1565], [760, 1250], [740, 930]], [[760, 1250], [520, 1240], [320, 1050]],   // up to the barn's store door, and over to the workshop
     [[1720, 1420], [1560, 1200], [1515, 965]],   // to the hospital
     [[1980, 1130], [2450, 1100], [2800, 1100], [3100, 1110], [3350, 1190], [3800, 1290], [4250, 1430], spur('house', 130), spur('house', 40)],
@@ -228,8 +231,8 @@
     if (i >= 130 || inBld(x, y) >= 0 || (x > 4450 && y > 2880) || onPath(x, y, 90)) continue;   // not inside a building or the corn
     DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.7) * JUNK.length)], x, y, 0.16 + 0.08 * h1(i * 5 + 0.9), h1(i * 5 + 0.4) > 0.5 ? 1 : 0, 1]); }
   const FARM_CONT = [['crate', WATER_TOWER[0] + 130, WATER_TOWER[1] + 40, 0]].concat(BGEO.flatMap((g) => g.furn.filter((f) => f.ty).map((f) => [f.ty, f.x, f.y - f.r * 0.5, 0])));   // searchable furniture = containers
-  const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BARN, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
-    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], FENCE, CLEAN, CONT: FARM_CONT, BLDS: BGEO, PATHS, CORN, PLOTS: [{ id: 'workshop', x: 340, y: 960, lv: 1, cost: {}, bt: 10 },
+  const FARM = mkLevel({ id: 'farm', name: 'THE FARM', home: 1, WORLD, START, TRUCK: [330, 1380], BAY: [325, 1255, 0.9, -0.44], BARN, BALES, TRACTOR, ROCKS, TREES, GAS, ZONES, ZS, DIRT, DECOR, TUFTS,
+    SOLIDS, SOLIDS_DONE: 1, STORE: [730, 860], FENCE, CLEAN, CONT: FARM_CONT, BLDS: BGEO, PATHS, PADS, CORN, PLOTS: [{ id: 'workshop', x: 340, y: 960, lv: 1, cost: {}, bt: 10 },
       { id: 'hospital', x: 1510, y: 880, lv: 1, cost: {}, bt: 10 },
       { id: 'garden', x: 980, y: 1130, lv: 1, flat: 1, cost: {}, bt: 10 },
       { id: 'house', x: 1180, y: 1430, lv: 2, cost: { plank: 5, nail: 3, cloth: 1 } },

@@ -115,6 +115,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       const j0 = Math.max(0, Math.floor((Math.min(ay, by) - RM - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + RM - Wd.y0) / K));
       for (let gy = j0; gy <= j1; gy++) { const y = Wd.y0 + (gy + 0.5) * K; for (let gx = i0; gx <= i1; gx++) { const x = Wd.x0 + (gx + 0.5) * K;
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.hypot(ax + dx * t - x, ay + dy * t - y), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
+    for (const [ax, ay, bx, by, e] of V.PADS || []) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;   /* parking spots: a fat segment */
+      for (let gy = 0; gy < h; gy++) { const y = Wd.y0 + (gy + 0.5) * K; if (Math.abs(y - (ay + by) / 2) > Math.abs(dy) / 2 + e + RM) continue;
+        for (let gx = 0; gx < w; gx++) { const x = Wd.x0 + (gx + 0.5) * K, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.max(0, Math.hypot(ax + dx * t - x, ay + dy * t - y) - e), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
     for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 3] = 255; }
     c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('pathmask_' + (V.id || 'farm'), cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K] }; PMASK.set(V, r); return r; };
@@ -370,6 +373,12 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
           const q = job ? Math.min(1, (GT - job.t0) / job.dur) : sec.hp / SIM.K.FENCE.hp, c = job ? [0.55, 0.8, 1] : q > 0.5 ? [0.45, 0.85, 0.35] : [0.95, 0.35, 0.25];
           L.rrect(bx2, by2, 140, 16, 8, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx2 + 3, by2 + 3, 134 * q, 10, 5, c, c.map((v) => v * 0.75), 1); }]); } }
     // the pickup (willy.md §13d) and the base plots / buildings (§13h)
+    if (V.BAY && on(V.BAY[0], V.BAY[1], 600)) { const [bx, by, ax, ay] = V.BAY, nx = -ay, ny = ax, HL = 170, HW = 100, PAINT = [0.96, 0.92, 0.78];   /* the parking spot: worn paint, open to the road */
+      const line = (x0, y0, x1, y1, seed) => { const len = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), n = Math.ceil(len / 26);
+        for (let i = 0; i < n; i++) { const r = L.rnd(seed + i * 7.1, 3); if (r < 0.18) continue; const u0 = i / n, l = len / n * (0.75 + 0.25 * r);
+          L.solid(sx(x0 + (x1 - x0) * u0), sy(y0 + (y1 - y0) * u0) - 5, l, 10, PAINT, a, 0, 5, 0.35 + 0.3 * r); } };
+      for (const sd of [-1, 1]) line(bx - ax * HL + nx * HW * sd, by - ay * HL + ny * HW * sd, bx + ax * HL + nx * HW * sd, by + ay * HL + ny * HW * sd, sd * 13);
+      line(bx + ax * HL - nx * HW, by + ay * HL - ny * HW, bx + ax * HL + nx * HW, by + ay * HL + ny * HW, 31); }
     if (V.TRUCK && on(V.TRUCK[0], V.TRUCK[1], 500)) truckAt(V.TRUCK[0], V.TRUCK[1], 240, !!V.truckFlip, {}, 'truck_home');   // our pickup is red; raid cars stay blue
     if (FARM && ST.clearT >= 0) for (const p of V.PLOTS) { if (!on(p.x, p.y, 500) || (p.lv || 1) > (ST.baseLv || 1)) continue;
       if (ST.built && ST.built[p.id]) { const hh = BH[p.id] || 300, ub0 = [].concat(ST.buildT || []).find((b) => b.id === p.id && b.up);
