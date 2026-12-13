@@ -7,10 +7,11 @@
 //   ROCKS / TREES [[x, y, scale]], GAS [[x, y]], DIRT [[x, y, scale]], DECOR [[asset, x, y, scale, flip, flat]],
 //   CONT [[type, x, y, flip]] — raid containers (loot.js C: box, trash, crate, cabinet, toolbox, arcade, car, stash)
 (function (root) {
-  const def = ({ h1 }) => {
+  const def = ({ h1, door, wavy }) => {
     const DECOR = [], DIRT = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
     const STREET = 1550;                                                      // the street runs left → right
-    const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33) => { DECOR.push([n, x, y, k, 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 }); };   // a building: sprite + footprint
+    const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33, f = 0) => { DECOR.push([n, x, y, k, f ? 1 : 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 });
+      return door(n, x, y, w, h, f); };   // a building: sprite + footprint; returns its door (sim.js door(): the point k px out of it)
     // props (willy.md §13j «огляд локацій»): H = height in world px; prop() can't be walked through
     const A = (n) => (typeof ASSETS !== 'undefined' && ASSETS[n]) || null;
     const put = (n, x, y, H, f = 0) => DECOR.push([n, x, y, A(n) ? H / A(n).h : 1, f ? 1 : 0]);
@@ -18,17 +19,21 @@
     // four kinds of house, both sides of the street: the upper ones stand behind their yards, the lower ones behind theirs (south)
     const HOUSE = [['house_a', 0.49, 467, 430], ['house_c', 0.663, 520, 377], ['house_b', 0.575, 509, 460], ['house_d', 0.573, 325, 470]];
     const YARD = [['p_swing', 190, 70], ['p_trampoline', 150, 75], ['p_pool', 75, 0], ['p_grill', 110, 30], ['p_gnome', 60, 0], ['p_swing', 190, 70]];
-    const LOTS = []; for (const up of [1, 0]) for (let i = 0; i < 6; i++) LOTS.push([1100 + i * 700, up ? 950 : 2150, up]);
+    const PATHS = [], PADS = [], P = (pts, amp = 45) => PATHS.push(wavy(pts, amp, PATHS.length * 7.3));   // dirt paths (sim.js pathMask, as on the farm)
+    const LANE = [], LOTS = []; for (const up of [1, 0]) for (let i = 0; i < 6; i++) LOTS.push([1100 + i * 700, up ? 950 : 2150, up]);
     LOTS.forEach(([lx, ly, up], i) => {
       const kerb = up ? ly + 250 : ly - 250, front = up ? ly + 175 : ly - 185, hv = HOUSE[(i * 3 + (up ? 0 : 1)) % 4], hy = up ? ly - 190 : ly + 410;
-      bld(hv[0], lx + (up ? 0 : 30), hy, hv[1], hv[2], hv[3]); if (i % 3 === 1) DECOR[DECOR.length - 1][4] = 1;   // some houses mirrored
+      const dr = bld(hv[0], lx + (up ? 0 : 30), hy, hv[1], hv[2], hv[3], 0.33, i % 3 === 1);   // some houses mirrored
+      // a walk from the street through the gate: upper houses face their yard and the street; the lower ones face the back lane (below)
+      if (up) P([[lx + 30, 1420], [lx + 5, 1270], [lx + 20, front], [lx - 20 + (dr(150)[0] - lx) * 0.4, ly + 20], dr(150), dr(40)]);
+      else { P([[lx + 30, 1690], [lx + 5, 1840], [lx + 20, front], [lx - 10, ly - 10]]); LANE.push(dr(150)); P([[dr(150)[0] + 40, 2720], dr(150), dr(40)], 0); }
       DIRT.push([lx, ly, 0.45, 'dirt_patch']);                                // the yard
       // the street side of the yard: a white picket fence or a hedge, a mailbox at the kerb
       if ((i + (up ? 0 : 1)) % 3 === 2) { prop('p_hedge', lx - 120, front, 110, 50); prop('p_hedge', lx + 110, front, 110, 50); }
-      else { put('p_picket', lx - 160, front, 95); put('p_picket', lx - 20, front, 95, 1); if (i % 2) put('p_picket', lx + 120, front, 95); }
+      else { put('p_picket', lx - 185, front, 95); put('p_picket', lx - 75, front, 95, 1); if (i % 2) put('p_picket', lx + 120, front, 95); }   // the gate gap: lx − 30 … lx + 75
       prop('p_mailbox', lx + 255, front + (up ? 10 : -10), 110, 14);
       // one yard toy or the barbecue, never the same as the neighbour
-      const Y = YARD[(i + (up ? 0 : 3)) % YARD.length]; (Y[2] ? prop : put)(Y[0], lx - 30, ly + (up ? 95 : 110), Y[1], ...(Y[2] ? [Y[2]] : []), i % 2);
+      const Y = YARD[(i + (up ? 0 : 3)) % YARD.length]; (Y[2] ? prop : put)(Y[0], lx - 175, ly + (up ? 80 : 120), Y[1], ...(Y[2] ? [Y[2]] : []), i % 2);   // beside the walk, not on it
       if (i % 2 === 0) CONT.push(['cabinet', lx - 110, ly - 40, i % 4 === 0 ? 1 : 0]);   // dressers carried out into the yard
       if (i % 3 !== 1) CONT.push(['box', lx + 70, ly - 70, 0]);
       if (i === 3) CONT.push(['toolbox', lx + 160, ly + 30, 0]);
@@ -36,10 +41,15 @@
       if (i % 2 === 1) CONT.push(['trash', lx + 200, kerb, 0]);              // bins at the kerb
       if (i % 3 === 0) CONT.push(['car', lx - 160, kerb + (up ? 40 : -40), i % 2]);   // parked on the street
       DECOR.push([i % 2 ? 'bush2' : 'bush', lx - 235, ly + (up ? -60 : 70), 0.42, i % 2]);
-      if (i % 2 === 1) DECOR.push(['lamp_post', lx + 40, up ? STREET - 120 : STREET + 140, 0.55, 0]);
+      if (i % 2 === 1) DECOR.push(['lamp_post', lx + 150, up ? STREET - 120 : STREET + 140, 0.55, 0]);   // beside the walk
     });
+    // the back lane behind the lower row: from the street at the west end, past every front door, off the east edge; a cut-through to the street
+    P([[760, 1690], [720, 1950], [800, 2350], [980, 2690], ...LANE.map(([x]) => [x + 40, 2715 + (h1(x * 0.01) - 0.5) * 60]), [4880, 2700], [5150, 2640]], 35);
+    P([[2900, 1690], [2870, 2000], [2930, 2380], [2890, 2715]]);   // a cut-through between the lower houses
+    // the pickup's parking spot (a wide patch of dirt, as on the farm) and a rutted track off the west edge
+    PADS.push([175, 1395, 430, 1245, 70]); P([[190, 1390], [100, 1320], [-20, 1240], [-200, 1180]], 0);
     // between the houses and at the ends of the street: hedges, gnomes, a welcome sign by the truck
-    for (let i = 0; i < 5; i++) { prop('p_hedge', 1450 + i * 700, 640, 110, 50, i % 2); put('p_gnome', 1430 + i * 700, 2390, 60, i % 2); }
+    for (let i = 0; i < 5; i++) { prop('p_hedge', 1450 + i * 700, 640, 110, 50, i % 2); put('p_gnome', 1380 + i * 700, 2390, 60, i % 2); }
     prop('p_roadsign', 820, 1330, 230, 14); put('p_grill', 700, 2350, 110, 1); prop('p_trampoline', 760, 700, 150, 75);
     CONT.push(['stash', 4620, 2210, 0]);                                     // the last yard: guarded by the biggest group
     const JUNK = ['j_can', 'j_can2', 'j_plank', 'j_scrap', 'j_tyre', 'j_bag', 'j_shoe'];
@@ -57,7 +67,7 @@
         [4250, 420, 1.05], [2850, 2850, 1.1], [3550, 2870, 0.95], [4300, 2900, 1.0], [600, 2900, 1.0], [180, 1900, 0.9], [4930, 1300, 0.9]],
       GAS: [[2300, 1470], [3400, 1640], [4000, 1420]],
       ROADS: [[-2000, 7000, STREET, 300]],                                       // the street
-      DIRT, DECOR, CONT, SOLIDS,
+      DIRT, DECOR, CONT, SOLIDS, PATHS, PADS,
     };
   };
   (root.LOC_DEFS = root.LOC_DEFS || {}).suburb = def;

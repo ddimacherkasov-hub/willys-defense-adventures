@@ -2,15 +2,16 @@
 // The entrance with a car park, two arcade halls (rows of machines full of coins), food stalls with cabinets and boxes,
 // bins along the paths, crates behind the stalls, two gold stashes (behind each hall). Loot focus: coins, cloth.
 (function (root) {
-  const def = ({ h1 }) => {
+  const def = ({ h1, door, wavy }) => {
     const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
     const DIRT = [[1400, 1600, 1.2], [2600, 900, 1.3], [2600, 2250, 1.3], [4000, 1000, 1.2], [4000, 2300, 1.2], [3250, 1650, 0.9], [1800, 2430, 0.75, 'asphalt_patch']];   // plazas, the carousel square, the car park
-    const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33) => { DECOR.push([n, x, y, k, 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 }); };   // a building: sprite + footprint
+    const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33, f = 0) => { DECOR.push([n, x, y, k, f ? 1 : 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 });
+      return door(n, x, y, w, h, f); };   // a building: sprite + footprint; returns its door (sim.js door(): the point k px out of it)
     const A = (n) => (typeof ASSETS !== 'undefined' && ASSETS[n]) || null;   // props (willy.md §13j «огляд локацій»): H = height in world px
     const put = (n, x, y, H, f = 0) => DECOR.push([n, x, y, A(n) ? H / A(n).h : 1, f ? 1 : 0]);
     const prop = (n, x, y, H, r, f = 0) => { put(n, x, y, H, f); SOLIDS.push({ x, y: y - 8, r }); };
-    bld('ferris_wheel', 1650, 1000, 0.684, 480, 640, 0.15); bld('circus_tent', 4650, 2560, 0.494, 422, 430);   // the landmarks
-    bld('carousel', 3250, 1700, 0.645, 560, 600, 0.25);                     // the carousel in the middle of the fair
+    const wheel = bld('ferris_wheel', 1650, 1000, 0.684, 480, 640, 0.15), tent = bld('circus_tent', 4650, 2560, 0.494, 422, 430);   // the landmarks
+    const caro = bld('carousel', 3250, 1700, 0.645, 560, 600, 0.25);                  // the carousel in the middle of the fair
     // arcade hall 1 (top) and 2 (bottom right): two rows of three machines each
     for (const [ox, oy] of [[2300, 780], [3700, 2150]]) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++)   // not a grid: an arcade corner, some machines pushed aside
       CONT.push(['arcade', ox + i * 215 + (j ? 70 : 0) + Math.round((h1(ox + i * 3 + j) - 0.5) * 50), oy + j * 270 + Math.round((h1(oy + i + j * 5) - 0.5) * 60), (i + j) % 2]);
@@ -33,6 +34,18 @@
     prop('p_striker', 4820, 1520, 330, 35); prop('p_ticket', 2020, 2250, 230, 60); prop('p_popcorn', 4450, 1150, 200, 40, 1); prop('p_ballooncart', 1250, 2050, 210, 40);
     for (let i = 0; i < 4; i++) put('p_stripefence', 2150 + i * 150, 2300, 90, i % 2);   // the entrance gate line
     prop('p_foodstall', 2950, 2550, 250, 70, 1); prop('p_striker', 1050, 800, 330, 35, 1);
+    // trodden paths (sim.js pathMask, as on the farm): the pickup's parking spot and the way it came in (off the west edge); plaza to plaza,
+    // to the ticket booth under the wheel, round to the carousel's front, the circus tent's flap, down to the car park and off the east edge
+    const PATHS = [], PADS = [[175, 1455, 430, 1305, 70]], P = (pts, amp = 50) => PATHS.push(wavy(pts, amp, PATHS.length * 4.7));
+    P([[190, 1450], [80, 1390], [-50, 1330], [-220, 1300]], 0);
+    P([[420, 1500], [700, 1570], [900, 1600]]);
+    P([[1520, 1320], [1600, 1230], wheel(150), wheel(40)], 20);
+    P([[1860, 1660], [2200, 1770], [2550, 1750], [2880, 1800], [3080, 1900], caro(150), caro(40)]);
+    P([[3120, 1420], [3010, 1240], [2860, 1160]], 30); P([[3480, 1480], [3680, 1380], [3800, 1290]], 30);
+    P([[3480, 1850], [3580, 1980], [3660, 2060]], 30); P([[2980, 1880], [2900, 1960], [2850, 2020]], 20);
+    P([[1500, 1890], [1580, 2120], [1700, 2290]], 30);
+    P([[4430, 2660], [4600, 2830], [4760, 2840], tent(150), tent(40)], 20);   // round the tent's front, not under it
+    P([[4540, 1080], [4800, 1180], [5050, 1230], [5400, 1260]]);
     const JUNK = ['j_can', 'j_can2', 'j_bag', 'j_shoe', 'j_feather', 'j_straw', 'j_plank'];
     for (let i = 0; i < 170; i++) DECOR.push([JUNK[Math.floor(h1(i * 17 + 0.5) * JUNK.length)], 200 + h1(i * 17 + 1) * 4800, 500 + h1(i * 17 + 2) * 2500, 0.16 + 0.08 * h1(i * 17 + 3), h1(i * 17 + 4) > 0.5 ? 1 : 0, 1]);
     return {
@@ -48,7 +61,7 @@
         [4300, 420, 0.95], [2300, 400, 1.0], [5050, 1900, 0.9], [1250, 2850, 0.9]],
       GAS: [[1800, 1250], [3400, 1400], [2300, 1700], [4500, 1550]],
       ROADS: [[-2000, 1550, 2420, 240]],                                          // the entrance road ends at the car park                                         // the entrance road from the car park
-      DIRT, DECOR, CONT, SOLIDS,
+      DIRT, DECOR, CONT, SOLIDS, PATHS, PADS,
     };
   };
   (root.LOC_DEFS = root.LOC_DEFS || {}).park = def;
