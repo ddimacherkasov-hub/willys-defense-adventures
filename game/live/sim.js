@@ -344,8 +344,9 @@
       if (st.from + 1 === f) { const d = Math.hypot(S.x - st.top[0], S.y - st.top[1]);
         if (d < 34 && !S.stairLock) { S.climb = { t0: t, dur: 1.0, a: [S.x, S.y], b: [st.foot[0] - u[0] * 45, st.foot[1] - u[1] * 45], l0: g.LF[f], l1: g.LF[f - 1], f1: f - 1, lock: st.foot }; S.ev.push({ k: 'stairs', t, x: S.x, y: S.y }); return; } } }
   };
-  const collide = (o, r, ally) => { for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue; if (s.fl && s.fl !== (o.fl || 1)) continue;   // gates open for the hero and the dog; a house's floors (§13y)
-    if (s.poly) { const bb = s.bb || (s.bb = s.poly.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]));
+  const collide = (o, r0, ally) => { let r = r0; for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue; if (s.fl && s.fl !== (o.fl || 1)) continue;   // gates open for the hero and the dog; a house's floors (§13y)
+    if (s.poly) { const r = s.furn && ally ? r0 + 10 : r0;   // the hero and the dog keep a little off furniture: a body is wider than its feet
+      const bb = s.bb || (s.bb = s.poly.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]));
       if (o.x < bb[0] - r || o.x > bb[2] + r || o.y < bb[1] - r || o.y > bb[3] + r) continue;   // far off: skip
       const ky = s.house ? 2 : 1, P = ky === 1 ? s.poly : (s.polyG || (s.polyG = s.poly.map(([x, y]) => [x, y * ky]))), n = P.length, oy = o.y * ky; let inside = true, best = null;   // convex polygon: push out to the nearest edge (+ r)
       // a house's walls and furniture: on the true ground (y × 2, the view squashes it), so a room is as roomy at any angle (§13y)

@@ -353,6 +353,10 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
       const hits = (pts) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
         return x1 > HB[0] && x0 < HB[2] && y1 > HB[1] && y0 < HB[3]; };
       const quadPts = (A, B, z, h) => [S2(Hs, ...A, z), S2(Hs, ...B, z), S2(Hs, ...A, z + h), S2(Hs, ...B, z + h)];
+      /* a piece hides the hero when its footprint comes into the strip of ground just in front of him (toward the camera, as deep
+         as the piece is tall, as wide as his body): that part of it stands up over him on screen */
+      const hides = (r, ht) => { for (let dy = 6; dy <= ht; dy += 10) for (let dx = -26; dx <= 26; dx += 13) { const [pp, qq] = Hs.P(ST.x + dx, ST.y + dy);
+          if (pp > r.p0 && pp < r.p1 && qq > r.q0 && qq < r.q1) return true; } return false; };
       const cut = (F, y, pts) => inside && F.f === hf && y > ST.y - 6 && hits(pts);
       const hOf = (key, F, c) => { const v = s8.hp[key] ?? F.wh, to = c ? Math.min(LOW, F.wh) : F.wh; return (s8.hp[key] = ease(v, to, 9)); };
       const CAP = [0.32, 0.27, 0.24], vis = (o) => o === 'p' ? Hs.vq : Hs.vp, FRONT = (F, i, j, o) => vis(o) !== 0 && (o === 'p' ? F.at(i, j + vis(o)) : F.at(i + vis(o), j)) === ' ';
@@ -401,8 +405,14 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
         // stairs (step by step, so whoever is on them stands on the right step) and furniture (tall pieces in front of the hero fade)
         if (mode === 'in') { for (const st of F.stairs) stairBits(Hs, st, Y);
           for (const p of F.furn) if (!p.flat) { const fy = frontY(Hs, p), ht = p.ht ?? (p.ht = FURNI.height(p)), kk = 'f' + F.f + 'u' + p.p0 + '_' + p.q0;
-            const cs = [[p.p0, p.q0], [p.p1, p.q0], [p.p0, p.q1], [p.p1, p.q1]], fade = inside && F.f === hf && ht > 50 && fy > ST.y + 4 && hits(cs.flatMap(([pp, qq]) => [S2(Hs, pp, qq, z), S2(Hs, pp, qq, z + ht)]));
-            const al = s8.fu[kk] = ease(s8.fu[kk] ?? 1, fade ? 0.32 : 1, 8); Y.push([fy - 2, () => furn(Hs, F, p, z, al)]); } } });
+            const fade = inside && F.f === hf && ht > 50 && fy > ST.y + 4 && hides(p, ht);
+            const al = s8.fu[kk] = ease(s8.fu[kk] ?? 1, fade ? 0.32 : 1, 8);
+            /* who stands by it is drawn in front of it only if past one of its faces the camera sees, else behind it (a box is
+               convex and nobody walks into it, so that is the true painter's order, at any angle) */
+            let key = fy - 2; for (const [x, y, f] of who) { if (f !== F.f) continue; const [pp, qq] = Hs.P(x, y); if (pp < p.p0 - 1.5 || pp > p.p1 + 1.5 || qq < p.q0 - 1.5 || qq > p.q1 + 1.5) continue;
+              const fr = (Hs.vq > 0 && qq > p.q1) || (Hs.vq < 0 && qq < p.q0) || (Hs.vp > 0 && pp > p.p1) || (Hs.vp < 0 && pp < p.p0);
+              if (fr && y <= key) key = y - 0.5; else if (!fr && y >= key) key = y + 0.5; }
+            Y.push([key, () => furn(Hs, F, p, z, al)]); } } });
       // the roof: a gable over the top storey (the ridge along the longer side); fades out inside, see-through from behind
       if (roofA > 0.01) { const top = Hs.floors.filter((F) => !F.attic), F = top[top.length - 1], zr = F.z + F.wh, ov = 0.35, alongP = Hs.NI >= Hs.NJ;
         const p0 = 0.5 - TW / 2 - ov, p1 = Hs.NI - 0.5 + TW / 2 + ov, q0 = 0.5 - TW / 2 - ov, q1 = Hs.NJ - 0.5 + TW / 2 + ov, pm = (p0 + p1) / 2, qm = (q0 + q1) / 2, zt = zr + RH;
