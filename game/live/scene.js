@@ -69,19 +69,41 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   // stride scales with the drawn leg length (short-legged rigs take shorter, quicker steps)
   const legLen = (n) => { const R = RIGS[n]; if (!R) return 75; let t = 0, c = 0; for (const s of ['L', 'R']) if (R['hip' + s] && R['knee' + s] && R['ankle' + s]) { t += len(sub(R['knee' + s], R['hip' + s])) + len(sub(R['ankle' + s], R['knee' + s])); c++; } return c ? t / c : 75; };
   const cycOf = (n, base) => base * Math.max(0.75, Math.min(1.1, legLen(n) / 76));
+  /* living motion helpers (willy.md §13ab; 3d-animator procedural.md §1, §7, performance.md §4): all pure functions of time */
+  const lerpA = (a, b, w) => { let d = b - a; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); return a + d * w; };
+  const sstep = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const hsh = (n) => { const q = Math.sin(n * 91.7) * 43758.5453; return q - Math.floor(q); };
+  const seedOf = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 9973; return h / 9973 * 100; };
+  /* snap-and-hold twitch: about half the buckets hold the rest pose, the others snap to a hashed offset within `snap` s and hold */
+  const twitch = (t, seed, per, snap) => { const q = t / per + seed, k = Math.floor(q), f = (q - k) * per, v = (j) => hsh(j * 1.37 + seed * 3.1) < 0.5 ? 0 : hsh(j * 1.7 + seed) * 2 - 1;
+    return v(k - 1) + (v(k) - v(k - 1)) * sstep(f / snap); };
+  /* a fall with gravity (angle 0 → A, t² until contact at Tc), then a short squash-bounce on the ground: speed stays continuous */
+  const fallA = (t, A, Tc) => { if (t <= 0) return 0; if (t < Tc) return A * (t / Tc) ** 2; const v = 2 * A / Tc, w = 40, tt = t - Tc; return A + v / w * Math.exp(-12 * tt) * Math.sin(w * tt); };
+  /* a damped flinch impulse: 0 → 1 at ~0.075 s → settles by ~0.5 s */
+  const flinch = (t) => t <= 0 || t > 0.7 ? 0 : 2.1 * Math.exp(-8 * t) * Math.sin(14 * t);
+  /* a turn: the new facing grows out of a narrow squash over 0.1 s instead of a one-frame mirror */
+  const TURN = new WeakMap();
+  const turnSq = (obj, face, t) => { if (!obj || typeof obj !== 'object') return 1; let r = TURN.get(obj);
+    if (!r || t < r.t - 0.01) { r = { f: face, t: -9 }; TURN.set(obj, r); }
+    if (r.f !== face) { r.f = face; r.t = t; } return 0.3 + 0.7 * sstep((t - r.t) / 0.1); };
+  let RT = 0;   // the time the rigs breathe by (set each render)
   function rig(name, gx, gy, Hpx, face, o) {
-    const R = RIGS[name], k = Hpx / R.h, f = (face > 0) === (R.face === 'right') ? 1 : -1, fwd = R.face === 'right' ? 1 : -1;
+    const R = RIGS[name], k = Hpx / R.h, f = (face > 0) === (R.face === 'right') ? 1 : -1, fwd = R.face === 'right' ? 1 : -1, sq = o.sq || 1;
     const root = [(R.footL[0] + R.footR[0]) / 2, R.h];
     const run = o.run || 0, S = (o.cyc || 90) / 2 / k * Math.min(1, run * 3), LIFT = (o.lift || 0.08) * R.h * Math.min(1, run * 3);   // stance foot slides back at exactly body speed
-    // whole-rig transform: ground point → screen, mirrored to the facing, optional fall about the ground
-    const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k, k), M.t(-root[0], -root[1]));
+    // whole-rig transform: ground point → screen, mirrored to the facing (squashed through a turn), optional fall about the ground
+    const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k * sq, k), M.t(-root[0], -root[1]));
     const P = (q) => M.ap(Mw, q);
     const part = (pn, piv, a, at) => { const nm = name + '__' + pn, A = ASSETS[nm]; if (!A) return;
       const c = A.crop, pp = P(at), w = (c[2] - c[0]) * k, h = (c[3] - c[1]) * k;
-      L.sprite(nm, 0, 0, { m: M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(a)), w, h, pivot: [(piv[0] - c[0]) * k, (piv[1] - c[1]) * k], u: o.u }); };
-    // hips ride the stance leg: lowest at double support (twice per cycle)
-    const ph = o.p || 0, rr = Math.min(1, run * 3), LL = legLen(name), drop = LL * (0.06 + 0.07 * rr + 0.09 * rr * (1 + Math.cos(4 * Math.PI * ph)) / 2);   // a slight crouch + the double-support dip
-    const hipMid = [(R.hipL[0] + R.hipR[0]) / 2, (R.hipL[1] + R.hipR[1]) / 2], lean = (o.lean || 0) * fwd;
+      L.sprite(nm, 0, 0, { m: M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq, 1), M.r(a)), w, h, pivot: [(piv[0] - c[0]) * k, (piv[1] - c[1]) * k], u: o.u }); };
+    // standing is never still (willy.md §13ab): breathing from two non-harmonic sines, a slow sway, the weight on one leg
+    // (the other foot out front, heel up, knee soft) shifting over now and then; fades out as the gait comes in
+    const ph = o.p || 0, rr = Math.min(1, run * 3), LL = legLen(name), tt = o.t !== undefined ? o.t : RT, sd = o.seed !== undefined ? o.seed : seedOf(o.id || name);
+    const idl = (o.idle !== undefined ? o.idle : 1) * (1 - rr), br = 0.6 * Math.sin(2 * Math.PI * tt / 3.3 + sd) + 0.4 * Math.sin(2 * Math.PI * tt / 2.05 + sd * 1.7);
+    const wsh = Math.max(-1, Math.min(1, 1.7 * Math.sin(2 * Math.PI * tt / 7.3 + sd * 2.3))), wOn = { L: (1 + wsh) / 2, R: (1 - wsh) / 2 };   // weight on each leg
+    const drop = LL * (0.06 + 0.07 * rr + 0.09 * rr * (1 + Math.cos(4 * Math.PI * ph)) / 2 + 0.012 * br * idl + (o.crouch || 0));   // a slight crouch + the double-support dip + breath + a buckle
+    const hipMid = [(R.hipL[0] + R.hipR[0]) / 2, (R.hipL[1] + R.hipR[1]) / 2], lean = ((o.lean || 0) + idl * (0.014 * br + 0.022 * Math.sin(2 * Math.PI * tt / 5.1 + sd))) * fwd;
     const legs = {};
     for (const s of ['L', 'R']) {
       const H0 = R['hip' + s], K0 = R['knee' + s], A0 = R['ankle' + s]; if (!H0 || !K0 || !A0) continue;
@@ -90,6 +112,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       let dx, lift = 0, toe = 0;
       if (u < 0.5) dx = S * (0.5 - 2 * u);                                       // stance: slides back at body speed
       else { const v = (u - 0.5) / 0.5, e = v * v * (3 - 2 * v); dx = -S / 2 + S * e; lift = LIFT * Math.sin(Math.PI * v); /* clears the ground at once (toe-off) */ toe = -0.35 * Math.sin(Math.PI * v) * run; }
+      if (idl > 0) { const fr = 1 - wOn[s]; dx += idl * LL * (0.13 * fr - 0.03 * wOn[s]); lift += idl * LL * 0.018 * fr; toe -= 0.16 * fr * idl; }   /* the free foot out front, heel up */
       lift = Math.min(lift, 0.2 * (l1 + l2)); const Hh = [H0[0], H0[1] + drop], T = [H0[0] + 0.3 * (A0[0] - H0[0]) + fwd * dx, A0[1] - lift];   /* the stride is centred under the hip */
       let dv = sub(T, Hh), d = Math.max(Math.abs(l1 - l2) + 0.35 * Math.min(l1, l2), Math.min(len(dv), l1 + l2 - 0.5)); const a0 = ang(dv);
       const al = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
@@ -108,7 +131,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     /* a second (far) arm, if the drawing had both cut out: drawn behind the body, swinging against the near one */
     if (R.shR && R.shL) { const sh0 = R.shL, hd0 = R.handL, shW = sub(sh0, hipMid), shP = [hipMid[0] + rot2(shW, lean)[0], bodyAt[1] + rot2(shW, lean)[1]];
       const dk = o.u; o.u = Object.assign({}, dk, { tint: [0.72, 0.72, 0.8, 0.3] });
-      part('armL', sh0, -(o.arm || 0) * fwd * 0.5 + 0.22 * Math.sin(2 * Math.PI * ph) * run + lean, shP); o.u = dk; }
+      part('armL', sh0, -(o.arm || 0) * fwd * 0.5 + 0.22 * Math.sin(2 * Math.PI * ph) * run + lean - idl * 0.05 * Math.sin(2 * Math.PI * tt / 2.9 + sd) * fwd, shP); o.u = dk; }
     part('body', hipMid, lean, bodyAt);
     drawLeg(near, false);
     if (L.TRACE) { const hv = rot2(sub(R.head, hipMid), lean); L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'head', P([bodyAt[0] + hv[0], bodyAt[1] + hv[1]])); L.joint(o.id, 'hip', P(bodyAt)); }
@@ -116,26 +139,29 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const as = R.shR ? 'R' : (R.shL ? 'L' : null);
     if (as) { const sh0 = R['sh' + as], hd0 = R['hand' + as], shW = sub(sh0, hipMid), shP = [hipMid[0] + rot2(shW, lean)[0], bodyAt[1] + rot2(shW, lean)[1]];
       const rest = ang(sub(hd0, sh0)); let a;
-      if (o.aim !== null && o.aim !== undefined) { const dir = [Math.cos(o.aim) * f, Math.sin(o.aim) * 0.85]; a = ang(dir) - rest - (o.kick || 0) * 0.25 * fwd; }
-      else a = (o.arm || 0) * fwd - 0.22 * Math.sin(2 * Math.PI * ph) * run + lean;
+      const free = (o.arm || 0) * fwd - 0.22 * Math.sin(2 * Math.PI * ph) * run + lean + idl * 0.06 * Math.sin(2 * Math.PI * tt / 2.7 + sd) * fwd;   // hangs and sways a little when standing
+      if (o.aim !== null && o.aim !== undefined) { const dir = [Math.cos(o.aim) * f, Math.sin(o.aim) * 0.85], aa = ang(dir) - rest - (o.kick || 0) * 0.25 * fwd, w = o.aimW !== undefined ? o.aimW : 1;
+        let d = aa - free; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); a = free + d * w; }   /* blends into and out of the aim (willy.md §13ab) */
+      else a = free;
       part('arm' + as, sh0, a, shP);
       if (o.gun) { const hand = [shP[0] + rot2(sub(hd0, sh0), a)[0], shP[1] + rot2(sub(hd0, sh0), a)[1]], hp = P(hand), G = ASSETS[o.gun];
         const bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer', gw = R.h * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
-        L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
+        L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f * sq, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) { L.joint(o.id, 'grip', hp); } }
       if (L.TRACE) L.joint(o.id, 'sh' + as, P(shP)); }
   }
   // the dog: hind and fore leg strips swing about their hip/shoulder line in alternation, body rides the stride
-  function dog(x, y, face, ph, run, bark) {
-    const A = ASSETS.dog_anchor, h = 82, w = h * A.w / A.h, cut = 0.70, mid = 0.52;
-    const bob = 3 * Math.abs(Math.sin(ph)) * run, sw = 0.42 * run;
-    const m0 = (dx, dy, a) => M.of(M.t(x, y), M.s(face, 1), M.t(dx, dy), M.r(a));
+  function dog(x, y, face, ph, run, bark, sq, t) {
+    const A = ASSETS.dog_anchor, h = 82, w = h * A.w / A.h, cut = 0.70, mid = 0.52, st = 1 - Math.min(1, run * 3);
+    /* trotting: one bob per step; standing (willy.md §13ab): it breathes and pants (a quick small bounce), sways a little */
+    const bob = 3 * Math.abs(Math.sin(ph)) * run + st * (0.9 * Math.abs(Math.sin((t || 0) * 11)) + 0.8 * Math.sin((t || 0) * 1.9)), sw = 0.42 * run;
+    const m0 = (dx, dy, a) => M.of(M.t(x, y), M.s(face * (sq || 1), 1), M.t(dx, dy), M.r(a));
     const leg = (u0, u1, a, dark) => { const px = (u0 + u1) / 2 * w - w / 2;
       L.sprite('dog_anchor', 0, 0, { m: m0(px, -h * (1 - cut), a), w: (u1 - u0) * w, h: h * (1 - cut) + 2, src: [u0, cut - 0.02, u1, 1], pivot: [(u1 - u0) * w / 2, 2],
         u: dark ? { tint: [0.7, 0.7, 0.75, 0.3] } : {} }); };
     L.inked(() => {
       leg(0.0, mid, -sw * Math.sin(ph), false); leg(mid, 1.0, sw * Math.sin(ph), false);
-      L.sprite('dog_anchor', 0, 0, { m: m0(0, -h * (1 - cut) - bob + (bark ? -2 : 0), (bark ? -0.05 : 0.03 * Math.sin(2 * ph) * run)), w, h: h * cut + 2, src: [0, 0, 1, cut + 0.02], pivot: [w / 2, h * cut], u: {} });
+      L.sprite('dog_anchor', 0, 0, { m: m0(0, -h * (1 - cut) - bob + (bark ? -2 : 0), (bark ? -0.05 : 0.03 * Math.sin(2 * ph) * run + st * 0.015 * Math.sin((t || 0) * 0.8))), w, h: h * cut + 2, src: [0, 0, 1, cut + 0.02], pivot: [w / 2, h * cut], u: {} });
     }, { r: 1.6, col: INK });
   }
 
@@ -223,7 +249,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.rrect(bx, by, 10 * q, 26 * q, 4 * q, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18 * q, 10 * q, 8 * q, 3 * q, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); } return; }
     const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
   S.render = (t) => {
-    const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc;
+    const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc; RT = GT;
     let shk = 0;
     const bossStepPh = (z) => (z.dist / 75) % 1;   // a boss's heavy step: every 75 px of walking (willy.md §13j 6g)
     for (const z of ST.z || []) if (z.boss && z.deadT < 0 && (z.m === 'chase' || z.m === 'home') && Math.hypot(z.x - ST.x, z.y - ST.y) < 800 && bossStepPh(z) < 0.12) shk = Math.max(shk, 3 * (1 - bossStepPh(z) / 0.12));
@@ -437,17 +463,31 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const zv = dead ? 1 - DARK * (1 - (ZVIS.get(z) ?? 0)) : zVis(z);
       actor(z.x, z.y, () => {
         const n = zRig(z), x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : z.m === 'inv' ? (z.lt ? 0 : 0.8) : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
-        const WU = z.boss && z.atk ? T.atk[z.atk.j].windup : T.windup, wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / WU) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
+        const WU = z.boss && z.atk ? T.atk[z.atk.j].windup : T.windup, wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / WU) : 0;
         const rise = z.m === 'rise' ? Math.min(1, (GT - z.t0) / T.rise) : 1;   // a crawler coming out of the ground
-        const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
+        const sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
         if (z.boss && !dead) { const pu = 0.5 + 0.5 * Math.sin(GT * 3.2 + z.i);   /* a boss stands in a pulsing red aura (willy.md §13j 6g) */
           L.glow(x, y - 10, 150 + 20 * pu, [1, 0.2, 0.1], (0.28 + 0.12 * pu) * zv, 2); L.ring(x, y, (96 + 8 * pu) / 0.85, (36 + 3 * pu) / 0.85, [1, 0.3, 0.15], (0.55 + 0.25 * pu) * zv, 0.07); }
         L.shadow(x + 4, y + 1, 40 * look, 13 * look, 0.58 * (1 - sink) * zv); L.shadow(x + 2, y + 1, 24 * look, 7 * look, 0.55 * (1 - sink) * zv);
         const lurch = 0.06 * Math.sin(z.dist / 60 * Math.PI) * walk, crawl = ty === 'crawler' ? z.face * -1.2 : 0, dash = ty === 'runner' ? 0.2 * walk : 0;
         const zc = cycOf(n, ZCYC) * Math.max(1, H0 / 132);   // taller zombies and bosses take longer strides (smaller ones keep the usual)
+        /* the attack (willy.md §13ab): an eased wind-up that trembles at the top, a blow that accelerates into the contact, a held
+           reach, then an eased return; no frame jumps between the states */
+        const wE = sstep(wind / 0.7), trem = wind > 0.6 ? 0.05 * Math.sin(GT * 45 + z.i) : 0, sp = z.m === 'strike' ? Math.min(1, (GT - z.t0) / T.strike) : 0, rp = z.m === 'recover' ? (GT - z.t0) / (T.recover || 0.9) : 1;
+        let zArm = -0.9 * wE + trem, zLean = -0.16 * wE;
+        if (z.m === 'strike') { zArm = -0.9 + 1.6 * Math.min(1, sp / 0.5) ** 2; zLean = -0.16 + 0.4 * sstep(sp / 0.6); }
+        else if (z.m === 'recover') { zArm = 0.7 * (1 - sstep((rp - 0.12) / 0.5)); zLean = 0.24 * (1 - sstep(rp / 0.5)); }
+        /* alive between attacks: a snap-and-hold head and body twitch, arms that dangle; reaching for the hero up close */
+        const zd = Math.hypot(ST.x - z.x, ST.y - z.y), reach = z.m === 'chase' && zd < 260 ? 1 - zd / 260 : 0;
+        zLean += 0.07 * twitch(GT, z.i * 0.37, 0.9 + 0.4 * rnd(z.i, 5), 0.1); zArm += 0.16 * twitch(GT, z.i * 0.53 + 3, 1.13, 0.12) + 0.08 * Math.sin(GT * 2 + z.i) - reach * (0.3 - 0.08 * Math.sin(GT * 7 + z.i));
+        /* hit: flinches away from the hero on a damped spring, the arm jerks up (a boss barely) */
+        const away = (Math.sign(z.x - ST.x) || 1) === z.face ? 1 : -1, fl = dead ? 0 : flinch(GT - z.hitT) * (z.boss ? 0.35 : 1); zLean += 0.22 * fl * away; zArm -= 0.4 * fl;
+        /* death: the knees buckle, it falls away from the hero with gravity, bounces once on the ground, the arm flops down */
+        const fdir = (Math.sign(z.x - ST.x) || -z.face), dFall = dead ? (crawl ? crawl : fdir * fallA(da - 0.05, 1.35, 0.36)) : crawl;
+        if (dead) { zArm = 0.5 * sstep((da - 0.3) / 0.25); zLean = 0; }
         if (zv > 0.02) L.inked(() => rig(n, x, y + 30 * sink + (crawl ? 10 : 0), H0, z.face, { p: z.dist / zc, run: walk, cyc: zc, lift: 0.035,
-          lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch + dash, fall: dead ? z.face * -1.35 * fall : crawl,
-          arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
+          lean: zLean + (dead ? 0 : lurch + dash), fall: dFall, crouch: dead && !crawl ? 0.15 * sstep(da / 0.1) : 0, idle: dead ? 0 : 1, sq: turnSq(z, z.face, GT),
+          arm: zArm,
           u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: (1 - sink) * zv }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
         if (z.burnT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 3 + j / 3 + z.i * 0.17) % 1, fx = x + (rnd(z.i, j) - 0.5) * 50, fy = y - 40 - ph * 90 * look;   /* burning (willy.md §13x) */
           L.glow(fx, fy, 30, [1, 0.5, 0.15], 0.5 * (1 - ph), 2.2); L.puff(fx, fy, 14 + 10 * (1 - ph), [1, 0.7 - 0.4 * ph, 0.2], 0.85 * (1 - ph), z.i * 7 + j); }
@@ -656,7 +696,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     // survivors from the barn: rigs like the hero's, walking out, then turning to face Willy
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
-      L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null,
+      L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
         arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); });
     /* survivors (willy.md §13j step 7): the one calling for help / following you on a raid; the rescued ones by the farm (drawing only) */
     const SVR = (role) => 's_' + role, SVH = 178;
@@ -668,19 +708,45 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (on(x0, y0)) actor(x, y0, () => survivor(SVR(q.role), sx(x), sy(y0), Math.cos(GT * 0.3 + i * 2.1) >= 0 ? 1 : -1, x * 3, 0.25, false, 100 + i)); });
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
     { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
-      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
+      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3, turnSq(D, D.face, GT), GT);
       if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }, D.lift || 0, 0, D.fl); }
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
     actor(ST.x, ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
-      const hurt = GT - ST.hurtT < 0.35, down = ST.hp <= 0, aiming = ST.wpn !== 'bat' && (ST.firing || GT - ST.shotT < 0.4);
+      const down = ST.hp <= 0, dodge = (ST.ev || []).some((e) => e.k === 'miss' && GT >= e.t && GT - e.t < 0.45), hurt = !dodge && GT - ST.hurtT < 0.35;
       L.shadow(hx + 5, hy + 1, 44, 14, 0.6); L.shadow(hx + 2, hy + 1, 26, 8, 0.6);
-      /* bat swing: the arm sweeps from raised-back to through the target */
-      const sw = GT - ST.swingT < SIM.K.BAT.swing ? (GT - ST.swingT) / SIM.K.BAT.swing : -1;
-      const swA = sw >= 0 ? Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))) + (-1.7 + 2.6 * Math.min(1, sw / 0.45) ** 2) : 0;
-      const ra = sw >= 0 ? (ST.faceX > 0 ? swA : Math.PI - swA) : aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
-      L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
-        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol',
+      /* the arm (willy.md §13ab): blends into and out of every held pose; aim → recoil, the bat, the throw */
+      const gun = ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol';
+      const heavy = ST.wpn === 'sg' || gun === 'g_rifle' || gun === 'g_flamer', since = GT - ST.shotT, fx = ST.faceX;
+      const kick = Math.max(0, 1 - since / (heavy ? 0.16 : 0.09));
+      let ra = null, aimW = 0, lean = down ? 0 : ST.vx * 0.00035 * fx, crouch = 0;
+      if (ST.wpn !== 'bat' && (ST.firing || since < 0.55)) { ra = ST.aim; aimW = ST.firing || since < 0.4 ? 1 : 1 - sstep((since - 0.4) / 0.15); lean -= kick * (heavy ? 0.12 : 0.05); }
+      /* bat (willy.md §13ab): with the bat in hand and a zombie close, Willy already holds it up and back (the anticipation, so the
+         blow can start at once); the swing accelerates into the contact, follows through low in front, then comes back up.
+         Every phase keeps the hand's speed continuous: the pop check holds it to < 6 % of the height per frame² */
+      const bt = GT - ST.swingT, sw = bt >= 0 && bt < 0.55, batIn = ST.wpn === 'bat';
+      let rdy = 0, rBase = 0; if (batIn && !down) { let dn = 1e9, zq = null; for (const q of ST.z) if (q.deadT < 0 && q.m !== 'under') { const d = Math.hypot(q.x - ST.x, (q.y - ST.y) * 1.15); if (d < dn) { dn = d; zq = q; } }
+        rdy = 1 - sstep((dn - 140) / 160); if (zq) { const a0 = Math.atan2(zq.y - ST.y, zq.x - ST.x); rBase = Math.atan2(Math.sin(a0) * 0.6, Math.abs(Math.cos(a0))); } }
+      const batA = (base, off) => fx > 0 ? base + off : Math.PI - base - off;
+      if (sw) { const b1 = Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))), base = batIn && rdy > 0 ? rBase + (b1 - rBase) * sstep(bt / 0.06) : b1, v0 = 2 * 1.8 / 0.12, D = 2 * 1.8 / v0;   /* contact at +0.1, the follow-through brakes over 1.8 rad to +1.9 (low in front) */
+        let off; if (bt < 0.12) off = -1.7 + 1.8 * (bt / 0.12) ** 2; else if (bt < 0.12 + D) { const q = bt - 0.12; off = 0.1 + v0 * q - 0.5 * v0 / D * q * q; }
+        else off = 1.9 - (batIn ? 3.6 : 0) * sstep((bt - 0.24) / 0.31);
+        const bA = batA(base, off), ret = sstep((bt - 0.24) / 0.31), inn = sstep(bt / 0.037);
+        if (batIn) { ra = batA(base + (rBase - base) * ret, off); aimW = 1 + (rdy - 1) * ret; }   /* back up into the ready pose for whoever is nearest now */
+        else if (ra !== null) { const w = bt < 0.12 ? inn : 1 - ret; ra = lerpA(ra, bA, w); aimW = aimW + (1 - aimW) * w; }   /* firing with the gun: from the aim and back to it */
+        else { ra = bA; aimW = inn * (1 - ret); }
+        lean += -0.08 + 0.3 * sstep(bt / 0.12) - (0.22 + (batIn ? 0.08 * rdy : 0)) * ret; }
+      else if (rdy > 0) { ra = batA(rBase, -1.7); aimW = rdy; lean -= 0.08 * rdy; }
+      /* the throw: an underhand toss, the arm swings forward and up from where it hangs, holds, comes back */
+      const tt2 = GT - (ST.thrT || -9), thr = tt2 >= 0 && tt2 < 0.5 ? sstep(tt2 / 0.15) * (1 - sstep((tt2 - 0.25) / 0.25)) : 0;
+      if (thr > 0) { aimW *= 1 - sstep(tt2 / 0.06) * (1 - sstep((tt2 - 0.25) / 0.25)); lean += 0.12 * thr; }
+      /* hit: a damped flinch back, the free arm jerks, the knees give; a dodge: a quick lean away with a dip, no red */
+      const fl = down ? 0 : flinch(GT - ST.hurtT);
+      if (dodge) { lean -= 0.3 * fl; crouch += 0.08 * Math.max(0, fl); } else { lean -= 0.2 * fl; crouch += 0.05 * Math.max(0, fl); }
+      /* death: the knees buckle, then a fall with gravity and one bounce on the ground */
+      const dt0 = GT - ST.downT, fall = down ? -fx * fallA(dt0 - 0.06, 1.4, 0.42) : 0; if (down) { crouch += 0.18 * sstep(dt0 / 0.12); ra = null; aimW = 0; }
+      L.inked(() => rig('willy_anchor', hx, hy, 142, fx, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean, crouch, fall, idle: down ? 0 : 1, sq: turnSq(ST, fx, GT),
+        aim: ra, aimW, kick, arm: down ? 0.4 * sstep((dt0 - 0.4) / 0.3) : 0.5 * Math.max(0, fl) - 2.0 * thr, gun: sw || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : gun,
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13ya)
@@ -1368,6 +1434,23 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     for (let i = 0; i < 60; i++) SIM.step(s2, {});
     const zw = [], zs = SIM.K.Z.speed * (0.85 + 0.3 * (Math.sin(0 * 127.1 + 311.7) * 43758.5453 % 1 + 1) % 1), zper = 2, zk = Math.max(1, 0.96 + 0.16 * L.rnd(z0.i, 3.3)), zn = Math.round(cycOf(ZN0, ZCYC) * zk / zs / SIM.DT / 2), zcam = s2.cam.slice();
     for (let i = 0; i < zn; i++) { zw.push(Object.assign(clone(s2), { cam: zcam })); for (let k = 0; k < zper; k++) SIM.step(s2, {}); }
+    /* living motion (willy.md §13ab): idle loops and state changes 1/60 s apart, measured for pops */
+    const hb = Object.assign(clone(hw[0]), { vx: 0, vy: 0, firing: 0, shotT: -9, swingT: -9, thrT: -9, hurtT: -9, ev: [] }), t0 = hb.t;
+    const hAt = (dt, f) => { const q = clone(hb); q.t = t0 + dt; q.cam = hb.cam; f && f(q); return q; }, fr = (a, b, f) => [...Array(Math.round((b - a) * 60) + 1)].map((_, i) => hAt(a + i / 60, f && ((q) => f(q, a + i / 60))));
+    const hero_idle = [...Array(16)].map((_, i) => hAt(i * 0.46));
+    const zb = clone(zw[0]); zb.z.forEach((q, i) => { if (i) q.deadT = 0; }); Object.assign(zb.z[0], { vx: 0, vy: 0, m: 'idle', hitT: -9, deadT: -1 }); const zt0 = zb.t;
+    const zAt = (dt, f) => { const q = clone(zb); q.t = zt0 + dt; q.cam = [zb.z[0].x - W / 2, zb.z[0].y - H / 2]; f && f(q.z[0], q); return q; }, zfr = (a, b, f) => [...Array(Math.round((b - a) * 60) + 1)].map((_, i) => zAt(a + i / 60, f && ((z) => f(z, a + i / 60))));
+    const ZT0 = SIM.ztOf ? SIM.ztOf(zb.z[0]) : SIM.K.Z;
+    const living = { loops: { hero_idle, zombie_idle: [...Array(16)].map((_, i) => zAt(i * 0.31, (z) => { z.dist += 14 * i * 0.31; z.x += 14 * i * 0.31; })) },   /* idle zombies shuffle about at ~14 px/s */
+      transitions: {
+        hero_death: fr(-0.05, 0.9, (q, d) => { if (d >= 0) { q.hp = 0; q.downT = t0; } }),
+        hero_aim_out: fr(0.3, 0.7, (q) => { q.shotT = t0; q.aim = -0.4; }),
+        hero_bat: fr(-0.03, 0.6, (q, d) => { q.wpn = 'bat'; q.z.forEach((zz, i) => { if (i) zz.deadT = 0; }); Object.assign(q.z[0], { x: q.x + 110, y: q.y + 20, deadT: -1, m: 'chase' }); if (d >= 0) { q.swingT = t0; q.swAim = Math.atan2(20, 110); } }),
+        hero_throw: fr(-0.03, 0.55, (q, d) => { if (d >= 0) q.thrT = t0; }),
+        hero_hit: fr(-0.03, 0.6, (q, d) => { if (d >= 0) q.hurtT = t0; }),
+        zombie_strike: zfr(0, ZT0.windup + ZT0.strike + 0.7, (z, d) => { z.m = d < ZT0.windup ? 'windup' : d < ZT0.windup + ZT0.strike ? 'strike' : 'recover'; z.t0 = zt0 + (z.m === 'windup' ? 0 : z.m === 'strike' ? ZT0.windup : ZT0.windup + ZT0.strike); }),
+        zombie_hit: zfr(-0.03, 0.6, (z, d) => { if (d >= 0) z.hitT = zt0; }),
+        zombie_death: zfr(-0.03, 0.62, (z, d) => { if (d >= 0) z.deadT = zt0; }) } };
     /* raids (willy.md §13j): each location on arrival, a container breaking, a car search, the map with locks */
     const raid = (id) => { const s = run(10, () => ({})); s.t += 30; s.clearT = 0; s.travel = { to: id, t0: s.t }; for (let i = 0; i < 120 * 2.6; i++) SIM.step(s, {}); s.toasts = []; return s; };   /* no task toasts: they belong to the farm story, not to these raid frames */
     const near = (s, type, dx, dy) => { const V = SIM.LOCS[s.loc], i = V.CONT.findIndex(([t]) => t === type), [, x, y] = V.CONT[i];
@@ -1428,7 +1511,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const lands = (SIM.LOOT ? SIM.LOOT.ORDER : []).filter((id) => SIM.LOCS[id] && SIM.LOCS[id].SOLIDS.some((q) => q.rect)).map((id) => { const s = raid(id), R = SIM.LOCS[id].SOLIDS.find((q) => q.rect);
       s.z.forEach((z) => { z.deadT = -9; }); const x = (R.x0 + R.x1) / 2, y = R.y1 + 260; Object.assign(s, { x, y, vx: 0, vy: 0, cam: [x - W / 2, y - H / 2 - 120] }); return ['land_' + id, s]; });
     return { states: [['start', run(120, () => ({}))], ['fight', fight], ['hud_worst', worst], ['cleared', cleared], ...raids, ...lands, ...(zoo ? [['zombie_types', zoo]] : []), ...(dusk ? [['raid_dusk', dusk], ['raid_night', nite], ['raid_night_jump', (() => { const s = clone(nite); s.ev.push({ k: 'dusk', t: s.t - 0.5, x: s.x, y: s.y }, { k: 'nightfall', t: s.t - 0.5, x: s.x, y: s.y }); return s; })()]] : []),   /* both banners at once: only one may show */ ...(loud ? [['raid_noise', loud]] : []), ...bossQA, ...(bdown ? [['boss_down', bdown]] : []), ...(rw ? [['rescue_wait', rw], ['rescue_follow', rf], ['farm_rescued', farmR]] : []), ['cont_break', brk], ['car_search', srch], ['map_locks', map], ...briefs],
-      cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0' },
+      cycles: { hero_walk: hw, zombie_walk: zw, dog_trot: [...Array(12)].map((_, i) => { const q = clone(hw[0]); q.cam = hw[0].cam; q.dog.x = q.x + 140; q.dog.y = q.y; q.dog.vx = 300; q.dog.vy = 0; q.dog.dist = i * 92 / 12; return q; }) }, subject: { hero_walk: 'hero', zombie_walk: 'z0', hero_idle: 'hero', zombie_idle: 'z0', hero_death: 'hero', hero_aim_out: 'hero', hero_bat: 'hero', hero_throw: 'hero', hero_hit: 'hero',
+        zombie_strike: 'z' + zb.z[0].i, zombie_hit: 'z' + zb.z[0].i, zombie_death: 'z' + zb.z[0].i }, loops: living.loops, transitions: living.transitions,
       cycleT: { hero_walk: HCYC / SIM.K.RUN, zombie_walk: cycOf(ZN0, ZCYC) * zk / zs, dog_trot: 0.5 }, actors: ['hero', 'zombie', 'dog'], sprites: { hero_walk: ['willy_anchor__body'], zombie_walk: [ZN0 + '__body'], dog_trot: ['dog_anchor'] }, box: (nm, st) => { const a = nm === 'dog_trot' ? [st.dog.x, st.dog.y, 70, 110] : nm === 'zombie_walk' ? [st.z[0].x, st.z[0].y, 110, 170] : [st.x, st.y, 110, 175];
         return [a[0] - st.cam[0] - a[2], a[1] - st.cam[1] - a[3], 2 * a[2], a[3] + 25]; } };
   };
