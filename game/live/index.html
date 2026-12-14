@@ -34,7 +34,7 @@ window.WDA_AR = Math.max(innerWidth, innerHeight) / Math.max(1, Math.min(innerWi
 const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src + '?v=' + V; s.onload = res; s.onerror = () => rej(new Error('failed ' + src)); document.head.appendChild(s); });
 (async () => {
   // sizes.js: window.SIZES (display size per sprite in view px, engine.md §7); audio.js: synthesised sound from the event bus
-  for (const f of ['assets.js', 'sizes.js', 'rigs.js', 'strings.js', 'gl.js', 'lib.js', 'loot.js', 'gear.js', 'raid.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'sim.js', 'scene.js', 'audio.js']) await load(f);
+  for (const f of ['assets.js', 'sizes.js', 'rigs.js', 'strings.js', 'gl.js', 'lib.js', 'loot.js', 'gear.js', 'raid.js', 'house.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'sim.js', 'scene.js', 'audio.js']) await load(f);
   const q = new URLSearchParams(location.search), render = q.has('render');
   const VW = (SIM.VIEW || {}).W || 1920, VH = (SIM.VIEW || {}).H || 1080;             // view size and aspect come from the sim
   document.documentElement.style.setProperty('--ar', VW / VH); if (SIM.HINT) document.getElementById('hint').textContent = SIM.HINT;
@@ -148,7 +148,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { r.update(); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update(); }); }).catch(() => {}); }
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
     return; }
-  const WATCH = ['index.html', 'loot.js', 'gear.js', 'raid.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'rigs.js', 'strings.js', 'scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'sizes.js', 'audio.js'], stamp = {};
+  const WATCH = ['index.html', 'loot.js', 'gear.js', 'raid.js', 'house.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'rigs.js', 'strings.js', 'scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'sizes.js', 'audio.js'], stamp = {};
   const poll = async () => {
     for (const f of WATCH) {
       try { const r = await fetch(f + '?poll=' + Date.now(), { method: 'HEAD', cache: 'no-store' }); const m = r.headers.get('last-modified') + r.headers.get('content-length');

@@ -263,6 +263,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       G.full(L.P.paths, { u_dirt: G.tex('dirt_tex'), u_mask: pm.t, u_cam: [cx, cy], u_wo: pm.o, u_wsz: pm.sz, u_ts: 640, u_hw: 56 }); }
     for (const [x, y, r, a] of V.STAINS || []) if (on(x, y, r + 60)) {   /* oil and soot on the ground: three soft blots, never a perfect oval */
       L.shadow(sx(x), sy(y), r, r * 0.42, a); L.shadow(sx(x) + r * 0.38, sy(y) + r * 0.1, r * 0.55, r * 0.24, a * 0.8); L.shadow(sx(x) - r * 0.42, sy(y) - r * 0.06, r * 0.42, r * 0.2, a * 0.7); }
+    if (V.HOUSES && window.HOUSE) HOUSE.floors(V, ST, { L, G, sx, sy, cx, cy, W, H });   // house floors (willy.md §13y)
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
@@ -342,7 +343,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     V.GAS.forEach(([x, y], g) => { if (ST.gas[g] >= 0) return; prop('gas_can', x, y, 62, 26); });
     // raid containers (willy.md §13j): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
     if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y, f], i) => { const c = ST.cont[i]; if (!c || !on(x, y, 400)) return;
-      if (SIM.CT(type).furn) { const h = SIM.CT(type).h, ins = SIM.inBld(ST.x, ST.y) >= 0 && SIM.inBld(ST.x, ST.y) === SIM.inBld(x, y);   /* furniture is part of the building art (willy.md §13p) */
+      if (SIM.CT(type).furn) { const h = SIM.CT(type).h, hA = V.HOUSES && window.HOUSE ? HOUSE.at(V, ST.x, ST.y) : null, hB = hA ? HOUSE.at(V, x, y - 20) : null,
+          ins = hA ? !!hB && hA.h === hB.h : SIM.inBld(ST.x, ST.y) >= 0 && SIM.inBld(ST.x, ST.y) === SIM.inBld(x, y);   /* furniture is part of the building art (willy.md §13p) */
         if (c.brokeT >= 0 || !ins) return;
         if (Math.sin(t * 1.6 + i * 2.1) > 0.9) Y.push([ST.y + 2, () => L.star(sx(x) + 20, sy(y) - h * 0.8, 20, [1, 0.95, 0.7], (Math.sin(t * 1.6 + i * 2.1) - 0.9) * 10)]);   // a glint: something to find
         if (c.srch > 0) Y.push([ST.y + 3, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
@@ -620,6 +622,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
+    if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13y)
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
     for (const c of ST.clouds || []) { const C = SIM.ztOf({ t: 'fatty' }).cloud, a = GT - c.t0; if (!C || a > C.life || !on(c.x, c.y)) continue;   /* the fatty's cloud (willy.md §6) */
       const R = C.r * Math.min(1, a / C.grow), al = Math.min(1, (C.life - a) / 0.6);

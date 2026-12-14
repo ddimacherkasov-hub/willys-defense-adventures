@@ -98,6 +98,7 @@
   const LOOT = root.LOOT || (typeof require === 'function' ? (() => { try { return require('./loot.js'); } catch (e) { return null; } })() : null);
   // zombie types (willy.md §6, §13j step 6a): numbers per type, strength per tier, the type mix of a location — data in live/zombies.js
   const GEAR = root.GEAR || (typeof require === 'function' ? (() => { try { return require('./gear.js'); } catch (e) { return null; } })() : null);   // equipment (willy.md §13w)
+  const HOUSE = root.HOUSE || (typeof require === 'function' ? (() => { try { return require('./house.js'); } catch (e) { return null; } })() : null);   // houses from a plan of cells (willy.md §13y)
   const ZT = root.ZTYPES || (typeof require === 'function' ? (() => { try { return require('./zombies.js'); } catch (e) { return null; } })() : null);
   const ztT = (t) => (ZT && ZT.T[t || 'shambler']) || K.Z, zmul = () => (ZT ? ZT.mul(LV.tier) : { hp: 1, dmg: 1 });
   const mkLevel = (d) => { const V = Object.assign({ name: String(d.id || '').toUpperCase(), BARN: null, BALES: [], TRACTOR: [], ROCKS: [], TREES: [], GAS: [], ZONES: [], DIRT: [],
@@ -110,6 +111,7 @@
       ...V.DECOR.filter((e) => !e[5] && BLOCK[e[0]]).map(([n, x, y]) => ({ x, y: y - 8, r: BLOCK[n] }))];
     if (V.TRUCK) { const [tx, ty] = V.TRUCK, f = 1;   /* the truck's ground footprint, as a convex polygon */
       let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); V.SOLIDS.push({ poly: P }); V.truckFlip = f < 0 ? 1 : 0; }
+    if (V.HOUSES && HOUSE) { V.CONT = [...V.CONT]; HOUSE.attach(V); }   // walls, furniture, searchable furniture as containers, the way through the doors (willy.md §13y)
     return V; };
   /* the base fence (willy.md §13m): sections on the north, east and south sides of x 40…1800, y 300…1640, two open gaps */
   const FENCE = (() => { const out = [], run = (ax, ay, bx, by, n) => { for (let i = 0; i < n; i++) out.push({ a: [ax + (bx - ax) * i / n, ay + (by - ay) * i / n], b: [ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n] }); };
@@ -192,9 +194,10 @@
     g.corners = [g.L, g.F, g.R, g.B].map((p) => { const v = [p[0] - c[0], p[1] - c[1]], m = Math.hypot(v[0], v[1]); return [p[0] + v[0] / m * 75, p[1] + v[1] / m * 75]; }); };
   BGEO.forEach(geoWay);
   const wallHit = (g, x1, y1, x2, y2) => g.walls.some(([a, b]) => segHit(a[0], a[1], b[0], b[1], x1, y1, x2, y2));
-  const wallBetween = (S, x1, y1, x2, y2) => S.loc === 'farm' && BGEO.some((g) => wallHit(g, x1, y1, x2, y2));
+  const wallBetween = (S, x1, y1, x2, y2) => S.loc === 'farm' ? BGEO.some((g) => wallHit(g, x1, y1, x2, y2)) : !!(HOUSE && LOCS[S.loc] && LOCS[S.loc].HSEGS && HOUSE.blocked(LOCS[S.loc], x1, y1, x2, y2));
   /* where a walker at x,y heads for, to reach gx,gy: straight there, or the next step round a building and through its door */
-  const via = (S, x, y, gx, gy) => { if (S.loc !== 'farm' || !wallBetween(S, x, y, gx, gy)) return [gx, gy];
+  const via = (S, x, y, gx, gy) => { if (S.loc !== 'farm') { const V = LOCS[S.loc], w = HOUSE && V && V.HNAV ? HOUSE.via(V, x, y, gx, gy) : null; return w || [gx, gy]; }   // houses: through the doors (willy.md §13y)
+    if (!wallBetween(S, x, y, gx, gy)) return [gx, gy];
     const bi = inBld(x, y); if (bi >= 0) { const g = BGEO[bi]; return Math.hypot(x - g.door[0], y - g.door[1]) > 45 && !wallHit(g, x, y, g.door[0], g.door[1]) ? g.door : g.out; }   // inside: out by the door
     const tb = inBld(gx, gy); const g = tb >= 0 ? BGEO[tb] : BGEO.find((q) => wallHit(q, x, y, gx, gy));
     if (tb >= 0 && Math.hypot(x - g.out[0], y - g.out[1]) < 50) return g.inn;   // at its door: in
@@ -945,6 +948,7 @@
         b.x += b.vx * DT / n; b.y += b.vy * DT / n;
         if (S.loc === 'farm') { const gi = inBld(b.x, b.y + 55); if (b.bi === undefined) b.bi = inBld(b.x0, b.y0 + 55);   // a building's walls stop bullets (the doorway lets them by)
           if (gi !== b.bi) { const g = BGEO[gi >= 0 ? gi : b.bi]; if (segDist({ a: g.d0, b: g.d1 }, b.x, b.y + 55) > 30) return false; b.bi = gi; } }
+        else if (LV.HSEGS && HOUSE.blocked(LV, b.x - b.vx * DT / n, b.y + 55 - b.vy * DT / n, b.x, b.y + 55)) return false;   // house walls stop bullets (willy.md §13y)
         for (const z of S.z) { if (!alive(z) || hidden(z) || (b.hit && b.hit.includes(z.i))) continue; const lk = ztT(z.t).look || 1;
           if (Math.hypot(z.x - b.x, (z.y - 55 * lk) - b.y) < 38 * Math.max(1, lk)) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t, b.crit); if ((b.pierce || 1) > 1) { b.pierce--; b.hit.push(z.i); continue; } return false; } }   // a crossbow bolt goes on through
         for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(LV.GAS[g][0] - b.x, LV.GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; }
@@ -954,7 +958,7 @@
     // ---- cars: stand still next to one to search it (willy.md §13j) ----
     if (LV.CONT.length) { const still = !down && !fire && Math.hypot(S.vx, S.vy) < 40;
       LV.CONT.forEach(([ty, cx, cy], i) => { const c = S.cont[i], C = CT(ty); if (!C.search || !c || c.brokeT >= 0) return;
-        if (still && Math.hypot(S.x - cx, (S.y - cy) * 1.2) < C.r + 80) { c.srch += DT; if (c.srch >= C.search) breakCont(S, i, t); }
+        if (still && Math.hypot(S.x - cx, (S.y - cy) * 1.2) < C.r + 80 && !(LV.HSEGS && HOUSE.blocked(LV, S.x, S.y, cx, cy - 8))) { c.srch += DT; if (c.srch >= C.search) breakCont(S, i, t); }
         else c.srch = Math.max(0, c.srch - 2 * DT); }); }
     // ---- the shotgun on the ground; after the last zombie the survivors leave the barn (willy.md §13g) ----
     if (S.loc === 'farm' && S.sgItem && !down && Math.hypot(S.x - SG_SPOT[0], (S.y - SG_SPOT[1]) * 1.2) < 75) { S.sgItem = 0; S.hasSg = 1; S.ev.push({ k: 'found', t, x: SG_SPOT[0], y: SG_SPOT[1] - 40 }); }
