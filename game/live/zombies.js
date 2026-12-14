@@ -19,6 +19,10 @@
     // keeps its distance and spits a slow, visible glob (dodge by moving)
     spitter: { hp: 40, speed: 116, dmg: 8, reach: 0, windup: 0.7, strike: 0.15, recover: 1.6, r: 22, aggro: 620, look: 1.0,
       keep: [280, 470], spit: { speed: 430, r: 26, range: 680 } },
+    // a former guard with a rifle (willy.md §13x): keeps far back, aims a red laser for 0.9 s (locked for the last 0.3 s), then a
+    // visible bullet flies straight along the laser — step out of the line
+    shooter: { hp: 45, speed: 100, dmg: 10, reach: 0, windup: 0.9, strike: 0.1, recover: 2.2, r: 22, aggro: 720, look: 1.02,
+      keep: [380, 560], shoot: { speed: 720, r: 14, range: 950, lock: 0.3 } },
     // ---- mini-bosses (willy.md §13j 6d): one per location, guards the gold stash, never comes back once dead ----
     // hp = 15 shamblers (× the location tier like everyone); `leash`: how far from home it follows; `atk`: its attacks in
     // priority order, each with its own cooldown `cd`, distance window [min, max] and wind-up (the telegraph on the ground):
@@ -38,6 +42,16 @@
       atk: [{ k: 'call', min: 0, max: 700, windup: 1.0, n: 2, r: 230, cap: 3, cd: 9 },
         { k: 'shot', min: 220, max: 680, windup: 0.7, n: 3, spread: 0.32, speed: 430, r: 26, range: 700, dmg: 8, kind: 'goo', cd: 2.8 },
         { k: 'swipe', min: 0, max: 190, windup: 0.6, len: 200, w: 120, dmg: 10, cd: 1.4 }] },
+    // willy.md §13x: the supermarket's Store Manager rams with his cart and throws cans; the school's Janitor sweeps the mop
+    // round him, throws slime and calls the kids (crawlers)
+    manager: { boss: 1, hp: 360, speed: 115, dmg: 12, reach: 120, strike: 0.2, recover: 0.9, r: 48, aggro: 560, look: 2.2, leash: 1200,
+      atk: [{ k: 'charge', min: 240, max: 640, windup: 0.85, len: 640, w: 120, speed: 980, dmg: 15, cd: 5 },
+        { k: 'shot', min: 200, max: 680, windup: 0.6, n: 3, spread: 0.25, speed: 560, r: 22, range: 720, dmg: 8, kind: 'can', cd: 3 },
+        { k: 'swipe', min: 0, max: 200, windup: 0.7, len: 220, w: 110, dmg: 11, cd: 1.6 }] },
+    janitor: { boss: 1, hp: 360, speed: 110, dmg: 12, reach: 130, strike: 0.2, recover: 0.9, r: 48, aggro: 560, look: 2.25, leash: 1200,
+      atk: [{ k: 'circle', min: 0, max: 230, windup: 0.8, off: 0, r: 240, dmg: 12, cd: 2.2 },
+        { k: 'shot', min: 220, max: 700, windup: 0.7, n: 1, spread: 0, speed: 460, r: 30, range: 720, dmg: 11, kind: 'slime', cd: 2.8 },
+        { k: 'call', min: 0, max: 700, windup: 1.0, n: 2, r: 230, cap: 3, cd: 10 }] },
   };
   // strength per location tier (§6: HP ×1.35, damage ×1.25 per location after the first raid location, tier 1)
   const TIER = { hp: 1.35, dmg: 1.25 };

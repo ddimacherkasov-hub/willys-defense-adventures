@@ -77,6 +77,8 @@
     eat: (d) => { for (const t of [0, 0.13, 0.26]) noise(d, { t, dur: 0.06, vol: 0.4, f0: 1500, q: 1.5 }); },
     docheal: (d) => tone(d, { f0: 880, f1: 1320, dur: 0.3, vol: 0.06 }),
     chit: (d) => noise(d, { dur: 0.05, vol: 0.5, f0: 1400, q: 3 }),
+    flame: (d) => { noise(d, { dur: 0.12, vol: 0.18, type: 'lowpass', f0: 900, f1: 500 }); }, overheat: (d) => { noise(d, { dur: 0.6, vol: 0.35, f0: 4000, f1: 1500, q: 2 }); },   // the flamethrower (willy.md §13x)
+    zshot: (d) => { noise(d, { dur: 0.22, vol: 0.45, type: 'lowpass', f0: 1800, f1: 400 }); tone(d, { f0: 180, f1: 60, dur: 0.18, vol: 0.3 }); },   // the shooter's rifle (willy.md §13x)
     cbreak: (d) => { noise(d, { dur: 0.3, vol: 0.5, f0: 2000, f1: 600, q: 0.8 }); for (let i = 0; i < 4; i++) noise(d, { t: 0.03 * i + 0.02, dur: 0.03, vol: 0.25, f0: 3000, q: 4 }); },
     door: (d) => { const o = tone(d, { type: 'sawtooth', f0: 180, f1: 260, dur: 0.8, a: 0.1, vol: 0.09, curve: 'lin' }); noise(d, { t: 0.7, dur: 0.15, vol: 0.3, type: 'lowpass', f0: 500 }); },
     map: (d) => noise(d, { dur: 0.3, vol: 0.15, type: 'highpass', f0: 2500, a: 0.05 }),
@@ -100,7 +102,7 @@
       for (let i = 0; i < n; i++) { const f = base * (0.85 + 0.35 * rnd()), t = i * 0.085;
         tone(d, { type: 'triangle', f0: f, f1: f * (0.9 + 0.2 * rnd()), t, dur: 0.07, vol: 0.15, a: 0.01 }); noise(d, { t, dur: 0.05, vol: 0.04, f0: base * 6, q: 3 }); } },
   };
-  const THROTTLE = { docheal: 0.6, collect: 0.05, hit: 0.03, groan: 0.5, chain: 99 };
+  const THROTTLE = { flame: 0.09, docheal: 0.6, collect: 0.05, hit: 0.03, groan: 0.5, chain: 99 };
 
   // ---- music: a quiet finger-picked guitar (Karplus-Strong plucks rendered once into buffers) ----
   let PL = {};

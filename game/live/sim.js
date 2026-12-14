@@ -284,7 +284,8 @@
      [fx, fy] = the door's ground point as a share of the drawn sprite (from its top-left), [nx, ny] = the way the door faces (out of the wall) */
   const DOORS = { house_a: [0.33, 0.83, -0.35, 0.94], house_b: [0.58, 0.9, -0.67, 0.74], house_c: [0.25, 0.8, -0.28, 0.96], house_d: [0.13, 0.92, -0.58, 0.81],
     gas_station: [0.33, 0.7, -0.35, 0.94], gas_diner: [0.28, 0.84, -0.4, 0.92], warehouse_b: [0.26, 0.7, -0.37, 0.93], p_cabin: [0.2, 0.68, -0.37, 0.93],
-    warehouse: [0.55, 0.88, 0.3, 0.95], carousel: [0.5, 0.97, 0, 1], circus_tent: [0.66, 0.88, 0.3, 0.95], ferris_wheel: [0.45, 0.97, 0, 1] };
+    warehouse: [0.55, 0.88, 0.3, 0.95], carousel: [0.5, 0.97, 0, 1], circus_tent: [0.66, 0.88, 0.3, 0.95], ferris_wheel: [0.45, 0.97, 0, 1],
+    sm_building: [0.47, 0.86, -0.3, 0.95], school_building: [0.33, 0.93, -0.35, 0.94], school_bus: [0.3, 0.92, -0.4, 0.92] };
   /* door(n, x, y, w, h, f) → (k) => the point k px straight out of the door (k 0 = the door itself), as in syncDyn: a path ends …door(150), door(40) */
   const door = (n, x, y, w, h, f = 0) => { const [fx, fy, nx, ny] = DOORS[n] || [0.5, 1, 0, 1], s = f ? -1 : 1, dx = x + (fx - 0.5) * w * s, dy = y - (1 - fy) * h;
     return (k) => [Math.round(dx + nx * s * k), Math.round(dy + ny * k)]; };
@@ -915,7 +916,18 @@
     if (swinging) S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1;
     if (fire && !batMode && S.fireCD <= 0 && S.relT <= 0 && am <= 0) { if (canReload(S, fw)) startReload(S, t, fw);
       else if (t - S.emptyT > 1) { S.emptyT = t; S.ev.push({ k: 'empty', t, x: S.x, y: S.y - 150 }); } }   // shotgun without shells
-    if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - fc) ** 2) {
+    const FL = !batMode && fw === 'gun' && G.flame, hot = FL && t < (S.ohT || -9);   // the flamethrower (willy.md §13x): heat builds while it burns
+    if (FL) { if (fire && !hot && !swinging) { S.heat = (S.heat || 0) + DT; if (S.heat >= G.flame.heat) { S.heat = 0; S.ohT = t + G.flame.cool; S.ev.push({ k: 'overheat', t, x: S.x, y: S.y - 150 }); } } else S.heat = Math.max(0, (S.heat || 0) - 1.5 * DT); }
+    if (FL) { if (fire && !hot && !swinging && S.fireCD <= 0) { const a0 = tgt || ctg >= 0 ? S.aim : (S.faceX > 0 ? 0 : Math.PI), F = G.flame; S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
+        S.cond = Math.max(0, S.cond - 1 / G.wear); const dmg = G.dmg * wK(S, 'gun') * (0.6 + 0.4 * fc) * accK(S, 0);
+        for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const ddx = z.x - S.x, ddy = (z.y - S.y) * 1.15, dd = Math.hypot(ddx, ddy); if (dd > G.range + 20) continue;
+          let da = Math.atan2(ddy, ddx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > F.cone && dd > 60) continue;
+          hurtZ(S, z, dmg, ddx, ddy, G.kb, t, 0); z.burnT = t + F.burnDur; }
+        for (let ci = 0; ci < LV.CONT.length; ci++) { const [ty, cx, cy] = LV.CONT[ci], c = S.cont[ci]; if (!CT(ty).hp || !c || c.brokeT >= 0) continue; const ddx = cx - S.x, ddy = (cy - S.y) * 1.15, dd = Math.hypot(ddx, ddy);
+          let da = Math.atan2(ddy, ddx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); if (dd < G.range && Math.abs(da) < F.cone) hitCont(S, ci, dmg * 0.6, t); }
+        for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0) { const ddx = LV.GAS[g][0] - S.x, ddy = (LV.GAS[g][1] - S.y) * 1.15, dd = Math.hypot(ddx, ddy); let da = Math.atan2(ddy, ddx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); if (dd < G.range && Math.abs(da) < F.cone) explode(S, g, t); }
+        S.ev.push({ k: 'flame', t, x: S.x + Math.cos(a0) * 50, y: S.y - 62 + Math.sin(a0) * 26, a: a0 }); noise(S, S.x, S.y, NOISE && NOISE.gun * G.quiet, t); } }
+    else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - fc) ** 2) {
       S.shots++; S.jamT = t; S.fireCD = 0.6; S.ev.push({ k: 'jam', t, x: S.x, y: S.y - 150 }); }   // jammed: lose a beat, keep the bullet
     else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0) {
       const w = 1 - fc, a0 = tgt || ctg >= 0 ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + (G.rifle ? GEAR.RIFLE.spread : 0) + 0.3 * w), n = G.pellets || 1;
@@ -924,8 +936,8 @@
       if ((fw === 'sg' ? S.sgAmmo : S.ammo) <= 0 && canReload(S, fw)) startReload(S, t, fw);   // empty: reloads by itself
       const mx = S.x + Math.cos(a1) * 58, my = S.y - 62 + Math.sin(a1) * 30;
       for (let j = 0; j < n; j++) { const a = a1 + (n > 1 ? (j / (n - 1) - 0.5) * G.spread + (h1(S.shots * 3.1 + j) - 0.5) * 0.06 : 0), sp = G.speed * (n > 1 ? 0.9 + 0.2 * h1(S.shots + j * 1.7) : 1);
-        S.b.push({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: t, x0: mx, y0: my, dmg: G.dmg * wK(S, fw === 'sg' ? 'sg' : 'gun') * (0.6 + 0.4 * (1 - w)) * accK(S, j), crit: critOf(S, j), kb: G.kb, rg: G.range, sg: n > 1 ? 1 : 0 }); }
-      S.ev.push({ k: 'shot', t, x: mx, y: my, a: a1, sg: n > 1 ? 1 : 0 }); noise(S, S.x, S.y, NOISE && NOISE[fw === 'sg' ? 'sg' : 'gun'], t);   // the bat is quiet
+        S.b.push({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: t, x0: mx, y0: my, dmg: G.dmg * wK(S, fw === 'sg' ? 'sg' : 'gun') * (0.6 + 0.4 * (1 - w)) * accK(S, j), crit: critOf(S, j), kb: G.kb, rg: G.range, sg: n > 1 ? 1 : 0, pierce: G.pierce || 1, bolt: G.pierce ? 1 : 0, hit: [] }); }
+      S.ev.push({ k: 'shot', t, x: mx, y: my, a: a1, sg: n > 1 ? 1 : 0, bolt: G.pierce ? 1 : 0 }); noise(S, S.x, S.y, NOISE && NOISE[fw === 'sg' ? 'sg' : 'gun'] * (G.quiet || 1), t);   // the bat is quiet
     }
     // ---- bullets: travel, hit the first zombie or gas can on the way ----
     S.b = S.b.filter((b) => {
@@ -933,8 +945,8 @@
         b.x += b.vx * DT / n; b.y += b.vy * DT / n;
         if (S.loc === 'farm') { const gi = inBld(b.x, b.y + 55); if (b.bi === undefined) b.bi = inBld(b.x0, b.y0 + 55);   // a building's walls stop bullets (the doorway lets them by)
           if (gi !== b.bi) { const g = BGEO[gi >= 0 ? gi : b.bi]; if (segDist({ a: g.d0, b: g.d1 }, b.x, b.y + 55) > 30) return false; b.bi = gi; } }
-        for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const lk = ztT(z.t).look || 1;
-          if (Math.hypot(z.x - b.x, (z.y - 55 * lk) - b.y) < 38 * Math.max(1, lk)) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t, b.crit); return false; } }
+        for (const z of S.z) { if (!alive(z) || hidden(z) || (b.hit && b.hit.includes(z.i))) continue; const lk = ztT(z.t).look || 1;
+          if (Math.hypot(z.x - b.x, (z.y - 55 * lk) - b.y) < 38 * Math.max(1, lk)) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t, b.crit); if ((b.pierce || 1) > 1) { b.pierce--; b.hit.push(z.i); continue; } return false; } }   // a crossbow bolt goes on through
         for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(LV.GAS[g][0] - b.x, LV.GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; }
         for (let ci = 0; ci < LV.CONT.length; ci++) { const [ty, cx, cy] = LV.CONT[ci], C = CT(ty), c = S.cont[ci];   // breakable containers stop bullets
           if (C.hp && c && c.brokeT < 0 && Math.abs(cx - b.x) < C.r + 8 && Math.abs(cy - C.h * 0.45 - b.y) < C.h * 0.5 + 8) { hitCont(S, ci, b.dmg, t); return false; } } }
@@ -1046,6 +1058,8 @@
     for (const z of S.z) {
       if (!alive(z)) continue;
       const T = ztT(z.t);
+      if (z.burnT > t && t - (z.burnLt || -9) >= 0.5) { z.burnLt = t; hurtZ(S, z, (GEAR ? GEAR.FLAMER.flame.burn : 2) * 0.5, 0, 0, 0, t, 0); if (!alive(z)) continue; }   // set alight by the flamethrower
+      if (T.shoot && z.m === 'windup' && t - z.t0 < T.windup - T.shoot.lock) z.aim = Math.atan2(S.y - 40 - (z.y - 60), S.x - z.x);   // the shooter's laser follows, then locks
       z.x += z.kx * DT; z.y += z.ky * DT; z.kx *= Math.exp(-9 * DT); z.ky *= Math.exp(-9 * DT);
       const dx = S.x - z.x, dy = S.y - z.y, d = Math.hypot(dx, dy * 1.15);
       let vx = 0, vy = 0;
@@ -1073,7 +1087,10 @@
           else if (S.loc === 'farm' && S.fence && S.fence.length) { for (const f of LV.FENCE) { const sec = S.fence[f.i];   // the fence is in the way: hit it (willy.md §13m)
               if (sec && sec.hp > 0 && segDist(f, z.x, z.y) < T.reach + 6 && segHit(f.a[0], f.a[1], f.b[0], f.b[1], z.x, z.y, S.x, S.y)) { z.m = 'windup'; z.t0 = t; z.fz = f.i; break; } } } } }
       else if (z.m === 'windup' && t - z.t0 > T.windup) { z.m = 'strike'; z.t0 = t;
-        if (T.spit) { const G = T.spit, an = Math.atan2(S.y - z.y, S.x - z.x);   // a slow, visible glob at where the hero is now: dodge by moving
+        if (T.shoot) { const G = T.shoot, an = z.aim ?? Math.atan2(S.y - z.y, S.x - z.x);   // the shot goes down the locked laser line
+          (S.spit = S.spit || []).push({ x: z.x + Math.cos(an) * 40, y: z.y + Math.sin(an) * 40, vx: Math.cos(an) * G.speed, vy: Math.sin(an) * G.speed, d: 0, r: G.r, rg: G.range, dmg: T.dmg * ZM.dmg, t0: t, kind: 'bullet' });
+          S.ev.push({ k: 'zshot', t, x: z.x + Math.cos(an) * 60, y: z.y - 60 + Math.sin(an) * 60, a: an }); }
+        else if (T.spit) { const G = T.spit, an = Math.atan2(S.y - z.y, S.x - z.x);   // a slow, visible glob at where the hero is now: dodge by moving
           (S.spit = S.spit || []).push({ x: z.x + Math.cos(an) * 30, y: z.y + Math.sin(an) * 30, vx: Math.cos(an) * G.speed, vy: Math.sin(an) * G.speed, d: 0, r: G.r, rg: G.range, dmg: T.dmg * ZM.dmg, t0: t });
           S.ev.push({ k: 'spit', t, x: z.x, y: z.y - 80, f: Math.sign(dx) || 1 }); }
         else { if (T.leap) { const u = Math.hypot(dx, dy) || 1; z.kx += dx / u * T.leap; z.ky += dy / u * T.leap; }   // the stalker leaps at the hero

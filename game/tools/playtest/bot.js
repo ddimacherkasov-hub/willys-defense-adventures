@@ -39,6 +39,7 @@
 
   const visit = (S, id, o = {}) => { CUR = S; const log = { id, t0: S.t, stuck: [], unreach: [], zstuck: [], notes: [], deaths: 0, hp0: S.hp }, frames = [];
     if (o.heal) { S.hp = SIM.maxHP(S); S.cond = 1; S.batCond = 1; S.bleed = 0; }   // rested and repaired at the base (Mac's workshop)
+    if (o.gear && SIM.GEAR && S.pocket && S.pocket.length) { for (const it of S.pocket.splice(0)) { const m = SIM.GEAR.dismantle(it); for (const k in m) S.store[k] = (S.store[k] || 0) + m[k]; log.scrapped = (log.scrapped || 0) + 1; } }   // home: Mac takes the rest apart
     if (S.loc !== id) { S.travel = { to: id, t0: S.t }; for (let i = 0; i < 120 * 3 && S.travel; i++) SIM.step(S, {}); }
     if (S.loc !== id) { log.notes.push('did not arrive: loc=' + S.loc); return { S, log, frames }; }
     const V = SIM.LOCS[id]; log.cont = V.CONT.length; log.z0 = alive(S).length; const k0 = S.kills;
@@ -84,6 +85,9 @@
         else if (at >= (isCont && V.CONT[ci][0] === 'car' ? 22 : 60)) { const d = at; if (at < 160) { jx = (tgt[0] - S.x) / d; jy = (tgt[1] - S.y) / d; } else { log.unreach.push(kind + ' path ends ' + Math.round(at) + ' px short' + (kind === 'z' && near ? ' (zombie ' + near.t + ' ' + near.m + ' @' + Math.round(near.x) + ',' + Math.round(near.y) + (blockedAt(V, near.x, near.y, 10) ? ' INSIDE A SOLID' : '') + ')' : '')); if (kind === 'z' && near) { log.zskip = (log.zskip || 0) + 1; near.__skip = S.t; } skip.add(kind); } }
         else if (!isCont && at < 40 && kind[0] === 'l') { skip.add(kind); log.notes.push('loot ' + kind + ' at ' + tgt.map(Math.round) + ' not picked up'); }
       }
+      if (o.gear && SIM.GEAR && S.pocket && S.pocket.length) { const G = SIM.GEAR, score = (it) => !it ? -1 : Object.values(G.pts(it)).reduce((a, v) => a + v, 0) + it.rar * 4 + (it.kind === 'flamer' ? -30 : 0);   // wear what is better (the bot can't use a flamethrower well)
+        for (let i = S.pocket.length - 1; i >= 0; i--) { const it = S.pocket[i]; if (score(it) > score(S.gear[it.slot])) { S.pocket.splice(i, 1); const prev = SIM.wearItem(S, it); if (prev) S.pocket.push(prev); (log.worn = log.worn || []).push(it.slot + ':' + it.kind + ':' + SIM.GEAR.RAR[it.rar].id + ':' + it.lv); } }
+        log.found = (log.found || 0); }
       SIM.step(S, { jx, jy, fire: fire ? 1 : 0 });
       // stuck: wanted to move but barely moved in 1.5 s
       if (jx || jy) { if (S.t - last[2] > 1.5) { const moved = Math.hypot(S.x - last[0], S.y - last[1]); if (moved < 25 && !danger) { log.stuck.push([Math.round(S.x), Math.round(S.y), kind]); if (log.stuck.length <= 3) frames.push(['stuck', snap(S)]);
@@ -92,6 +96,7 @@
       if (Math.floor(S.t * 2) !== Math.floor((S.t - DT) * 2)) for (const z of Z) { const p = zlast.get(z.i); if (!p) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
         if (Math.hypot(z.x - p[0], z.y - p[1]) > 15) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
         if (S.t - p[2] > 4 && z.m === 'chase' && Math.hypot(z.x - S.x, z.y - S.y) > 140) { log.zstuck.push([z.i, Math.round(z.x), Math.round(z.y), z.t]); zlast.set(z.i, [z.x, z.y, S.t + 1e6]); } }
+      for (const e of S.ev) if (e.k === 'collect' && e.gear && e.t > S.t - SIM.DT * 1.5 && !e.__c) { e.__c = 1; log.found = (log.found || 0) + 1; (log.rar = log.rar || [0, 0, 0, 0, 0])[e.gear.rar]++; }
       if (!Number.isFinite(S.x) || !Number.isFinite(S.y)) { log.notes.push('hero position NaN'); break; }
       if (S.t > nextSnap) { frames.push(['play', snap(S)]); nextSnap = S.t + (o.every || 25); }
     }

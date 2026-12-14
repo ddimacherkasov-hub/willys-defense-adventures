@@ -1,0 +1,9 @@
+[
+ {"name": "boss_manager", "prompt": "art/prompts/boss_manager.txt", "size": "1024x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "boss_janitor", "prompt": "art/prompts/boss_janitor.txt", "size": "1024x1024", "alpha": "key", "ref": ["art/gen/zombies_sheet.png=existing zombies"]},
+ {"name": "sm_building", "prompt": "art/prompts/sm_building.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "school_building", "prompt": "art/prompts/school_building.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "school_bus", "prompt": "art/prompts/school_bus.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "sm_props", "prompt": "art/prompts/sm_props.txt", "size": "1536x1024", "alpha": "key"},
+ {"name": "school_props", "prompt": "art/prompts/school_props.txt", "size": "1536x1024", "alpha": "key"}
+]

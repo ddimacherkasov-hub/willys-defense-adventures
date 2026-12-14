@@ -11,6 +11,8 @@
       gas: { u: 0.830, v: 0.245, label: 'down' },
       industrial: { u: 0.880, v: 0.690, label: 'down' },
       park: { u: 0.525, v: 0.780, label: 'up' },
+      supermarket: { u: 0.640, v: 0.450, label: 'down', art: 'sm_building', aw: 0.115 },   // not on the painted map: drawn on top (willy.md §13x)
+      school: { u: 0.700, v: 0.945, label: 'up', art: 'school_building', aw: 0.085 },
     },
     // the briefing: warn when the gun is this worn / the hero this hurt
     WARN: { cond: 0.3, hp: 50 },

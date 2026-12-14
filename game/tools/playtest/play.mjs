@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url'; import path from 'path';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(HERE, '..', '..', '..', '.claude', 'skills', 'ref2game', 'scripts', 'package.json'));
 const { chromium } = require('playwright'); const fs = require('fs');
-const OUT = process.argv[2], LAPS = +(process.argv[3] || 1), LOCS = (process.argv[4] || 'suburb,gas,industrial,park').split(',');
+const OUT = process.argv[2], LAPS = +(process.argv[3] || 1), LOCS = (process.argv[4] || 'suburb,gas,supermarket,industrial,school,park').split(',');
 fs.mkdirSync(OUT, { recursive: true });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); const errs = [];
@@ -19,9 +19,9 @@ await p.addScriptTag({ path: path.join(HERE, 'bot.js') });
 await p.evaluate(() => { const S = SIM.spawn(0); S.clearT = 0; S.z.forEach((z) => { z.deadT = 0; }); window.__S = S; });
 const all = [];
 for (let lap = 1; lap <= LAPS; lap++) for (const id of LOCS) {
-  const r = await p.evaluate(([id]) => { const res = BOT.visit(window.__S, id, { every: 30, heal: 1 }); window.__S = res.S; return { log: res.log, frames: res.frames, lv: res.S.lv, hp: res.S.hp, coins: res.S.coins }; }, [id]);
+  const r = await p.evaluate(([id]) => { const res = BOT.visit(window.__S, id, { every: 30, heal: 1, gear: 1 }); window.__S = res.S; return { log: res.log, frames: res.frames, lv: res.S.lvl, hp: res.S.hp, coins: res.S.coins, gear: Object.fromEntries(Object.entries(res.S.gear || {}).map(([k, v]) => [k, v ? v.kind + ':' + SIM.GEAR.RAR[v.rar].id + ':' + v.lv : null])), mhp: SIM.maxHP(res.S), tough: SIM.STATS ? 0 : 0 }; }, [id]);
   r.frames.forEach(([tag, url], i) => fs.writeFileSync(`${OUT}/L${lap}_${id}_${String(i).padStart(2, '0')}_${tag}.jpg`, Buffer.from(url.split(',')[1], 'base64')));
-  const L = Object.assign({ lap }, r.log, { heroLv: r.lv, coins: r.coins }); all.push(L);
+  const L = Object.assign({ lap }, r.log, { heroLv: r.lv, coins: r.coins, gear: r.gear }); all.push(L);
   console.log(JSON.stringify(L)); }
 fs.writeFileSync(`${OUT}/log.json`, JSON.stringify({ visits: all, errors: errs }, null, 1));
 console.log('errors:', errs.length, errs.slice(0, 10));
