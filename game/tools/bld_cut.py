@@ -35,6 +35,12 @@ BLD = {
                      leaf=((355, 565), (420, 598), (420, 727), (355, 692)), hinge='L'),
   'home3':      dict(ext=dict(L=(242, 691), F=(602, 891), R=(834, 759)), cut=None, B=(474, 559), door=(0.4, 0.55), rim=(84, 80, 84, 120, 96),
                      leaf=((386, 647), (438, 673), (438, 777), (386, 749)), hinge='L'),
+  # turned views of Willy's home (willy.md 13yb): 45 = front view (cutaway already fitted), 135 = gable end towards the camera,
+  # the door wall (L→F) is the long right wall seen edge-on, so no door leaf; 90 / 315 are mirrors drawn in code
+  'home1_r45':  dict(ext=dict(L=(190, 850), F=(850, 850), R=(775, 485)), cut=None, B=(255, 485), door=(0.4, 0.56), rim=(95, 95, 95, 95, 0),
+                     leaf=((462, 748), (552, 748), (552, 848), (462, 848)), hinge='L'),
+  'home1_r135': dict(ext=dict(L=(558, 450), F=(578, 880), R=(275, 880)), cut=dict(L=(665, 400), F=(690, 940), R=(310, 940), B=(355, 400), door=(0.45, 0.6), rim=(0, 0, 10, 160, 160)),
+                     leaf=None, hinge='R'),
 }
 
 def lerp(p, q, u): return (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
@@ -76,6 +82,7 @@ def cut(bid):
         fit = lambda im: im.transform(im.size, Image.AFFINE, tuple(Mi.flatten()), resample=Image.BICUBIC)
         fit(room).save(f'art/gen/bld_{bid}_in.png'); rim = fit(rim)
     rim.save(f'art/gen/bld_{bid}_rim.png')
+    if not b['leaf']: print(bid, geo(bid)); return
     out = Image.open(f'art/gen/bld_{bid}.png').convert('RGBA')
     lm = Image.new('L', out.size, 0); ImageDraw.Draw(lm).polygon(b['leaf'], fill=255)
     leaf = Image.new('RGBA', out.size, (0, 0, 0, 0)); leaf.paste(out, (0, 0), lm); leaf.save(f'art/gen/bld_{bid}_door.png')

@@ -165,6 +165,10 @@
     home2: { s: 0.906, L: [175, 620], F: [625, 870], R: [915, 705], B: [465, 455], door: [0.4, 0.55], hinge: 'L', low: [539, 908], H: 325, stairs: [[[0.5, 0.92], [0.5, 0.5], 'a', 0.17]], furn: [['fu_stove', 'R', 0.22, null, 40], ['fu_cupboard', 'R', 0.62, null, 42], ['fu_table', 'C', [0.25, 0.75], null, 40], ['fu_chair', 'C', [0.33, 0.83], null, 18]], furn2: [['fu_wardrobe', 'C', [0.93, 0.72], null, 36], ['fu_table', 'C', [0.72, 0.9], null, 40], ['fu_chair', 'C', [0.82, 0.93], null, 18]] },
     home3: { s: 1.1325, L: [242, 691], F: [602, 891], R: [834, 759], B: [474, 559], door: [0.4, 0.55], hinge: 'L', low: [533, 920], H: 260, H3: 358,
       stairs: [[[0.5, 0.92], [0.5, 0.5], 'a', 0.17], [[0.86, 0.405], [0.47, 0.405], 'b', 0.13]], furn: [['fu_stove', 'R', 0.22, null, 40], ['fu_cupboard', 'R', 0.62, null, 42], ['fu_table', 'C', [0.25, 0.75], null, 40], ['fu_chair', 'C', [0.33, 0.83], null, 18]], furn2: [['fu_wardrobe', 'C', [0.93, 0.72], null, 36], ['fu_table', 'C', [0.72, 0.9], null, 40], ['fu_chair', 'C', [0.82, 0.93], null, 18]], furn3: [['fu_bed', 'C', [0.72, 0.47], null, 60], ['fu_crates', 'C', [0.33, 0.92], null, 34]] },
+    /* Willy's home turned (willy.md §13yb): 45 = the porch wall faces the camera, 135 = the gable end does (the door wall, L→F, is the long
+       right wall seen edge-on); corners in plan order (L→F = the door wall); plan: whose furniture it shows, mapped by plan fractions */
+    home1_r45: { s: 0.873, L: [190, 850], F: [850, 850], R: [775, 485], B: [255, 485], door: [0.4, 0.56], hinge: 'L', H: 337, plan: 'home1', furn: [] },
+    home1_r135: { s: 1.02, L: [558, 450], F: [578, 880], R: [275, 880], B: [311, 450], door: [0.45, 0.6], hinge: 'R', H: 288, plan: 'home1', edge: 1, furn: [] },
     hospital2: { s: 0.78, L: [117, 682], F: [594, 897], R: [899, 662], B: [482, 457], door: [0.38, 0.6], hinge: 'R', base: 'hospital',
       furn: [['fu_bed', 'R', 0.3, null, 60], ['fu_bed', 'R', 0.72, null, 60], ['fu_cupboard', 'L', 0.28, null, 40], ['fu_table', 'C', [0.45, 0.62], null, 40]] },
     trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
@@ -174,17 +178,32 @@
   const WATER_TOWER = [5000, 760];   // a landmark: no way in, a crate at its foot (willy.md §13p)
   const lerp2 = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
   /* a piece of furniture → { n, x, y (world ground point = the middle of its front edge), w (world width), flip, ty (search type), r } */
-  const furnAt = (A, w, [n, wall, u, ty, r, gap = 6]) => { const [fw, fd] = FU[n] || [80, 40], s = A.s, B = A.B;
+  const furnAt = (A, w, [n, wall, u, ty, r, gap = 6], map = (p) => p, G = A) => { const [fw, fd] = FU[n] || [80, 40], s = A.s, B = G.B;   // G: the art its place is measured in (a turned view: its plan's)
     const unit = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy); return [dx / d, dy / d]; };
-    let p; if (wall === 'C' || wall === 'CL') p = [B[0] + (A.R[0] - B[0]) * u[0] + (A.L[0] - B[0]) * u[1], B[1] + (A.R[1] - B[1]) * u[0] + (A.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
-    else { const end = wall === 'L' ? A.L : A.R, inward = unit(end, A.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
-    const q = w(p); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' || wall === 'CL' ? 1 : 0, ty, r: r * s }; };
-  const mkGeo = (b) => { const A = BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
+    let p; if (wall === 'C' || wall === 'CL') p = [B[0] + (G.R[0] - B[0]) * u[0] + (G.L[0] - B[0]) * u[1], B[1] + (G.R[1] - B[1]) * u[0] + (G.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
+    else { const end = wall === 'L' ? G.L : G.R, inward = unit(end, G.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
+    const q = w(map(p)); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' || wall === 'CL' ? 1 : 0, ty, r: r * s }; };
+  /* turned buildings (willy.md §13yb): five views, 0 / 45 / 90 / 135 / 315 (the door never faces away); 90 and 315 mirror 0 and 135.
+     A point of the plan is (a along the door wall L→F, b from it to the back); bil / unbil map it to and from a view's art px */
+  const VIEWS = [0, 45, 90, 135, 315];
+  const bil = (Q, a, b) => [0, 1].map((k) => (1 - a) * (1 - b) * Q.L[k] + a * (1 - b) * Q.F[k] + a * b * Q.R[k] + (1 - a) * b * Q.B[k]);
+  const unbil = (Q, p) => { let a = 0.5, b = 0.5; for (let i = 0; i < 10; i++) { const P = bil(Q, a, b), e = 1e-3, Pa = bil(Q, a + e, b), Pb = bil(Q, a, b + e);
+    const j11 = (Pa[0] - P[0]) / e, j21 = (Pa[1] - P[1]) / e, j12 = (Pb[0] - P[0]) / e, j22 = (Pb[1] - P[1]) / e, d = j11 * j22 - j12 * j21, rx = p[0] - P[0], ry = p[1] - P[1];
+    a += (j22 * rx - j12 * ry) / d; b += (-j21 * rx + j11 * ry) / d; } return [a, b]; };
+  const mirArt = (A, id) => { const m = (p) => [1024 - p[0], p[1]];   // the art flipped: corners relabelled so L→F is still the door wall seen from outside
+    return Object.assign({}, A, { L: m(A.F), F: m(A.L), R: m(A.B), B: m(A.R), door: [1 - A.door[1], 1 - A.door[0]], hinge: A.hinge === 'L' ? 'R' : 'L', low: A.low && m(A.low), mir: 1, plan: A.plan || id }); };
+  const turns = (id) => !!BLD_ART[id + '_r45'];   // a building that has its turned views drawn
+  const viewOf = (id, rot) => { const [src, mir] = { 45: [id + '_r45', 0], 90: [id, 1], 135: [id + '_r135', 0], 315: [id + '_r135', 1] }[turns(id) ? rot : 0] || [id, 0];
+    const A = BLD_ART[src]; return { art: src, A: mir ? mirArt(A, id) : A, mir, rot: turns(id) ? rot : 0 }; };
+  const homeRot = (S) => VIEWS.includes((S.rot || {}).home) ? S.rot.home : 0;
+  const mkGeo = (b) => { const A = b.A || BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
     const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], lf = Math.hypot(F[0] - L[0], F[1] - L[1]), dm = (A.door[0] + A.door[1]) / 2, dh = Math.max((A.door[1] - A.door[0]) / 2, 50 / lf), d0 = lerp2(L, F, dm - dh), d1 = lerp2(L, F, dm + dh);   // the doorway: at least 100 wide to walk through
     return { id: b.id, A, s, x: b.x, y: b.y, w, L, F, R, B, d0, d1, door: lerp2(L, F, (A.door[0] + A.door[1]) / 2),
-      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], furn: A.furn.map((e) => furnAt(A, w, e)),
+      walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], ...(() => { const P = A.plan && BLD_ART[A.plan], A0 = P || A, map = P ? (p) => bil(A, ...unbil(A0, p)) : (p) => p;   // a turned view shows its plan's furniture
+        return { furn: A0.furn.map((e) => furnAt(A, w, e, map, A0)), plan: A0 }; })(),
       H: (A.H || 0) * s, LF: [0, 0, (A.H || 0) * s, (A.H3 || 2 * (A.H || 0)) * s], stairs: (A.stairs || []).map(([f0, t0, ax, wd], i) => { const P = ([a, b]) => [B[0] + a * (L[0] - B[0]) + b * (R[0] - B[0]), B[1] + a * (L[1] - B[1]) + b * (R[1] - B[1])];   // a floor point from its fractions
-        const wv = ax === 'a' ? [(L[0] - B[0]) * wd, (L[1] - B[1]) * wd] : [(R[0] - B[0]) * wd, (R[1] - B[1]) * wd]; return { foot: P(f0), top: P(t0), wv, from: i + 1, f0, t0, ax, wd }; }), furnF: [null, null, (A.furn2 || []).map((e) => furnAt(A, w, e)), (A.furn3 || []).map((e) => furnAt(A, w, e))] }; };
+        const wv = ax === 'a' ? [(L[0] - B[0]) * wd, (L[1] - B[1]) * wd] : [(R[0] - B[0]) * wd, (R[1] - B[1]) * wd]; return { foot: P(f0), top: P(t0), wv, from: i + 1, f0, t0, ax, wd }; }), furnF: [null, null, (A.furn2 || []).map((e) => furnAt(A, w, e)), (A.furn3 || []).map((e) => furnAt(A, w, e))],
+      yF: Math.max(L[1], F[1], R[1], B[1]), yB: Math.min(L[1], F[1], R[1], B[1]) }; };
   const BGEO = BLDS.filter((b) => BLD_ART[b.id]).map(mkGeo);
   const inQuad = (P, x, y) => { let sg = 0; for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
     if (!c) continue; if (sg && Math.sign(c) !== sg) return false; sg = Math.sign(c); } return true; };
@@ -217,14 +236,16 @@
   /* level-2 base buildings stand where their plot is (S.plotPos) and appear when the upgrade is done: built into BGEO / SOLIDS on the fly */
   let DYNKEY = '';
   const syncDyn = (S, plots) => { const want = S.loc === 'farm' ? plots.filter((p) => S.built[p.id] && ((S.blv || {})[p.id] || 1) >= 2 && BLD_ART[p.id + '2'] && !(S.buildT || []).some((b) => b.id === p.id && b.up)) : [];
-    const hl = S.loc === 'farm' ? homeLv(S) : -1, key = want.map((p) => p.id + p.x + ',' + p.y).join('|') + '|home' + hl; if (key === DYNKEY) return; DYNKEY = key;
+    const hl = S.loc === 'farm' ? homeLv(S) : -1, key = want.map((p) => p.id + p.x + ',' + p.y).join('|') + '|home' + hl + '|r' + homeRot(S); if (key === DYNKEY) return; DYNKEY = key;
     for (let i = BGEO.length - 1; i >= 0; i--) if (BGEO[i].dyn) BGEO.splice(i, 1);
     const SO = LOCS.farm.SOLIDS; for (let i = SO.length - 1; i >= 0; i--) if (SO[i].dyn) SO.splice(i, 1);
     for (const p of want) { const A = BLD_ART[p.id + '2'], mx = (A.L[0] + A.R[0]) / 2, my = (A.L[1] + A.R[1]) / 2;   // the footprint's middle on the plot
       const g = mkGeo({ id: p.id + '2', x: p.x + (A.F[0] - mx) * A.s, y: p.y + 20 + (A.F[1] - my) * A.s }); g.dyn = 1; g.plot = p.id; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
     if (hl === 0) SO.push({ poly: HOME.poly, dyn: 1 });   // the abandoned house: boarded up, no way in
-    else if (hl > 0) { const A = BLD_ART['home' + hl], g = mkGeo({ id: 'home' + hl, x: HOME.F[0] + (A.F[0] - A.low[0]) * A.s, y: HOME.F[1] + (A.F[1] - A.low[1]) * A.s });
-      g.dyn = 1; g.home = hl; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
+    else if (hl > 0) { const id = 'home' + hl, A = BLD_ART[id], g0 = mkGeo({ id, x: HOME.F[0] + (A.F[0] - A.low[0]) * A.s, y: HOME.F[1] + (A.F[1] - A.low[1]) * A.s }), v = viewOf(id, homeRot(S));
+      let g = g0; if (v.rot) { const c = (Q) => [0, 1].map((k) => (Q.L[k] + Q.F[k] + Q.R[k] + Q.B[k]) / 4), c0 = c(g0), cv = c(v.A);   // turned: the same middle on the ground
+        g = mkGeo({ id, A: v.A, x: c0[0] + (v.A.F[0] - cv[0]) * v.A.s, y: c0[1] + (v.A.F[1] - cv[1]) * v.A.s }); }
+      g.art = v.art; g.mir = v.mir; g.rot = v.rot; g.dyn = 1; g.home = hl; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
     /* paths follow: the path that ended at the old site now bends to the new building's door (willy.md §13p) */
     PATHS.length = 0; PATHS0.forEach((P) => PATHS.push(P.map((q) => q.slice())));
     for (const g of BGEO) if (g.dyn) { const e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]), c = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2]; let n = [e[1] / d, -e[0] / d];
@@ -1083,9 +1104,13 @@
             S.ctx = { k: 'frep', i: f.i, ok: canPay(S.store, cost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0, cost, dur, hp: sec.hp };
             if (act1 && !busy) { if (S.ctx.ok) { pay(S.store, cost); S.buildT.push({ id: 'f' + f.i, fence: f.i, fix: 1, t0: t, x: f.x, y: f.y, dur }); S.ev.push({ k: 'fixstart', t, x: f.x, y: f.y }); }
               else S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); } } } }
-      if (!S.ctx && S.loc === 'farm' && S.clearT >= 0 && V.HOME && S.baseLv < K.BASE.maxLv && nearP(V.HOME.step[0], V.HOME.step[1], 190)) {   // UPGRADE BASE at the barn door
-        S.ctx = { k: 'upgrade', ok: canPay(S.store, baseCost(S.baseLv)), cost: baseCost(S.baseLv) };
-        if (act1) { if (S.ctx.ok) { pay(S.store, baseCost(S.baseLv)); S.baseLv++; S.ev.push({ k: 'baseup', t, x: V.HOME.step[0] + 150, y: V.HOME.step[1] - 420, lv: S.baseLv }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
+      const hg = S.loc === 'farm' ? BGEO.find((g) => g.home) : null, hstep = hg ? hg.out : V.HOME && V.HOME.step, hturn = hg && turns('home' + hg.home) && !S.buildT.length;
+      if (!S.ctx && hstep && S.clearT >= 0 && nearP(hstep[0], hstep[1], 190) && inBld(S.x, S.y) < 0) {   // at Willy's door: UPGRADE BASE, TURN the house (willy.md §13yb)
+        if (S.baseLv < K.BASE.maxLv) S.ctx = { k: 'upgrade', ok: canPay(S.store, baseCost(S.baseLv)), cost: baseCost(S.baseLv), turn: hturn ? 1 : 0 }; else if (hturn) S.ctx = { k: 'hturn' };
+        if (S.ctx && hturn && (S.ctx.k === 'hturn' ? act1 : act2)) { S.rot = S.rot || {}; S.rot.home = VIEWS[(VIEWS.indexOf(homeRot(S)) + 1) % VIEWS.length]; syncDyn(S, LV.PLOTS);
+          const ng = BGEO.find((g) => g.home); if (ng) { S.x = ng.out[0]; S.y = ng.out[1]; if (S.dog) { S.dog.x = ng.out[0] + 60; S.dog.y = ng.out[1] + 30; } }   // out by the new door
+          S.ev.push({ k: 'hturn', t, x: S.x, y: S.y - 160, rot: S.rot.home }); }
+        else if (S.ctx && S.ctx.k === 'upgrade' && act1) { if (S.ctx.ok) { pay(S.store, baseCost(S.baseLv)); S.baseLv++; S.ev.push({ k: 'baseup', t, x: hstep[0] + 150, y: hstep[1] - 420, lv: S.baseLv }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
       if (!S.ctx && S.loc === 'farm' && S.clearT >= 0) { let best = null;   // CLEAR clutter at the base: bushes, crates, junk (willy.md §13o)
         for (const i of V.CLEAN) { if ((S.clean || {})[i]) continue; const [n, x, y] = V.DECOR[i], r = n[0] === 'j' ? 80 : 130, d = Math.hypot(S.x - x, (S.y - y) * 1.2); if (d < r && (!best || d < best.d)) best = { i, d }; }
         if (best) { const [n, x, y] = V.DECOR[best.i], g = CLEAN_GIVES[n]; S.ctx = { k: 'clean', i: best.i, n, x, y, give: g || null };
@@ -1271,6 +1296,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

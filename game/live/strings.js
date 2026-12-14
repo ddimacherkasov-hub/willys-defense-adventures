@@ -7,7 +7,7 @@ STR.en = {
   jammed: 'JAMMED!',
   plot_hospital: 'BUILD A HOSPITAL', plot_garden: 'PLANT A GARDEN', plot_house: 'BUILD A HOUSE', plot_doghouse: 'BUILD A DOGHOUSE',
   built_hospital: 'HOSPITAL BUILT!', built_garden: 'GARDEN PLANTED!', built_house: 'HOUSE BUILT!', built_doghouse: 'DOGHOUSE BUILT!',
-  upgrade: 'UPGRADE', base_lv: 'BASE LEVEL', up_hint: 'Fixes up the house. Unlocks a house and a doghouse', up_hint2: 'Adds a second floor', up_hint3: 'Adds a tall attic floor', food_n: 'FOOD', free: 'FREE', tasks: 'TASKS', coins_s: 'coins', new_task: 'NEW TASK', task_done: 'TASK COMPLETE!', reward: 'Reward', done_list: 'DONE', tap_tasks: 'tap for details',
+  upgrade: 'UPGRADE', turn: 'TURN ⟳', base_lv: 'BASE LEVEL', up_hint: 'Fixes up the house. Unlocks a house and a doghouse', up_hint2: 'Adds a second floor', up_hint3: 'Adds a tall attic floor', food_n: 'FOOD', free: 'FREE', tasks: 'TASKS', coins_s: 'coins', new_task: 'NEW TASK', task_done: 'TASK COMPLETE!', reward: 'Reward', done_list: 'DONE', tap_tasks: 'tap for details',
   q_clear: 'Clear the farm', qi_clear: 'Hold FIRE to shoot. Zombies wind up before they hit: step away!',
   q_meet: 'Rescue the survivors', qi_meet: 'Doc and Mac are hiding in the old house. Walk up to them and listen.',
   q_stock: 'Stock the storehouse', qi_stock: 'Zombies drop planks, scrap, nails and cloth. Carry them to the storehouse door.',

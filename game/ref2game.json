@@ -47,7 +47,10 @@
    "suburb_props",
    "gas_props",
    "ind_props",
-   "park_props"
+   "park_props",
+   "*_rsheet*",
+   "*_turn",
+   "*_turn2"
   ],
   "max": 2048,
   "walk": {
