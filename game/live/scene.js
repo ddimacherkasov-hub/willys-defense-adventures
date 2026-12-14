@@ -155,19 +155,17 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
      o.hd = the heading on screen [dx, dy] (the move, or the aim while shooting); the rest of o is the same as rig(). */
   const V8 = ['e', 'se', 's', 'se', 'e', 'ne', 'n', 'ne'], M8 = [1, 1, 1, -1, -1, -1, 1, 1];   // sector (0 = east, 45° steps clockwise on screen) → view, mirror
   const GUN8 = { s: 'L', se: 'L', e: 'L', ne: 'L', n: 'R' }, SW8 = { s: 0, se: 0.75, e: 1, ne: 0.75, n: 0 }, DP8 = { s: 1, se: 0.55, e: 0, ne: -0.55, n: -1 };
-  const SEC8 = new Map(), OLDRIG = typeof location !== 'undefined' && /[?&]rig=old/.test(location.search);
-  const sector8 = (key, hd) => { const a = Math.atan2(hd[1], hd[0]), cur = SEC8.get(key);   // hd: the heading in the world (= on screen)
-    if (Math.hypot(hd[0], hd[1]) < 1e-3) return cur ?? 2;
-    const want = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8; if (cur === undefined) { SEC8.set(key, want); return want; }
-    let d = a - cur * Math.PI / 4; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); if (Math.abs(d) > Math.PI / 4 * 0.5 + 0.14) SEC8.set(key, want);   // a little hysteresis
-    return SEC8.get(key); };
+  const OLDRIG = typeof location !== 'undefined' && /[?&]rig=old/.test(location.search);
+  /* the view: from the heading hd (aim / swing target) if given, else the sector the sim keeps (ST.look8); no render-time memory, so any
+     state draws the same, in any order */
+  const sector8 = (hd, keep) => Math.hypot(hd[0], hd[1]) < 1e-3 ? (keep ?? 2) : ((Math.round(Math.atan2(hd[1], hd[0]) / (Math.PI / 4)) % 8) + 8) % 8;
   function rig8(key, gx, gy, Hpx, o) {
-    const RG = window.RIG8, sec = sector8(key, o.hd || [0, 1]), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
+    const RG = window.RIG8, sec = sector8(o.hd || [0, 0], o.sec), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
     const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k * sq, k), M.t(0, -H)), P = (q) => M.ap(Mw, q);
     const mir = R.mir || {}, near = R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
     const run = Math.min(1, (o.run || 0) * 1.2), ph = o.p || 0, tt = o.t !== undefined ? o.t : RT, sd = seedOf(key), idl = (o.idle !== undefined ? o.idle : 1) * (1 - run);
     const br = 0.6 * Math.sin(2 * Math.PI * tt / 3.3 + sd) + 0.4 * Math.sin(2 * Math.PI * tt / 2.05 + sd * 1.7);
-    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.012 * run * (1 + Math.cos(4 * Math.PI * ph)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
+    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.034 * Math.min(1, run * 3) + 0.012 * run * (1 + Math.cos(4 * Math.PI * ph)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
     const dark = (s) => farS === s ? Object.assign({}, o.u, { tint: [0.72, 0.72, 0.8, 0.32] }) : o.u;
     /* one layer: r = its rest data, at = where its pivot goes (rig units), a = its angle (0 = as at rest; + turns the tip left),
        mm = mirrored drawing, sy = vertical stretch, src = a slice of the drawing (the thigh / shin halves) */
@@ -181,9 +179,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = 0.25 + 0.75 * swK;
     const legOf = (s) => { let u = (ph + (s === 'L' ? 0 : 0.5)) % 1; if (u < 0) u += 1; let st, lift = 0;
       if (u < 0.5) st = 0.5 - 2 * u; else { const v = (u - 0.5) / 0.5, e = v * v * (3 - 2 * v); st = -0.5 + e; lift = Math.sin(Math.PI * v); }
-      return { off: [dir[0] * STR * st * run, dir[1] * STR * st * run * 0.9], lift: lift * run * 22, fw: st * 2, sw: lift }; };
+      const rr = Math.min(1, run * 3);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
+      return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * 22, fw: st * 2, sw: lift }; };
     const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = dark(s), A = ASSETS[r.img]; if (!A) return;
-      const at = [r.at[0], r.at[1] + drop + run * 5], c = A.crop, L1 = r.len * 0.5;
+      const at = [r.at[0], r.at[1] + drop], c = A.crop, L1 = r.len * 0.5;
       const T = [r.at[0] + g.off[0], r.at[1] + r.len + g.off[1] - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
       const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw, sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
       const th = aT - al * fs, sa = aT + al * fs;
@@ -199,7 +198,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       let g = (s === 'L' ? 1 : -1) * (R.armA || 0) * (1 - 0.6 * run) - fs * swK * 0.45 * run * opp.fw + idl * 0.05 * Math.sin(2 * Math.PI * tt / 2.7 + sd + (s === 'L' ? 0 : 1)) + lean;
       let sy = 1 - 0.14 * Math.abs(dpK) * run * Math.abs(opp.fw), lf = 1, up = 0;
       if (s === gunS && o.aim !== null && o.aim !== undefined) {   /* the arm held out level at the aim: toward or away from the camera it is foreshortened to half */
-        const wx = Math.cos(o.aim) * f, wy = Math.sin(o.aim), wl = Math.hypot(wx, wy) || 1, ax = wx / wl, ay = wy / wl * 0.5, aw = o.aimW !== undefined ? o.aimW : 1;
+        const wx = Math.cos(o.aim) * f, wy = Math.sin(o.aim), wl = Math.hypot(wx, wy) || 1, ax = wx / wl, ay = wy / wl * (o.gun === 'bat' ? 1 : 0.5),   /* a bat swing is already an arc drawn on screen */ aw = o.aimW !== undefined ? o.aimW : 1;
         const ga = Math.atan2(-ax, ay) - (o.kick || 0) * 0.25; lf = Math.hypot(ax, ay); up = Math.max(0, -ay) * 2 * aw;
         let d = ga - g; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); g += d * aw; sy = sy * (1 - aw) + lf * aw; lf = 1 - (1 - lf) * aw; }
       else if (s === gunS) g += (o.arm || 0);
@@ -214,7 +213,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const body = () => { lay(tor, [tor.at[0] + lean * 10, tor.at[1] + drop], lean * 0.5, false, o.u, 1 + 0.008 * br * idl);
       const hd = R.head, ha = lean * 0.6 + idl * 0.02 * Math.sin(2 * Math.PI * tt / 4.1 + sd), hat = [hd.at[0] + lean * 25, hd.at[1] + drop - 0.6 * br * idl];
       lay(hd, hat, ha, false, o.u); const cp = R.cap, rel = [cp.at[0] - hd.at[0], cp.at[1] - hd.at[1]], rc = rot2(rel, ha); lay(cp, [hat[0] + rc[0], hat[1] + rc[1]], ha, false, o.u);
-      if (L.TRACE) L.joint(o.id, 'head', P(hat)); };
+      if (L.TRACE) { L.joint(o.id, 'head', P(hat)); L.joint(o.id, 'top', P([hat[0], 8 + drop])); } };   /* top: the crown of the cap (the doll's full height) */
     const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12, R.pack.at[1] + drop], lean * 0.5, false, o.u);
     if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([0, tor.at[1] + drop])); }
     if (R.pack.z === 'back') pk();
@@ -834,8 +833,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const ho = { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean, crouch, fall, idle: down ? 0 : 1, sq: turnSq(ST, fx, GT),
         aim: ra, aimW, kick, arm: down ? 0.4 * sstep((dt0 - 0.4) / 0.3) : 0.5 * Math.max(0, fl) - 2.0 * thr, gun: sw || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : gun,
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' };
-      if (window.RIG8 && !OLDRIG) { ho.sq = 1; ho.mv = [ST.vx, ST.vy]; const hA = down ? null : sw ? ST.swAim : ST.wpn !== 'bat' && ra !== null ? ST.aim : null;   /* the target's direction, not the swing's arc */
-        ho.hd = hA !== null && hA !== undefined ? [Math.cos(hA), Math.sin(hA)] : sp > 20 ? [ST.vx, ST.vy] : [0, 0];
+      if (window.RIG8 && !OLDRIG) { ho.sq = 1; ho.mv = [ST.vx, ST.vy]; const hA = down ? null : sw ? ST.swAim : ST.wpn !== 'bat' && ra !== null ? ST.aim : rdy > 0.3 ? batA(rBase, 0) : null;   /* with the bat: turn to the nearest zombie before the swing */   /* the target's direction, not the swing's arc */
+        ho.hd = hA !== null && hA !== undefined ? [Math.cos(hA), Math.sin(hA)] : [0, 0]; ho.sec = ST.look8;
         L.inked(() => rig8('hero', hx, hy, 150, ho), { r: 1.8, col: INK }); S.heroAt = [hx, hy]; }
       else L.inked(() => rig('willy_anchor', hx, hy, 142, fx, ho), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
@@ -1534,7 +1533,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const worst = Object.assign(run(10, () => ({})), { coins: 999999, hp: 7 });
     const cleared = run(10, () => ({})); cleared.z.forEach((z) => { z.deadT = 0; }); cleared.t = 5;
     // hero walk cycle (one cycle = 160 px of travel), 8 frames, steady speed, no fire
-    const hw = [], s1 = run(240, () => ({ jx: 1, jy: 0 })); const per = 1, hn = Math.round(HCYC / SIM.K.RUN / SIM.DT), cam0 = s1.cam.slice();
+    const hw = [], s1 = run(342, () => ({ jx: 1, jy: 0 }));   /* past the shoves at zombies on the way: a clean walk, no swing or shot in the cycle */ const per = 1, hn = Math.round(HCYC / SIM.K.RUN / SIM.DT), cam0 = s1.cam.slice();
     for (let i = 0; i < hn; i++) { hw.push(Object.assign(clone(s1), { cam: cam0 })); for (let k = 0; k < per; k++) SIM.step(s1, { jx: 1, jy: 0 }); }
     // zombie walk cycle: the hero waits inside zombie 0's aggro radius; one cycle = 150 px at its speed
     const s2 = run(5, () => ({})); const z0 = s2.z[0], ZN0 = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'][z0.kind]; s2.x = z0.x - 420; s2.y = z0.y; s2.cam = [s2.x - W / 2 + 200, s2.y - H / 2];
@@ -1551,7 +1550,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const living = { loops: { hero_idle, zombie_idle: [...Array(16)].map((_, i) => zAt(i * 0.31, (z) => { z.dist += 14 * i * 0.31; z.x += 14 * i * 0.31; })) },   /* idle zombies shuffle about at ~14 px/s */
       transitions: {
         hero_death: fr(-0.05, 0.9, (q, d) => { if (d >= 0) { q.hp = 0; q.downT = t0; } }),
-        hero_aim_out: fr(0.3, 0.7, (q) => { q.shotT = t0; q.aim = -0.4; }),
+        hero_aim_out: fr(0.3, 0.7, (q) => { q.shotT = t0; q.aim = -0.4; q.look = -0.4; q.look8 = 7; }),   /* as the sim leaves it after a shot: he keeps facing the target */
         hero_bat: fr(-0.03, 0.6, (q, d) => { q.wpn = 'bat'; q.z.forEach((zz, i) => { if (i) zz.deadT = 0; }); Object.assign(q.z[0], { x: q.x + 110, y: q.y + 20, deadT: -1, m: 'chase' }); if (d >= 0) { q.swingT = t0; q.swAim = Math.atan2(20, 110); } }),
         hero_throw: fr(-0.03, 0.55, (q, d) => { if (d >= 0) q.thrT = t0; }),
         hero_hit: fr(-0.03, 0.6, (q, d) => { if (d >= 0) q.hurtT = t0; }),

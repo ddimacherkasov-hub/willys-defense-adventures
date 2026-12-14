@@ -43,6 +43,10 @@
   const HINT = (typeof T === 'function') ? T('hint') : 'WASD move, Space fire';
 
   // ---------------- the level, as data (y = ground contact point; draw order = y) ----------------
+  /* where Willy looks (willy.md §13uh): S.look = the angle (a shot with no target goes there), S.look8 = the drawn view, a 45° sector
+     with a little hysteresis (no flicker on a diagonal). Set by moving, and by each shot / swing: after it he keeps facing the target */
+  const look8 = (S, a) => { S.look = a; const w8 = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8; let d8 = a - (S.look8 || 0) * Math.PI / 4; d8 -= 2 * Math.PI * Math.round(d8 / (2 * Math.PI));
+    if (S.look8 === undefined || Math.abs(d8) > Math.PI / 8 + 0.14) S.look8 = w8; };
   const START = [700, 1500];
   const SG_SPOT = [3150, 1020];                                         // the shotgun lies here (willy.md §13g)
   const NPCS = [{ k: 'doctor', rig: 'npc_doctor', x: 690, y: 745, tx: 600, ty: 905 }, { k: 'mechanic', rig: 'npc_mechanic', x: 740, y: 765, tx: 860, ty: 935 }];   // they hid in the old house
@@ -1101,13 +1105,13 @@
     if (tgt) { S.aim = Math.atan2(tgt.y - 50 - (S.y - 50), tgt.x - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (ctg >= 0) { const [ty, cx, cy] = LV.CONT[ctg]; S.aim = Math.atan2(cy - CT(ty).h * 0.45 - (S.y - 62), cx - S.x); S.faceX = Math.cos(S.aim) >= 0 ? 1 : -1; }
     else if (Math.abs(S.vx) > 30) S.faceX = Math.sign(S.vx);
-    if (Math.hypot(S.vx, S.vy) > 30) S.look = Math.atan2(S.vy, S.vx);   /* where Willy looks (8 directions, willy.md §13uh): a shot with no target goes there */
+    if (Math.hypot(S.vx, S.vy) > 30) look8(S, Math.atan2(S.vy, S.vx));   /* where Willy looks (8 directions, willy.md §13uh) */
     /* bat: swings by itself at a zombie in reach; with the bat in hand FIRE swings it (at a zombie a bit further, or into the air) */
     S.batCD = Math.max(0, S.batCD - DT);
     if (!down && S.batCD <= 0 && t - S.swingT > K.BAT.swing) { const z = nearestZ(S, S.x, S.y, K.BAT.reach * (batMode && fire ? 1.4 : 1));
       const ci = !z && batMode && fire && LV.CONT.length ? nearestC(S, S.x, S.y, K.BAT.reach * 1.4) : -1;   // no zombie: smash the container in reach
       if (z || (batMode && fire)) { S.swingT = t; S.swHit = 0; S.swZ = z ? S.z.indexOf(z) : -1; S.swC = ci; S.batCD = K.BAT.cd;
-        S.swAim = z ? Math.atan2(z.y - S.y, z.x - S.x) : ci >= 0 ? Math.atan2(LV.CONT[ci][2] - S.y, LV.CONT[ci][1] - S.x) : (S.faceX > 0 ? 0 : Math.PI); S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1; } }
+        S.swAim = z ? Math.atan2(z.y - S.y, z.x - S.x) : ci >= 0 ? Math.atan2(LV.CONT[ci][2] - S.y, LV.CONT[ci][1] - S.x) : S.look !== undefined ? S.look : (S.faceX > 0 ? 0 : Math.PI); S.faceX = Math.cos(S.swAim) >= 0 ? 1 : -1; look8(S, S.swAim); } }
     if (!S.swHit && t - S.swingT >= K.BAT.wind) { S.swHit = 1; const z = S.z[S.swZ];
       if (z && alive(z) && Math.hypot(z.x - S.x, (z.y - S.y) * 1.15) < K.BAT.reach * (batMode ? 1.4 : 1) + 25) {
         hurtZ(S, z, K.BAT.dmg * wK(S, 'bat') * (0.6 + 0.4 * S.batCond) * accK(S, 0), z.x - S.x, z.y - S.y, K.BAT.kb, t, critOf(S, 0)); S.batCond = Math.max(0, S.batCond - 1 / K.BAT.wear);
@@ -1122,7 +1126,7 @@
       else if (t - S.emptyT > 1) { S.emptyT = t; S.ev.push({ k: 'empty', t, x: S.x, y: S.y - 150 }); } }   // shotgun without shells
     const FL = !batMode && fw === 'gun' && G.flame, hot = FL && t < (S.ohT || -9);   // the flamethrower (willy.md §13x): heat builds while it burns
     if (FL) { if (fire && !hot && !swinging) { S.heat = (S.heat || 0) + DT; if (S.heat >= G.flame.heat) { S.heat = 0; S.ohT = t + G.flame.cool; S.ev.push({ k: 'overheat', t, x: S.x, y: S.y - 150 }); } } else S.heat = Math.max(0, (S.heat || 0) - 1.5 * DT); }
-    if (FL) { if (fire && !hot && !swinging && S.fireCD <= 0) { const a0 = tgt || ctg >= 0 ? S.aim : S.look !== undefined ? S.look : (S.faceX > 0 ? 0 : Math.PI), F = G.flame; S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
+    if (FL) { if (fire && !hot && !swinging && S.fireCD <= 0) { const a0 = tgt || ctg >= 0 ? S.aim : S.look !== undefined ? S.look : (S.faceX > 0 ? 0 : Math.PI), F = G.flame; S.aim = a0; look8(S, a0); S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
         S.cond = Math.max(0, S.cond - 1 / G.wear); const dmg = G.dmg * wK(S, 'gun') * (0.6 + 0.4 * fc) * accK(S, 0);
         for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const ddx = z.x - S.x, ddy = (z.y - S.y) * 1.15, dd = Math.hypot(ddx, ddy); if (dd > G.range + 20) continue;
           let da = Math.atan2(ddy, ddx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > F.cone && dd > 60) continue;
@@ -1136,7 +1140,7 @@
       S.shots++; S.jamT = t; S.fireCD = 0.6; S.ev.push({ k: 'jam', t, x: S.x, y: S.y - 150 }); }   // jammed: lose a beat, keep the bullet
     else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0) {
       const w = 1 - fc, a0 = tgt || ctg >= 0 ? S.aim : S.look !== undefined ? S.look : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + (G.rifle ? GEAR.RIFLE.spread : 0) + 0.3 * w), n = G.pellets || 1;
-      S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
+      S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++; look8(S, a0);
       if (fw === 'sg') { S.sgCond = Math.max(0, S.sgCond - 1 / G.wear); S.sgAmmo--; } else { S.cond = Math.max(0, S.cond - 1 / G.wear); S.ammo--; }
       if ((fw === 'sg' ? S.sgAmmo : S.ammo) <= 0 && canReload(S, fw)) startReload(S, t, fw);   // empty: reloads by itself
       const mx = S.x + Math.cos(a1) * 58, my = S.y - 62 + Math.sin(a1) * 30;
