@@ -7,7 +7,7 @@
   // ---- palette ----
   const WOOD = [0.55, 0.37, 0.22], DARKW = [0.38, 0.24, 0.15], LIGHTW = [0.72, 0.55, 0.36], WHITE = [0.95, 0.94, 0.91], CREAM = [0.92, 0.88, 0.78];
   const STEEL = [0.66, 0.68, 0.7], BLACK = [0.12, 0.12, 0.14], LINEN = [0.95, 0.95, 0.93], STONE = [0.78, 0.77, 0.74], BRASS = [0.86, 0.7, 0.36];
-  const M = { paint: 0, wood: 1, fabric: 2, metal: 3, enamel: 4, glass: 5, books: 6, quilt: 7, rug: 8, washer: 9, fire: 10, safe: 11, leaf: 12, water: 13, mirror: 14 };
+  const M = { paint: 0, wood: 1, fabric: 2, metal: 3, enamel: 4, glass: 5, books: 6, quilt: 7, rug: 8, washer: 9, fire: 10, safe: 11, leaf: 12, water: 13, mirror: 14, brick: 15 };
   // part helpers: B = box [u0,u1,v0,v1,z0,z1], C = cylinder [u,v,r,z0,z1], F = flat decal on top of something at z
   const B = (u0, u1, v0, v1, z0, z1, c, m = M.paint, o = {}) => Object.assign({ b: [u0, u1, v0, v1, z0, z1], c, m }, o);
   const C = (u, v, r, z0, z1, c, m = M.paint, o = {}) => Object.assign({ cy: [u, v, r, z0, z1], c, m }, o);
@@ -50,8 +50,13 @@
       out.push(B(0.26, 0.5, 0.26, 0.4, 44, 70, [0.9, 0.82, 0.5], M.fabric)); return out; } },
     v: { name: 'tv', d: 0.5, parts: (W, D) => [B(0, W, 0.02, D, 0, 42, DARKW, M.wood, { div: [2, 1] }), B(W / 2 - 0.08, W / 2 + 0.08, 0.15, 0.3, 42, 50, BLACK, M.metal),
       B(0.12, W - 0.12, 0.18, 0.26, 50, 106, BLACK, M.paint, { mf: M.glass })] },
-    F: { name: 'fireplace', d: 0.5, parts: (W, D) => [B(0, W, 0, D, 0, 112, [0.62, 0.36, 0.28], M.paint, { mf: M.fire }), B(-0.06, W + 0.06, 0, D + 0.08, 112, 120, CREAM),
-      C(W * 0.25, D * 0.5, 0.06, 120, 140, BRASS, M.metal), C(W * 0.75, D * 0.5, 0.06, 120, 140, BRASS, M.metal)] },
+    F: { name: 'fireplace', d: 0.72, parts: (W, D) => { const BR = [0.6, 0.32, 0.25], b = D - 0.2; return [
+      B(-0.1, W + 0.1, b, D, 0, 5, STONE, M.enamel),                                         // the hearth stone in front
+      B(0, W, 0, b, 0, 118, BR, M.brick, { mf: M.fire }),                                    // the firebox in brick
+      B(-0.07, W + 0.07, 0, b + 0.05, 118, 128, DARKW, M.wood),                              // the mantel shelf
+      B(0.14, W - 0.14, 0, b - 0.16, 128, 200, BR, M.brick),                                 // the chimney breast up the wall
+      C(W * 0.2, b * 0.55, 0.05, 128, 146, BRASS, M.metal), C(W * 0.8, b * 0.55, 0.05, 128, 146, BRASS, M.metal),   // candlesticks
+      B(W * 0.4, W * 0.6, 0.04, 0.16, 128, 150, [0.3, 0.24, 0.2], M.wood)]; } },          // a mantel clock
     p: { name: 'plant', one: 1, parts: (W, D) => [C(W / 2, D / 2, 0.2, 0, 40, [0.72, 0.4, 0.26], M.enamel), C(W / 2, D / 2, 0.36, 40, 96, [0.3, 0.52, 0.26], M.leaf, { ball: 1 })] },
     // the kitchen
     k: { name: 'counter', srch: 'f_cupboard', d: 0.65, kind: 'kitchen', parts: (W, D) => [B(0, W, 0, D - 0.04, 6, 70, CREAM, M.paint, { div: [Math.max(1, Math.round(W * 2)), 1] }),
@@ -90,7 +95,7 @@
 
   // ===================== render (browser) =====================
   const FS = { hfu: `uniform vec3 u_col; uniform float u_a; uniform float u_mat; uniform float u_shade; uniform vec2 u_sz; uniform vec2 u_div; uniform float u_ell; uniform float u_seed;
-uniform float u_cyl; uniform float u_band; uniform float u_hole; uniform float u_glow; uniform float u_top;
+uniform float u_cyl; uniform float u_band; uniform float u_hole; uniform float u_glow; uniform float u_top; uniform float u_tm;
 void main(){ vec2 uv = v_uv, p = uv * u_sz; float d2 = length(uv - 0.5);
   if (u_ell > 0.5 && d2 > 0.5) discard; if (u_hole > 0.0 && d2 < 0.5 * u_hole) discard;
   vec3 c = u_col; float m = u_mat;
@@ -111,10 +116,20 @@ void main(){ vec2 uv = v_uv, p = uv * u_sz; float d2 = length(uv - 0.5);
   else if (m < 9.5) { c *= 0.92 + 0.1 * (1.0 - uv.y); vec2 q = (uv - vec2(0.5, 0.45)) * u_sz; float r = min(u_sz.x, u_sz.y) * 0.3;
     if (u_div.x > 0.5) { if (uv.y > 0.2 && uv.y < 0.75 && uv.x > 0.12 && uv.x < 0.88) { c = mix(vec3(0.12, 0.12, 0.14), vec3(0.3, 0.3, 0.33), uv.y); if (uv.y > 0.68) c = vec3(0.8); } if (uv.y > 0.84) c *= 0.6 + 0.4 * step(0.08, fract(uv.x * 5.0)); }
     else { float l = length(q); if (l < r) c = mix(vec3(0.3, 0.4, 0.5), vec3(0.12, 0.16, 0.22), l / r) + 0.15 * smoothstep(0.2 * r, 0.0, abs(q.x + q.y * 0.6 + r * 0.3)); else if (l < r * 1.2) c = vec3(0.72); if (uv.y > 0.86 && uv.x < 0.4) c = vec3(0.55); } }
-  else if (m < 10.5) { vec2 q = (uv - vec2(0.5, 0.0)) * u_sz; float w = u_sz.x * 0.28, h = u_sz.y * 0.55; bool hole = abs(q.x) < w && (q.y < h || length(vec2(q.x, q.y - h)) < w);
+  else if (m < 10.5 || m > 14.5) {   // brick (15), and a fireplace front (10): brick with an arched firebox, logs and live flames
     float rh = 9.0, r = floor(p.y / rh), bx = (p.x + mod(r, 2.0) * 9.0) / 18.0; vec2 f = vec2(fract(bx), fract(p.y / rh));
     c = u_col * (0.8 + 0.25 * hash(vec2(floor(bx), r))); c = mix(vec3(0.7, 0.65, 0.58), c, smoothstep(0.03, 0.09, min(min(f.x, 1.0 - f.x) * 2.0, min(f.y, 1.0 - f.y))));
-    if (hole) { float fl = smoothstep(h * 0.9, 0.0, q.y) * (0.6 + 0.4 * vnoise(vec2(q.x * 0.1, q.y * 0.08 - u_seed * 3.0))); c = mix(vec3(0.06, 0.04, 0.04), vec3(1.0, 0.55, 0.15), fl * smoothstep(w, 0.0, abs(q.x)) * 1.3); } }
+    if (m < 10.5) { vec2 q = vec2((uv.x - 0.5) * u_sz.x, (1.0 - uv.y) * u_sz.y);   // q.y up from the floor
+      float w = u_sz.x * 0.3, h = u_sz.y * 0.42, ar = length(vec2(q.x, max(0.0, q.y - h)));
+      if (ar < w + 5.0 && q.y < h + w + 5.0 && abs(q.x) < w + 5.0) c = vec3(0.55, 0.5, 0.46) * (0.9 + 0.1 * hash(floor(p * 0.4)));   // a stone surround
+      if (ar < w && abs(q.x) < w) { float dep = q.y / (h + w);
+        c = mix(vec3(0.09, 0.06, 0.05), vec3(0.03, 0.02, 0.02), dep);   // the sooty back of the firebox
+        float lg = step(abs(q.y - 7.0), 4.0) * step(abs(q.x), w * 0.75) + step(abs(q.y - 13.0), 3.5) * step(abs(q.x + 3.0), w * 0.5);
+        float n = vnoise(vec2(q.x * 0.09, q.y * 0.07 - u_tm * 2.6)) * 0.7 + 0.3 * vnoise(vec2(q.x * 0.2 + 7.0, q.y * 0.15 - u_tm * 4.1));
+        float fl = smoothstep(0.0, 1.0, (1.0 - q.y / (h * 1.25 + 14.0 * n)) * smoothstep(w * 0.85, w * 0.15, abs(q.x)) * 1.4 + n * 0.3 - 0.35);
+        c = mix(c, mix(vec3(0.85, 0.22, 0.05), vec3(1.0, 0.85, 0.4), fl * fl), clamp(fl, 0.0, 1.0));
+        if (lg > 0.5) c = mix(vec3(0.32, 0.18, 0.1), vec3(1.0, 0.45, 0.1), 0.25 * step(0.6, hash(floor(q * 0.5))));
+        c += vec3(1.0, 0.5, 0.15) * 0.25 * smoothstep(12.0, 0.0, q.y); } } }
   else if (m < 11.5) { c *= 0.88 + 0.12 * (1.0 - uv.y); vec2 q = (uv - vec2(0.42, 0.55)) * u_sz; float l = length(q), r = min(u_sz.x, u_sz.y) * 0.16;
     if (l < r) c = mix(vec3(0.85, 0.8, 0.6), vec3(0.5, 0.45, 0.3), l / r) * (0.85 + 0.15 * step(0.5, fract(atan(q.y, q.x) * 3.0))); if (l < r * 0.25) c = vec3(0.2);
     if (abs(uv.x - 0.78) < 0.025 && abs(uv.y - 0.55) < 0.14) c = vec3(0.78, 0.76, 0.72); vec2 e = min(uv, 1.0 - uv) * u_sz; if (min(e.x, e.y) < 5.0 && min(e.x, e.y) > 3.0) c *= 0.6; }
@@ -154,7 +169,7 @@ void main(){ vec2 uv = v_uv, p = uv * u_sz; float d2 = length(uv - 0.5);
       return a.z0 < b.z0 || (a.z0 === b.z0 && a.k < b.k); };
     const left = parts.slice(), order = []; while (left.length) { let bi = 0; for (let i = 0; i < left.length; i++) { let ok = true; for (let j = 0; j < left.length; j++) if (j !== i && before(left[j], left[i]) && !before(left[i], left[j])) { ok = false; break; } if (ok) { bi = i; break; } } order.push(left.splice(bi, 1)[0]); }
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = (a) => Math.hypot(a[0], a[1]);
-    const U0 = { u_div: [0, 0], u_ell: 0, u_cyl: 0, u_band: 0, u_hole: 0, u_glow: 0, u_top: 0, u_seed: (pc.seed || 0) % 17 };
+    const U0 = { u_div: [0, 0], u_ell: 0, u_cyl: 0, u_band: 0, u_hole: 0, u_glow: 0, u_top: 0, u_tm: X.t || 0, u_seed: (pc.seed || 0) % 17 };
     for (const pt of order) { const a = al * (pt.al ?? 1), sd = (pt.k * 3.7 + (pc.seed || 0)) % 23;
       if (pt.b) { const { p0, p1, q0, q1 } = pt.r, h = pt.z1 - pt.z0;
         // the side faces the camera sees, each lit by where it faces (light from the upper left)

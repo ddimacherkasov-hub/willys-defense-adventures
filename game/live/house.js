@@ -105,7 +105,8 @@
     const P = (r, fl, extra) => { const c = [[r.p0, r.q0], [r.p1, r.q0], [r.p1, r.q1], [r.p0, r.q1]].map(([p, q]) => Hs.W(p, q));
       const cx = c.reduce((s, v) => s + v[0], 0) / 4, cy = c.reduce((s, v) => s + v[1], 0) / 4, ex = c[1][0] - c[0][0], ey = c[1][1] - c[0][1];
       return Object.assign({ poly: ex * (cy - c[0][1]) - ey * (cx - c[0][0]) > 0 ? c.reverse() : c, fl, house: 1 }, extra); };
-    Hs.solids = []; for (const F of FL) { for (const r of F.rects) Hs.solids.push(P(r, F.f)); for (const p of F.furn) if (!p.flat) Hs.solids.push(P(p, F.f, { furn: 1 })); }
+    Hs.solids = []; for (const F of FL) { for (const r of F.rects) Hs.solids.push(P(r, F.f)); for (const p of F.furn) if (!p.flat) { const m = 0.08, sh = (a, b) => b - a > 2 * m + 0.1 ? [a + m, b - m] : [a, b], [p0, p1] = sh(p.p0, p.p1), [q0, q1] = sh(p.q0, p.q1);   // a little inside the footprint: room to pass between pieces
+      Hs.solids.push(P({ p0, p1, q0, q1 }, F.f, { furn: 1 })); } }
     const cn = [[0.3, 0.3], [Hs.NI - 0.3, 0.3], [0.3, Hs.NJ - 0.3], [Hs.NI - 0.3, Hs.NJ - 0.3]].map(([p, q]) => Hs.W(p, q));
     Hs.X0 = Math.min(...cn.map((c) => c[0])); Hs.X1 = Math.max(...cn.map((c) => c[0])); Hs.Y0 = Math.min(...cn.map((c) => c[1])); Hs.Y1 = Math.max(...cn.map((c) => c[1]));
     return Hs; }
@@ -335,7 +336,9 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
   // a piece of furniture: a sprite from the farm houses when there is one (flipped to face into the room), else a stand-in
   function furn(Hs, F, p, z, al = 1) { const { L, G } = E;
     FURNI.draw({ prog: (n, fs) => G.program('h_' + n, fs), draw: (P, U, O, a, b) => quad(P, U, O, a, b), S2: (pp, qq, zz) => S2(Hs, pp, qq, zz), vp: Hs.vp, vq: Hs.vq,
-      sc: Math.hypot(Hs.U[0], 2 * Hs.U[1]), al, glow: (x, y, r, c, a, k) => L.glow(x, y, r, c, a, k) }, p, z);
+      sc: Math.hypot(Hs.U[0], 2 * Hs.U[1]), al, t: E.GT, glow: (x, y, r, c, a, k) => L.glow(x, y, r, c, a, k) }, p, z);
+    if (!p.flat && p.ch === 'F') { const c = S2(Hs, (p.p0 + p.p1) / 2, (p.q0 + p.q1) / 2, z + 40), fl = 0.75 + 0.25 * Math.sin(E.GT * 9) * Math.sin(E.GT * 5.3 + 1);
+      L.glow(c[0], c[1], 150, [1, 0.6, 0.25], 0.22 * fl * al, 3); }   // the fire lights the room, flickering
     if (!p.flat && p.D.safe) { const c = S2(Hs, (p.p0 + p.p1) / 2, (p.q0 + p.q1) / 2, z + 110); L.glow(c[0], c[1], 40, [1, 0.85, 0.4], 0.12 + 0.08 * Math.sin(E.GT * 3), 2); } }
 
   /* the y-sorted band: wall pieces, door leaves, stairs, furniture, upper floors, the roof. Inside, every piece in front of the hero
@@ -366,13 +369,18 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
         const KY = inside && F.f < hf ? (k) => Hs.Y0 - 6 + (k - Hs.Y0) / (Hs.Y1 - Hs.Y0 + 400) : (k) => k;
         if (mode === 'in' && F.f > 1) Y.push([Hs.Y0 - 1, () => slab(Hs, F, z)]);   // an upper floor: its slab under everything on it
         // walls: one piece per cell; outside only the walls that face the street
-        for (const r of F.runs) { const along = r.o === 'p';
+        /* inside, on the hero's floor: the outside walls that face the camera (the front of the storey) are down whole; any other wall
+           comes down a whole run at a time, and only if some of it covers the hero */
+        for (const r of F.runs) { const along = r.o === 'p'; let rc = false;
+          if (mode === 'in' && F.f === hf) for (let k = along ? r.i0 : r.j0; k <= (along ? r.i1 : r.j1) && !rc; k++) { const vs = vis(r.o), a0 = Math.max(along ? r.r.p0 : r.r.q0, k), a1 = Math.min(along ? r.r.p1 : r.r.q1, k + 1);
+            const fc = (along ? r.j + 0.5 : r.i + 0.5) + (vs || 1) * TW / 2, g = (a) => along ? [a, fc] : [fc, a], gy = Math.max(Hs.W(...g(a0))[1], Hs.W(...g(a1))[1]);
+            rc = FRONT(F, along ? k : r.i, along ? r.j : k, r.o) || cut(F, gy, quadPts(g(a0), g(a1), z, F.wh)); }
           for (let k = along ? r.i0 : r.j0; k <= (along ? r.i1 : r.j1); k++) { const i = along ? k : r.i, j = along ? r.j : k, ext = FRONT(F, i, j, r.o);
             if (mode === 'out' && !ext) continue;
             const vs = vis(r.o), ve = vis(along ? 'q' : 'p');   // the face the camera sees, and which end of the run it sees
             const a0 = Math.max(along ? r.r.p0 : r.r.q0, k), a1 = Math.min(along ? r.r.p1 : r.r.q1, k + 1), c = along ? r.j + 0.5 : r.i + 0.5, fc = c + (vs || 1) * TW / 2, bc = c - (vs || 1) * TW / 2;
             const g = (a, cc) => along ? [a, cc] : [cc, a], gy = Math.max(Hs.W(...g(a0, fc))[1], Hs.W(...g(a1, fc))[1]), key = KY(gy + 0.3);
-            const kk = 'f' + F.f + r.o + i + '_' + j, h = mode === 'out' ? F.wh : hOf(kk, F, cut(F, gy, quadPts(g(a0, fc), g(a1, fc), z, F.wh))), win = F.at(i, j) === 'W', kd = kindAt(F, along ? i : i + (vs || 1), along ? j + (vs || 1) : j);
+            const kk = 'f' + F.f + r.o + i + '_' + j, h = mode === 'out' ? F.wh : hOf(kk, F, rc || (mode === 'in' && F.f === hf && ext)), win = F.at(i, j) === 'W', kd = kindAt(F, along ? i : i + (vs || 1), along ? j + (vs || 1) : j);
             const mat = kd && !ext ? 1 : Hs.ext === 'brick' ? 2 : 0, tint = kd && !ext ? PAPER[kd] : Hs.tint, sh = along ? 0.88 : 1;
             const endA = ve > 0 && k === (along ? r.i1 : r.j1) ? a1 : ve < 0 && k === (along ? r.i0 : r.j0) ? a0 : null;
             Y.push([key, () => { if (vs) face(Hs, g(a0, fc), g(a1, fc), z, h, { u_mat: mat, u_tint: tint, u_off: a0 * CELL, u_len: (a1 - a0) * CELL, u_win: win ? 1 : 0, u_full: F.wh, u_shade: sh });
@@ -388,7 +396,7 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
         F.doors.forEach((d, di) => { const seen = d.out !== 0 && d.out === vis(d.o); if (mode === 'out' && !seen) return;
           const along = d.o === 'p', line = along ? d.j + 0.5 : d.i + 0.5, s0 = along ? d.i : d.j, s1 = s0 + d.n, P = (a, cc) => along ? [a, cc] : [cc, a];
           const vs = vis(d.o) || 1, far = -vs, fc = line + vs * TW / 2, bc = line - vs * TW / 2, [dx, dy] = Hs.W(...d.c), kk = 'f' + F.f + 'd' + di;
-          const gy = Math.max(Hs.W(...P(s0, fc))[1], Hs.W(...P(s1, fc))[1]), c = mode === 'in' && cut(F, gy, quadPts(P(s0, fc), P(s1, fc), z, F.wh)), lh = hOf(kk + 'l', F, c);
+          const gy = Math.max(Hs.W(...P(s0, fc))[1], Hs.W(...P(s1, fc))[1]), c = mode === 'in' && F.f === hf && (d.out !== 0 && d.out === vis(d.o) || cut(F, gy, quadPts(P(s0, fc), P(s1, fc), z, F.wh))), lh = hOf(kk + 'l', F, c);
           const zl = z + F.wh * 0.86;
           if (lh > F.wh * 0.9) Y.push([KY(gy + 0.3), () => { face(Hs, P(s0, fc), P(s1, fc), zl, z + lh - zl, { u_mat: 4, u_tint: shade(Hs.trim, 0.92) });   // the lintel
             flat(CAP, S2(Hs, ...P(s0, bc), z + lh), S2(Hs, ...P(s1, bc), z + lh), S2(Hs, ...P(s0, fc), z + lh));
@@ -426,6 +434,8 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
           if (ve) { const ae = ve > 0 ? a1 - ov : a0 + ov, G0 = g(ae, c0 + ov, zr), G1 = g(ae, c1 - ov, zr), Gt = g(ae, cm, zt);   // the gable end
             quad(prog('hwall'), { u_tri: 1, u_mat: gm, u_tint: Hs.tint, u_a: a, u_len: dl(G0, G1), u_h: RH, u_off: 0, u_full: 0, u_win: 0, u_shade: 0.85 }, G0, sub(G1, G0), sub(Gt, G0)); }
           quad(R, { u_sz: [dl(Rg0, Rg1), dl(Rg0, Bn)], u_tint: Hs.roof, u_a: a, u_shade: 1 }, Rg0, sub(Rg1, Rg0), sub(Bn, Rg0));
+          if (ve) { const ae = ve > 0 ? a1 : a0, E0 = g(ae, c0, zr), Et = g(ae, cm, zt), E1 = g(ae, c1, zr), BB = [0.9, 0.87, 0.8];   // barge boards along the gable's rakes
+            flat(BB, E0, Et, [E0[0], E0[1] + 11], a); flat(BB, Et, E1, [Et[0], Et[1] + 11], a); }
           flat([0.22, 0.14, 0.12], Rg0, Rg1, [Rg0[0], Rg0[1] + 9], a); flat([0.9, 0.87, 0.8], Bn, g(a1, cn, zr), [Bn[0], Bn[1] + 9], a);   // ridge cap, fascia
           const ch = alongP ? { p0: p0 + (p1 - p0) * 0.7, p1: p0 + (p1 - p0) * 0.7 + 0.8, q0: qm - 1.2, q1: qm - 0.4 } : { p0: pm - 1.2, p1: pm - 0.4, q0: q0 + (q1 - q0) * 0.3, q1: q0 + (q1 - q0) * 0.3 + 0.8 };
           box(Hs, ch, zr + RH * 0.45, zt + 40, [0.3, 0.28, 0.26], [0.5, 0.26, 0.2], [0.42, 0.22, 0.17], a); }]); } }); }

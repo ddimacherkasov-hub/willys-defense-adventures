@@ -345,7 +345,7 @@
         if (d < 34 && !S.stairLock) { S.climb = { t0: t, dur: 1.0, a: [S.x, S.y], b: [st.foot[0] - u[0] * 45, st.foot[1] - u[1] * 45], l0: g.LF[f], l1: g.LF[f - 1], f1: f - 1, lock: st.foot }; S.ev.push({ k: 'stairs', t, x: S.x, y: S.y }); return; } } }
   };
   const collide = (o, r0, ally) => { let r = r0; for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue; if (s.fl && s.fl !== (o.fl || 1)) continue;   // gates open for the hero and the dog; a house's floors (§13y)
-    if (s.poly) { const r = s.furn && ally ? r0 + 10 : r0;   // the hero and the dog keep a little off furniture: a body is wider than its feet
+    if (s.poly) { const r = r0;
       const bb = s.bb || (s.bb = s.poly.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]));
       if (o.x < bb[0] - r || o.x > bb[2] + r || o.y < bb[1] - r || o.y > bb[3] + r) continue;   // far off: skip
       const ky = s.house ? 2 : 1, P = ky === 1 ? s.poly : (s.polyG || (s.polyG = s.poly.map(([x, y]) => [x, y * ky]))), n = P.length, oy = o.y * ky; let inside = true, best = null;   // convex polygon: push out to the nearest edge (+ r)
@@ -1170,9 +1170,9 @@
       D.x += D.vx * DT; D.y += D.vy * DT; D.dist += Math.hypot(D.vx, D.vy) * DT; collide(D, 18, 1); clampW(D); if (HOUSE && LV.HOUSES) HOUSE.track(LV, D);
       if (Math.abs(D.vx) > 20) D.face = Math.sign(D.vx);
       // stuck (furniture, a doorway jam): far from the hero and not getting anywhere for 2 s → hops to a free spot just behind him
-      const far = Math.hypot(D.x - S.x, D.y - S.y) > 180 || (D.fl || 1) !== (S.fl || 1);
-      D.stk = far && Math.hypot(D.x - (D.sx0 ?? D.x), D.y - (D.sy0 ?? D.y)) < 40 ? (D.stk || 0) + DT : 0; if (!D.stk) { D.sx0 = D.x; D.sy0 = D.y; }
-      if (D.stk > 2) { for (const [ox, oy] of [[-S.faceX * 60, 20], [S.faceX * 60, 20], [0, 50], [0, -40]]) { const nx = S.x + ox, ny = S.y + oy;
+      const far = Math.hypot(D.x - S.x, D.y - S.y) > 140 || (D.fl || 1) !== (S.fl || 1);
+      D.stk = far && Math.hypot(D.x - (D.sx0 ?? D.x), D.y - (D.sy0 ?? D.y)) < 30 ? (D.stk || 0) + DT : 0; if (!D.stk) { D.sx0 = D.x; D.sy0 = D.y; }
+      if (D.stk > 1.5) { for (const [ox, oy] of [[-S.faceX * 60, 20], [S.faceX * 60, 20], [0, 50], [0, -40]]) { const nx = S.x + ox, ny = S.y + oy;
           if (!wallBetween(S, S.x, S.y, nx, ny, S.fl) && !(HOUSE && LV.HOUSES && !HOUSE.pass(LV, S.x, S.y, nx, ny, S.fl || 1, 0.25, 1))) { Object.assign(D, { x: nx, y: ny, vx: 0, vy: 0, fl: S.fl || 1, lift: S.lift || 0, stair: 0 }); break; } }
         D.stk = 0; D.sx0 = D.x; D.sy0 = D.y; } }
     // ---- camera: follow with look-ahead, clamped to the world ----
