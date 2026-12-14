@@ -60,7 +60,7 @@
     prop('r_barrier', 3500, ry(3500) - 70, 130, 50); prop('r_barrier', 3640, ry(3640) - 45, 130, 50, 1); prop('r_sawhorse', 3580, ry(3580) + 85, 115, 40);
     put('r_cones', 3720, ry(3720) + 30, 75); put('r_cones', 3420, ry(3420) + 100, 70, 1);
     prop('r_sandbags', 4280, ry(4280) - 95, 85, 60); prop('r_drum', 1480, ry(1480) + 70, 80, 32); STAINS.push([1530, ry(1530) + 85, 75, 0.55]);
-    put('r_pole', 2860, ry(2860) + 150, 105, 1); prop('r_rubble', 960, ry(960) - 120, 85, 45);
+    put('r_pole', 2860, ry(2860) + 150, 105, 1); prop('r_rubble', 560, ry(560) + 160, 85, 45);   // not where you stand to search the first car
     [[700, 25, 45], [2700, -40, 55], [3950, 60, 40], [4900, -20, 50]].forEach(([x, dy, r]) => STAINS.push([x, ry(x) + dy, r, 0.35]));
     for (const [n, x, y, H, f] of kerb(RP, 300, 80, 4950, ['t_grass', 't_dandelion', 't_crackweed', 't_dock'], 3)) put(n, x, y, H, f);
     for (let i = 0; i < 26; i++) { const x = 150 + h1(i * 3.1 + 0.4) * 4700, y = 420 + h1(i * 3.1 + 0.8) * 2450; if (Math.abs(y - ry(x)) < 230) continue;   // overgrowth
