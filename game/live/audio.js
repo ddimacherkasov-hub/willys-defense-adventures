@@ -78,6 +78,11 @@
     docheal: (d) => tone(d, { f0: 880, f1: 1320, dur: 0.3, vol: 0.06 }),
     chit: (d) => noise(d, { dur: 0.05, vol: 0.5, f0: 1400, q: 3 }),
     flame: (d) => { noise(d, { dur: 0.12, vol: 0.18, type: 'lowpass', f0: 900, f1: 500 }); }, overheat: (d) => { noise(d, { dur: 0.6, vol: 0.35, f0: 4000, f1: 1500, q: 2 }); },   // the flamethrower (willy.md §13x)
+    throw: (d) => { noise(d, { dur: 0.25, vol: 0.18, f0: 600, f1: 2200, q: 1.5 }); },   // throwables (willy.md §13y): a whoosh
+    tland: (d, e) => { tone(d, { type: 'triangle', f0: 260, f1: 180, dur: 0.06, vol: 0.2 }); if (e.tk === 'dynamite') noise(d, { t: 0.05, dur: 1.6, vol: 0.12, f0: 5000, f1: 4000, q: 4 }); },   // a clink; the fuse hisses
+    shatter: (d, e) => { for (let i = 0; i < 4; i++) tone(d, { type: 'triangle', f0: 2400 + 900 * i, f1: 1800 + 700 * i, t: i * 0.02, dur: 0.12, vol: 0.12 }); noise(d, { dur: 0.35, vol: 0.3, f0: 3500, f1: 900, q: 1 });
+      if (e.tk === 'molotov') noise(d, { t: 0.05, dur: 1.2, vol: 0.35, type: 'lowpass', f0: 1200, f1: 300, a: 0.08 }); else noise(d, { t: 0.05, dur: 1.0, vol: 0.18, f0: 6000, f1: 3000, q: 3, a: 0.1 }); },   // whoomph of fire / acid fizz
+    tboom: (d, e) => { const big = e.tk === 'dynamite' ? 1.3 : 1; noise(d, { dur: 1.4 * big, vol: 0.8, type: 'lowpass', f0: 2200, f1: 90, a: 0.004 }); tone(d, { f0: 80 / big, f1: 28, dur: 1.0 * big, vol: 0.7 }); },
     zshot: (d) => { noise(d, { dur: 0.22, vol: 0.45, type: 'lowpass', f0: 1800, f1: 400 }); tone(d, { f0: 180, f1: 60, dur: 0.18, vol: 0.3 }); },   // the shooter's rifle (willy.md §13x)
     cbreak: (d) => { noise(d, { dur: 0.3, vol: 0.5, f0: 2000, f1: 600, q: 0.8 }); for (let i = 0; i < 4; i++) noise(d, { t: 0.03 * i + 0.02, dur: 0.03, vol: 0.25, f0: 3000, q: 4 }); },
     door: (d) => { const o = tone(d, { type: 'sawtooth', f0: 180, f1: 260, dur: 0.8, a: 0.1, vol: 0.09, curve: 'lin' }); noise(d, { t: 0.7, dur: 0.15, vol: 0.3, type: 'lowpass', f0: 500 }); },

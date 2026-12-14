@@ -224,6 +224,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue;
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
       if (e.k === 'bboom' && a < 0.4) shk = Math.max(shk, 10 * (1 - a / 0.4) ** 2);
+      if (e.k === 'tboom' && a < 0.55) shk = Math.max(shk, (e.tk === 'dynamite' ? 22 : 14) * (1 - a / 0.55) ** 2);
       if (e.k === 'bstrike' && (e.at === 'circle' || e.at === 'charge') && a < 0.3) shk = Math.max(shk, 7 * (1 - a / 0.3) ** 2);
       if (e.k === 'hurt' && a < 0.25) shk = Math.max(shk, 6 * (1 - a / 0.25)); }
     const cx = ST.cam[0] + shk * Math.sin(GT * 91), cy = ST.cam[1] + shk * Math.sin(GT * 117);
@@ -290,7 +291,21 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         else if (A.k === 'lob') disc(sx(z.atk.x), sy(z.atk.y), A.r, 0.1, 0.7);
         else if (A.k === 'call') z.atk.pts.forEach(([px, py], k) => { disc(sx(px), sy(py), 50, q, 1); L.puff(sx(px), sy(py) - 8, 18 + 24 * q, DUST, 0.65 * q, k + z.i); });
         else if (A.k === 'shot') for (let k = 0; k < A.n; k++) { const an = z.atk.a + (A.n > 1 ? (k / (A.n - 1) - 0.5) * 2 * A.spread : 0); strip(x, y - 4, an, 300, 20, q, 0.6 * al); } }
-      for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); } }
+      for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); }
+      /* throwables (willy.md §13y): a fire pool scorches the ground, acid pools glow green; a lit fuse shows the blast circle */
+      const ell = (x, y, r, c, al) => { if (r > 2) L.rrect(x - r, y - r / 1.15, 2 * r, 2 * r / 1.15, r / 1.15, c, c, al); };
+      for (const p of ST.pools || []) { const TT = SIM.THR.T[p.k], a = GT - p.t0; if (a < 0 || a > TT.life || !on(p.x, p.y)) continue;
+        const R = TT.r * Math.min(1, a / 0.25), fade = Math.min(1, (TT.life - a) / 0.8), x = sx(p.x), y = sy(p.y);
+        if (p.k === 'molotov') { ell(x, y, R * 1.05, [0.1, 0.06, 0.04], 0.28 * fade); for (let j = 0; j < 5; j++) { const an = rnd(p.t0, j + 20) * 6.283, dd = R * 0.45 * rnd(p.t0, j + 30);   /* scorched blots, burning fuel */
+            ell(x + Math.cos(an) * dd, y + Math.sin(an) * dd / 1.15, R * (0.35 + 0.2 * rnd(p.t0, j + 40)), [1, 0.5 + 0.2 * Math.sin(GT * 9 + j), 0.12], 0.3 * fade); }
+          L.glow(x, y - 20, R * 1.5, [1, 0.5, 0.15], 0.55 * fade * (0.85 + 0.15 * Math.sin(GT * 13)), 2); }
+        else { ell(x, y, R, [0.18, 0.45, 0.06], 0.4 * fade); for (let j = 0; j < 4; j++) { const an = rnd(p.t0, j + 50) * 6.283, dd = R * 0.4 * rnd(p.t0, j + 60);   /* a puddle of acid: lobes, a wet shine */
+            ell(x + Math.cos(an) * dd, y + Math.sin(an) * dd / 1.15, R * (0.4 + 0.15 * rnd(p.t0, j + 70)), [0.45, 0.95, 0.2], 0.28 * fade); }
+          ell(x - R * 0.25, y - R * 0.22, R * 0.3, [0.9, 1, 0.75], 0.25 * fade); L.glow(x, y, R * 1.2, [0.5, 1, 0.25], 0.35 * fade, 2); } }
+      for (const o of ST.thrown || []) { const TT = SIM.THR.T[o.k], x = sx(o.x1), y = sy(o.y1), OR = [1, 0.62, 0.15];
+        if (o.st === 'fly') { const q = Math.min(1, (GT - o.t0) / o.dur); L.ring(x, y, 30 + 20 * q, (30 + 20 * q) / 1.15, OR, 0.7, 0.08); }
+        else { const q = 1 - Math.max(0, o.tf - GT) / TT.fuse, bl = 0.6 + 0.4 * Math.sin(GT * (10 + 20 * q));
+          ell(x, y, TT.r, [1, 0.3, 0.1], 0.08 + 0.1 * q); L.ring(x, y, TT.r / 0.85, TT.r / 0.85 / 1.15, OR, 0.8 * bl, 0.05); } } }
 
     // ===== shadows, then the Y-sorted world =====
     const Y = [], NOTUFT = { lamp_post: 1, p_roadsign: 1, p_billboard: 1, p_striker: 1, car: 1, car2: 1, truck: 1, truck_home: 1 };   // cars stand on the asphalt: no grass round their wheels
@@ -369,6 +384,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         else if (l.k === 'gear' && l.item) { const it = l.item, R = SIM.GEAR.RAR[it.rar], ic = gIcon(it), A = ASSETS[ic], hh = 58, ww = Math.min(110, hh * A.w / A.h), h2 = ww * A.h / A.w, cy = sy(y) - z - 26;   /* equipment (willy.md §13w) */
           if (it.rar >= 3) L.solid(sx(x) - 7, cy - 260, 14, 260, R.col, 0, 0, 7, 0.25 + 0.1 * Math.sin(t * 3 + l.id));
           L.glow(sx(x), cy, 70 + 10 * it.rar, R.col, 0.35 + 0.1 * it.rar, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - h2 / 2, { w: ww, h: h2 }); }
+        else if (l.k === 'thr' && ASSETS['th_' + l.tk]) { const ic = 'th_' + l.tk, A = ASSETS[ic], hh = 56, ww = hh * A.w / A.h, cy = sy(y) - z - 26;   /* a throwable (willy.md §13y) */
+          L.glow(sx(x), cy, 66, l.tk === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2], 0.4, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - hh / 2, { w: ww, h: hh }); }
         else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
           L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
@@ -407,6 +424,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: 1 - sink }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
         if (z.burnT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 3 + j / 3 + z.i * 0.17) % 1, fx = x + (rnd(z.i, j) - 0.5) * 50, fy = y - 40 - ph * 90 * look;   /* burning (willy.md §13x) */
           L.glow(fx, fy, 30, [1, 0.5, 0.15], 0.5 * (1 - ph), 2.2); L.puff(fx, fy, 14 + 10 * (1 - ph), [1, 0.7 - 0.4 * ph, 0.2], 0.85 * (1 - ph), z.i * 7 + j); }
+        if (z.meltT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 2 + j / 3 + z.i * 0.23) % 1, fx = x + (rnd(z.i * 3, j) - 0.5) * 46, fy = y - 30 - ph * 70 * look;   /* eaten by acid (willy.md §13y) */
+          L.puff(fx, fy, 9 + 8 * (1 - ph), [0.6, 1, 0.3], 0.8 * (1 - ph), z.i * 5 + j); }
         if (ty === 'shooter' && !dead) { const gw = 0.5 * H0, A = ASSETS.g_rifle, an = z.m === 'windup' && z.aim != null ? z.aim : (z.face > 0 ? 0.25 : Math.PI - 0.25), gx = x + z.face * 18, gy = y - 0.5 * H0;   /* his rifle, and the laser while he aims */
           if (A) L.sprite('g_rifle', 0, 0, { m: M.of(M.t(gx, gy), M.r(an), M.s(1, Math.cos(an) < 0 ? -1 : 1)), w: gw, h: gw * A.h / A.w, pivot: [gw * 0.3, gw * A.h / A.w * 0.55] });
           if (z.m === 'windup' && wind > 0) { const lock = GT - z.t0 > SIM.ztOf(z).windup - SIM.ztOf(z).shoot.lock, len = 950;
@@ -430,6 +449,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (g.kind === 'goo') { L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, gc, 0.6, 2.5); L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.95, 0.35, 0.75], 0.95, g.t0 * 10); return; }
       L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, [0.55, 1, 0.3], 0.6, 2.5);
       L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.45, 0.85, 0.2], 0.95, g.t0 * 10); L.puff(x - g.vx * 0.03, y - 64 - g.vy * 0.03, 11, [0.6, 0.95, 0.35], 0.6, g.t0 * 10 + 1); }]); }
+    /* the hero's throwables (willy.md §13y): spin along an arc with a shadow; on the ground the fuse sparks */
+    for (const o of ST.thrown || []) { const ic = 'th_' + o.k, A = ASSETS[ic]; if (!A) continue;
+      const q = o.st === 'fly' ? Math.min(1, (GT - o.t0) / o.dur) : 1, gx = o.x0 + (o.x1 - o.x0) * q, gy = o.y0 + (o.y1 - o.y0) * q, d = Math.hypot(o.x1 - o.x0, o.y1 - o.y0);
+      const hgt = o.st === 'fly' ? 110 * (1 - q) + (160 + 0.3 * d) * 4 * q * (1 - q) : 8, hh = 64, ww = hh * A.w / A.h;
+      Y.push([gy, () => { const x = sx(gx), y = sy(gy); L.shadow(x, y, 20, 7, 0.45);
+        const rot = o.st === 'fly' ? (GT - o.t0) * 11 * (o.x1 >= o.x0 ? 1 : -1) : (o.k === 'dynamite' ? 1.35 : 0.2);
+        L.sprite(ic, 0, 0, { m: M.of(M.t(x, y - hgt - hh * 0.3), M.r(rot)), w: ww, h: hh, pivot: [ww / 2, hh / 2] });
+        if (o.k === 'molotov' || (o.st === 'fuse' && o.k === 'dynamite')) { const fx = x + Math.cos(rot - 1.571) * hh * 0.5 * (o.st === 'fly' ? 1 : 0.9), fy = y - hgt - hh * 0.3 + Math.sin(rot - 1.571) * hh * 0.5;
+          L.glow(fx, fy, 40, [1, 0.6, 0.2], 0.7, 2.5); L.star(fx, fy, 18 + 8 * Math.sin(GT * 40), [1, 0.9, 0.5], 0.9); }
+        if (o.st === 'fuse' && o.k === 'grenade') L.glow(x, y - 20, 34, [1, 0.3, 0.15], 0.4 + 0.4 * Math.sin(GT * 30), 2.5); }]); }
     // a boss's gas can in the air: an arc, its shadow on the ground (willy.md §13j 6d)
     for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur), gx = l.x0 + (l.x1 - l.x0) * q, gy = l.y0 + (l.y1 - l.y0) * q, hgt = 120 * (1 - q) + 320 * 4 * q * (1 - q);
       Y.push([gy, () => { const x = sx(gx), y = sy(gy); L.shadow(x, y, 22 * (0.6 + 0.4 * q), 8, 0.5);
@@ -621,6 +650,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
+    for (const p of ST.pools || []) { const TT = SIM.THR.T[p.k], a = GT - p.t0; if (a < 0 || a > TT.life || !on(p.x, p.y)) continue;   /* flames over a Molotov pool, bubbles over acid (willy.md §13y) */
+      const R = TT.r * Math.min(1, a / 0.25), fade = Math.min(1, (TT.life - a) / 0.8), x = sx(p.x), y = sy(p.y);
+      if (p.k === 'molotov') for (let j = 0; j < 22; j++) { const ph = (GT * 2.2 + j / 22 + rnd(p.t0, j)) % 1, an = rnd(p.t0 * 3, j) * 6.283, dd = R * 0.85 * Math.sqrt(rnd(p.t0 * 5, j)), fx = x + Math.cos(an) * dd + 6 * Math.sin(GT * 7 + j), fy = y + Math.sin(an) * dd / 1.15 - ph * 120;   /* tongues of fire, smoke on top */
+        if (ph < 0.65) { const k = ph / 0.65; L.glow(fx, fy, 64, [1, 0.5, 0.12], 0.4 * (1 - k) * fade, 2.2); L.puff(fx, fy, (40 - 16 * k) * (0.6 + 0.4 * fade), [1, 0.85 - 0.45 * k, 0.3 - 0.2 * k], 1 - k * 0.6, p.t0 * 9 + j); L.puff(fx, fy + 6, (18 - 8 * k), [1, 0.97, 0.6], (0.9 - k) * fade, p.t0 * 7 + j); }
+        else { const k = (ph - 0.65) / 0.35; L.puff(fx, fy - 10, 30 + 26 * k, [0.3, 0.26, 0.24], 0.5 * (1 - k) * fade, p.t0 * 9 + j); } }
+      else for (let j = 0; j < 8; j++) { const ph = (GT * 1.2 + j / 8 + rnd(p.t0, j)) % 1, an = rnd(p.t0 * 3, j) * 6.283, dd = R * 0.8 * Math.sqrt(rnd(p.t0 * 7, j)), fx = x + Math.cos(an) * dd, fy = y + Math.sin(an) * dd / 1.15 - ph * 40;
+        L.puff(fx, fy, 10 + 14 * ph, [0.65, 1, 0.35], 0.75 * (1 - ph) * fade, p.t0 * 11 + j); if (ph > 0.85) L.ring(fx, fy, 16, 8, [0.85, 1, 0.6], 0.6 * fade, 0.15); } }
     for (const c of ST.clouds || []) { const C = SIM.ztOf({ t: 'fatty' }).cloud, a = GT - c.t0; if (!C || a > C.life || !on(c.x, c.y)) continue;   /* the fatty's cloud (willy.md §6) */
       const R = C.r * Math.min(1, a / C.grow), al = Math.min(1, (C.life - a) / 0.6);
       for (let j = 0; j < 9; j++) { const an = j / 9 * 6.283 + a * 0.6, d = R * (0.35 + 0.45 * rnd(c.t0, j));
@@ -672,7 +708,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
     /* popups over the hero never sit on each other (willy.md §13j playtest fixes): each live one moves up by one line per newer
        popup near it; while the hero is down only the big «bitten» line shows */
-    const POPK = { overheat: 1.2, pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
+    const POPK = { beltfull: 1.4, thrsel: 0.9, overheat: 1.2, pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
     { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
       for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
         for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
@@ -711,6 +747,22 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'bossup' && a < 0.6) { const q = a / 0.6; L.ring(ex, ey, 30 + 90 * q, 20 + 60 * q, [1, 0.3, 0.2], 0.8 * (1 - q), 0.1); L.star(ex, ey, 60 * (1 - q * 0.5), [1, 0.5, 0.35], 1 - q); }
       if (e.k === 'cloud' && a < 0.4) { const q = a / 0.4; L.ring(ex, ey - 30, 40 + 160 * q, 24 + 80 * q, [0.6, 1, 0.35], 0.7 * (1 - q), 0.12); }
       if (e.k === 'zdie' && a < 0.5) { const q = a / 0.5; L.ring(ex, ey - 30, 30 + 70 * q, 16 + 30 * q, [1, 0.95, 0.8], 0.6 * (1 - q)); }
+      if (e.k === 'tboom' && a < 1.1) { const q = a / 1.1, R = e.r, big = e.tk === 'dynamite' ? 1.35 : 1;   /* a grenade / dynamite (willy.md §13y) */
+        if (a < 0.08) L.glow(ex, ey - 40, R * 1.3, [1, 0.95, 0.8], 1.1 * (1 - a / 0.08), 2.5);
+        L.glow(ex, ey - 40, R * 0.9 * (1 - q * 0.5), [1, 0.55, 0.15], 0.9 * (1 - q), 2.8);
+        for (let j = 0; j < 16; j++) { const s2 = rnd(e.t, j), an = j / 16 * 6.283, dd = 40 + R * 0.85 * Math.sqrt(q) * (0.6 + 0.4 * s2);
+          L.puff(ex + Math.cos(an) * dd, ey - 40 + Math.sin(an) * dd * 0.6 - 90 * big * q, (44 + 44 * s2) * big * (0.5 + q), q < 0.22 ? [1, 0.78, 0.32] : [0.24, 0.21, 0.19], 0.85 * (1 - q), e.t + j); }
+        for (let j = 0; j < 10; j++) { const s2 = rnd(e.t * 3, j), an = s2 * 6.283, dd = R * 1.1 * q * (0.5 + 0.5 * rnd(e.t * 5, j));   /* flying debris */
+          L.solid(ex + Math.cos(an) * dd, ey - 40 + Math.sin(an) * dd * 0.6 - 160 * q * (1 - q) * 4 * s2, 10, 6, [0.2, 0.15, 0.12], an + q * 9, 5, 3, 1 - q); }
+        L.ring(ex, ey, 60 + R * 1.1 * q, (60 + R * 1.1 * q) / 2.2, [1, 0.9, 0.6], 0.9 * (1 - q), 0.08); }
+      if (e.k === 'shatter' && a < 0.6) { const q = a / 0.6, gc = e.tk === 'acid' ? [0.65, 1, 0.35] : [1, 0.65, 0.2];   /* glass breaks: shards and a splash */
+        L.glow(ex, ey - 20, e.r * (0.6 + 0.6 * q), gc, 0.9 * (1 - q), 2.4);
+        for (let j = 0; j < 10; j++) { const an = j / 10 * 6.283 + e.t, dd = 20 + e.r * 0.8 * Math.sqrt(q); L.puff(ex + Math.cos(an) * dd, ey - 20 + Math.sin(an) * dd * 0.55 - 50 * q, 16 + 20 * q, gc, 0.8 * (1 - q), e.t + j);
+          L.solid(ex + Math.cos(an) * dd * 0.7, ey - 30 + Math.sin(an) * dd * 0.4 - 70 * q * (1 - q) * 4, 8, 4, [0.85, 0.95, 1], an, 4, 2, 0.9 * (1 - q)); } }
+      if (e.k === 'tland' && a < 0.3) { const q = a / 0.3; L.puff(ex, ey - 6, 14 + 20 * q, DUST, 0.5 * (1 - q), e.t); }
+      if (e.k === 'beltfull' && a < 1.4) { const q = a / 1.4; L.label('bfull', T('belt_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
+      if (e.k === 'thrsel' && a < 0.9) { const q = a / 0.9; L.label('tsel', T('th_' + e.tk), ex, ey - 40 * q, { size: 36, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
+      if (e.k === 'collect' && e.item === 'thr' && e.tk && a < 1.2) { const q = a / 1.2; L.label('tget', '+1 ' + T('th_' + e.tk), ex, ey - 90 - 50 * q, { size: 36, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffcf6a', out: '#1a1008' }); }
       if (e.k === 'boom' && a < 0.9) { const q = a / 0.9;
         L.glow(ex, ey - 40, 260 * (1 - q * 0.5), [1, 0.6, 0.2], 1.2 * (1 - q), 2.5);
         for (let j = 0; j < 12; j++) { const s = rnd(e.t, j), an = j / 12 * 6.283, d = 40 + 180 * Math.sqrt(q) * (0.6 + 0.4 * s);
@@ -913,6 +965,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
       L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
       L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
+    /* THROW (willy.md §13y): the chosen throwable and how many; the arrow picks the next kind; hidden while the belt is empty */
+    if (SIM.THR && !ST.menu && !ST.mapOpen) { const th = ST.thr || {}, ks = SIM.THR.KINDS, tot = ks.reduce((m, k) => m + (th[k] || 0), 0);
+      if (tot > 0) { const b = B.throw, k = (th[ST.thrSel] || 0) > 0 ? ST.thrSel : ks.find((q) => (th[q] || 0) > 0), A = ASSETS['th_' + k], cd = GT - (ST.thrT || -9) < 0.35;
+        const fresh = ST.ev.some((e) => e.k === 'collect' && e.item === 'thr' && GT - e.t < 0.6);
+        btn(b, !cd, k === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2]);
+        if (A) { const ih = 84 * (fresh ? 1.12 : 1), iw = ih * A.w / A.h; L.sprite('th_' + k, b.x - iw / 2, b.y - 12 - ih / 2, { w: iw, h: ih, u: { alpha: cd ? 0.5 : 1 } }); }
+        L.rrect(b.x + 22, b.y + 22, 54, 42, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(th[k] || 0), b.x + 49, b.y + 43, 36, 0.5);
+        L.label('thr', T('throw'), b.x - 18, b.y + 48, { size: 22, al: 0.5, a: 0.9 });
+        if (ks.filter((q) => (th[q] || 0) > 0).length > 1) { const n2 = B.tnext; btn(n2, true);
+          L.label('tnx', '›', n2.x + 2, n2.y - 4, { size: 54, al: 0.5, col: '#fff4d8' }); } } }
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food); slot(B.band, 'bandage', ST.band || 0);
