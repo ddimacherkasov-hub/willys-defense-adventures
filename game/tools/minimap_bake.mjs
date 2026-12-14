@@ -25,8 +25,6 @@ for (const id of LOCS) {
   const f = path.join(HERE, '..', 'art', 'gen', `bg_mm_${id}.png`); fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64')); console.log('baked', f); }
 // the source stays small too: 256 colours (prep.py keeps them: ref2game.json prep.palette)
 const { execFileSync } = require('child_process');
-execFileSync('python', ['-c', "import sys
-from PIL import Image
-for f in sys.argv[1:]: Image.open(f).convert('RGB').quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(f, optimize=True)",
+execFileSync('python', ['-c', "import sys\nfrom PIL import Image\nfor f in sys.argv[1:]: Image.open(f).convert('RGB').quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(f, optimize=True)",
   ...LOCS.map((id) => path.join(HERE, '..', 'art', 'gen', `bg_mm_${id}.png`))]);
 await b.close();

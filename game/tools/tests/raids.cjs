@@ -14,9 +14,10 @@ const V = SIM.LOCS.suburb; ok(S.cont.length === V.CONT.length, 'container state 
 S.z.forEach((z) => { z.deadT = 0; });                     // no zombies for the container tests
 // 1) shoot a box: FIRE with no zombie aims at the nearest container
 const bi = V.CONT.findIndex(([t]) => t === 'box'), [, bx, by] = V.CONT[bi];
-Object.assign(S, { x: bx, y: by - 220, vx: 0, vy: 0 }); const loot0 = S.loot.length, sh0 = S.shots;
+const keep = S.cont.map((c) => c.brokeT); S.cont.forEach((c, i) => { if (i !== bi) c.brokeT = 0; }); Object.assign(S, { x: bx, y: by + 220, vx: 0, vy: 0 }); const loot0 = S.loot.length, sh0 = S.shots;   // from the open side: a house stands behind it, and walls stop bullets (willy.md §13aa)
 steps(S, 120 * 1.5, { fire: 1 });
 ok(S.cont[bi].brokeT >= 0 && S.shots - sh0 <= 3, 'pistol breaks the box (hp ' + S.cont[bi].hp + ', shots ' + (S.shots - sh0) + ')');
+S.cont.forEach((c, i) => { if (i !== bi) c.brokeT = keep[i]; });   // the others back as they were
 ok(S.loot.length > loot0 || true, 'box dropped ' + (S.loot.length - loot0) + ' pickup(s) (a box can roll empty)');
 // 2) smash a cabinet with the bat: 2 hits
 const ci = V.CONT.findIndex(([t]) => t === 'cabinet'), [, cx, cy] = V.CONT[ci];

@@ -51,9 +51,9 @@ for (const id of Object.keys(WHO)) { const [S, b] = solo(id, 160, 0); const hp0 
   const n0 = S.loot.length; ms.forEach((z) => { z.hp = 0.5; }); for (let i = 0; i < 120 * 3 && ms.some((z) => z.deadT < 0); i++) SIM.step(S, { fire: 1 });
   ok(ms.every((z) => z.deadT >= 0) && S.loot.filter((l) => l.k !== 'coin' || true).length === n0, 'shot dead, they drop nothing (' + (S.loot.length - n0) + ' items)');
   S.hp = 100; run(S, 20, (S) => { S.hp = 100; return {}; }); ok(S.z.filter((z) => z.minion && z.deadT < 0).length <= 3, 'never more than 3 alive (' + S.z.filter((z) => z.minion && z.deadT < 0).length + ')'); }
-// the leash: the hero runs far, the boss walks back home and keeps its wounds
+// the leash: the hero runs far, the boss walks back home and licks its wounds (willy.md §13aa: no free kiting past the leash)
 { const [S, b] = solo('suburb', 300, 0); run(S, 0.5); b.hp -= 100; const hp = b.hp; S.x -= 2200; run(S, 15, (S) => { S.hp = 100; return {}; });
-  ok(Math.hypot(b.x - b.hx, b.y - b.hy) < 60 && b.m === 'idle', 'the hero ran off: the boss is back by the stash (' + b.m + ')'); ok(b.hp === hp, 'it did not heal (' + b.hp.toFixed(0) + ')'); }
+  ok(Math.hypot(b.x - b.hx, b.y - b.hy) < 60 && b.m === 'idle', 'the hero ran off: the boss is back by the stash (' + b.m + ')'); ok(b.hp > hp, 'it healed by its stash (' + hp.toFixed(0) + ' → ' + b.hp.toFixed(0) + ')'); }
 // killed: XP, a pile of loot, never back
 { const [S, b] = solo('suburb', 300, 0); const xp0 = S.xp, n0 = S.loot.length; b.hp = 1; run(S, 2, { fire: 1 });
   ok(b.deadT >= 0 && S.bossK && S.bossK.suburb, 'the boss is dead and remembered'); ok(S.loot.length - n0 >= 6, 'it drops a pile of loot (' + (S.loot.length - n0) + ' pieces)');

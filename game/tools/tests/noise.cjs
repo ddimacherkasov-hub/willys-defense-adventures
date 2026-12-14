@@ -42,7 +42,7 @@ ok(N && N.gun === 600 && N.sg === 800 && N.boom === 1000 && N.cont === 450, 'noi
 { const [S, z] = scene('gas', 'shambler', 590, 0); shoot(S); S.y += 1400; S.x -= 900; z.nx = z.x + 5000; run(S, N.give + N.look + 0.5);
   ok(z.m === 'idle', 'gives up after ' + N.give + ' s plus a look around (' + z.m + ')'); }
 // a later sound pulls it to the new spot
-{ const [S, z] = scene('gas', 'shambler', 590, 0); shoot(S); const m0 = z.ny; run(S, 0.3); S.y += 150; S.fireCD = 0; shoot(S);   // still inside 600 of it, still past its aggro
+{ const [S, z] = scene('gas', 'shambler', 590, 0); S.y -= 260; z.y -= 260; shoot(S); const m0 = z.ny; run(S, 0.3); S.y += 150; S.fireCD = 0; shoot(S);   // still inside 600 of it, still past its aggro (moved up: the gas station's open spot has a car beside it)
   ok(z.m === 'inv' && z.ny === S.y && z.ny !== m0, 'a newer shot pulls it to the new spot'); }
 // breaking a container is loud, searching a car is quiet
 { const S = at('suburb'), V = SIM.LOCS.suburb, ci = V.CONT.findIndex(([t]) => t === 'box'), [, cx, cy] = V.CONT[ci];
