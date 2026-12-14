@@ -17,7 +17,7 @@
 
   // nearest: NEAREST min/mag, no mipmaps (pixel art: crisp texels; lod bias has no effect)
   G.load = (name, url, { repeat = false, nearest = false } = {}) => new Promise((res, rej) => {
-    const im = new Image();
+    const im = new Image(); if (/^https?:/.test(url)) im.crossOrigin = 'anonymous';   // images from another host (a preview link)
     im.onload = () => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);

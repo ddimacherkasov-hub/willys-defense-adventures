@@ -30,6 +30,8 @@ canvas{display:block;width:min(100vw,calc(100vh*var(--ar)));height:auto;aspect-r
 // ?render=1 exposes window.__renderAt(t) for render.mjs (no loop, no polling).
 // opened off this machine (a preview link to a branch): as the packed build, files cached as they are, no polling
 const REMOTE = location.protocol !== 'file:' && !/^(localhost|127\.|192\.168\.|10\.|\[::1\])/.test(location.hostname);
+// a githack preview: the page from githack, the images straight from GitHub (raw, fast, CORS) — githack chokes on 700+ images
+const ASSET = /githack\.com$/.test(location.hostname) ? 'https://raw.githubusercontent.com' + location.pathname.replace(/[^/]*$/, '') : '';
 const V = REMOTE ? 'p1' : Date.now(), STATIC = !!window.__STATIC__ || REMOTE;
 // the sim's view is as wide as this screen (landscape aspect, no black side bars); set before sim.js loads
 window.WDA_AR = Math.max(innerWidth, innerHeight) / Math.max(1, Math.min(innerWidth, innerHeight));          // STATIC: packed build (no polling, no dev overlay)
@@ -44,7 +46,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const rep = new Set(SCENE.REPEAT || []), near = (n) => SCENE.NEAREST === true || (SCENE.NEAREST || []).includes(n);   // NEAREST: true = all
   { const hintEl = document.getElementById('hint'), names = Object.keys(ASSETS); let done = 0;   // a loading count instead of a black screen
     hintEl.textContent = 'Loading… 0 / ' + names.length;
-    const get = (n, k = 0) => G.load(n, 'assets/' + n + '.png?v=' + V + (k ? '&r=' + k : ''), { repeat: rep.has(n), nearest: near(n) }).catch((e) => { if (k < 3) return new Promise((r) => setTimeout(r, 800 * (k + 1))).then(() => get(n, k + 1)); hintEl.textContent = 'Could not load ' + n + ' — reload the page'; throw e; });   // a slow host: try again
+    const get = (n, k = 0) => G.load(n, ASSET + 'assets/' + n + '.png?v=' + V + (k ? '&r=' + k : ''), { repeat: rep.has(n), nearest: near(n) }).catch((e) => { if (k < 3) return new Promise((r) => setTimeout(r, 800 * (k + 1))).then(() => get(n, k + 1)); hintEl.textContent = 'Could not load ' + n + ' — reload the page'; throw e; });   // a slow host: try again
     await Promise.all(names.map((n) => get(n).then((r) => { hintEl.textContent = 'Loading… ' + (++done) + ' / ' + names.length; return r; })));
     hintEl.textContent = SIM.HINT || 'press any key or click to play'; }
   SCENE.programs();
