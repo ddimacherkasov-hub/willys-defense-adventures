@@ -97,15 +97,18 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   /* progress on the phone (willy.md §10): the whole play state in localStorage, saved every few seconds and when the app is hidden */
   const SAVE_KEY = 'wda.save.v1';
   const loadSave = () => { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [], edit: null }) : null; } catch (e) { return null; } };
+    if (!(o && o.v === 1 && o.play)) return null; const S = Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [], edit: null });
+    if (SIM.offline && o.at) SIM.offline(S, (Date.now() - o.at) / 1000);   // the farm while the game was closed (willy.md §14.3а)
+    return S; } catch (e) { return null; } };
   const persist = () => { if (!play || LAB) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [], edit: null, dev: 0 }) })); } catch (e) {} };
   let blood0 = (() => { try { return localStorage.getItem('wda.blood') === 'slime' ? 'slime' : 'red'; } catch (e) { return 'red'; } })();
   const pref = (k) => { try { return localStorage.getItem('wda.' + k) === '0' ? 0 : 1; } catch (e) { return 1; } };   // sound / music on this phone (willy.md §13l)
   let snd0 = pref('sound'), mus0 = pref('music');
   const LAB = q.has('lab') && SIM.LOCS && SIM.LOCS.lab;   // ?lab: straight to the house lab (willy.md §13ya), the real save untouched
-  const startPlay = (fresh) => { play = (!LAB && !fresh && loadSave()) || SIM.spawn(simT); if (LAB) play.travel = { to: 'lab', t0: simT }; play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
+  const startPlay = (fresh) => { const sv = !LAB && !fresh && loadSave(); play = sv || SIM.spawn(simT); if (sv) setTimeout(persist, 0);   /* counted once: saved straight away */ if (LAB) play.travel = { to: 'lab', t0: simT }; play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
   if (localStorage.getItem(SAVE_KEY)) hint.textContent = (typeof T === 'function' && T('continue')) || 'Tap to continue';
-  addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); addEventListener('pagehide', persist);
+  let hidAt = 0;   // back in the tab after a while: the farm worked meanwhile (willy.md §14.3а)
+  addEventListener('visibilitychange', () => { if (document.hidden) { hidAt = Date.now(); persist(); } else if (hidAt && play && !LAB && SIM.offline) { SIM.offline(play, (Date.now() - hidAt) / 1000); hidAt = 0; persist(); } }); addEventListener('pagehide', persist);
   let lastPersist = 0;
   const save = () => { try { sessionStorage.setItem('live', JSON.stringify({ simT, speed, paused, play })); } catch (e) {} };
   addEventListener('keydown', (e) => {
