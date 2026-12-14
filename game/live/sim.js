@@ -169,7 +169,7 @@
     /* Willy's home turned (willy.md §13yb): 45 = the porch wall faces the camera, 135 = the gable end does (the door wall, L→F, is the long
        right wall seen edge-on); corners in plan order (L→F = the door wall); plan: whose furniture it shows, mapped by plan fractions */
     home1_r45: { s: 0.873, L: [190, 850], F: [850, 850], R: [775, 485], B: [255, 485], door: [0.4, 0.56], hinge: 'L', H: 337, plan: 'home1', furn: [] },
-    home1_r135: { s: 1.02, L: [558, 450], F: [578, 880], R: [275, 880], B: [311, 450], door: [0.45, 0.6], hinge: 'R', H: 288, plan: 'home1', edge: 1, furn: [] },
+    home1_r135: { s: 1.25, L: [558, 450], F: [578, 880], R: [275, 880], B: [311, 450], door: [0.45, 0.6], hinge: 'R', H: 288, plan: 'home1', edge: 1, furn: [] },
     hospital2: { s: 0.78, L: [117, 682], F: [594, 897], R: [899, 662], B: [482, 457], door: [0.38, 0.6], hinge: 'R', base: 'hospital',
       furn: [['fu_bed', 'R', 0.3, null, 60], ['fu_bed', 'R', 0.72, null, 60], ['fu_cupboard', 'L', 0.28, null, 40], ['fu_table', 'C', [0.45, 0.62], null, 40]] },
     trailer: { s: 0.7, L: [140, 693], F: [653, 853], R: [913, 627], B: [460, 400], door: [0.55, 0.74], hinge: 'R',
@@ -179,7 +179,7 @@
   const WATER_TOWER = [5000, 760];   // a landmark: no way in, a crate at its foot (willy.md §13p)
   const lerp2 = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
   /* a piece of furniture → { n, x, y (world ground point = the middle of its front edge), w (world width), flip, ty (search type), r } */
-  const furnAt = (A, w, [n, wall, u, ty, r, gap = 6], map = (p) => p, G = A) => { const [fw, fd] = FU[n] || [80, 40], s = A.s, B = G.B;   // G: the art its place is measured in (a turned view: its plan's)
+  const furnAt = (A, w, [n, wall, u, ty, r, gap = 6], map = (p) => p, G = A) => { const [fw, fd] = FU[n] || [80, 40], s = G.s, B = G.B;   // sizes at the plan's scale: a turned view drawn bigger keeps the furniture life-size   // G: the art its place is measured in (a turned view: its plan's)
     const unit = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy); return [dx / d, dy / d]; };
     let p; if (wall === 'C' || wall === 'CL') p = [B[0] + (G.R[0] - B[0]) * u[0] + (G.L[0] - B[0]) * u[1], B[1] + (G.R[1] - B[1]) * u[0] + (G.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
     else { const end = wall === 'L' ? G.L : G.R, inward = unit(end, G.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
@@ -1071,7 +1071,7 @@
     if (S.clearT < 0 && S.loc === 'farm' && S.z.every((z) => z.outer || !alive(z))) { S.clearT = t;
       S.talk = [{ t: t + 1.5, who: -1, key: 'door' }]; S.intro = 0; S.introT = t + 4.5; S.introF = null; }
     while (S.talk.length && t >= S.talk[0].t) { const e = S.talk.shift();
-      if (e.key === 'door') { S.npc = NPCS.map((n, i) => ({ i, k: n.k, rig: n.rig, x: n.x, y: n.y, tx: n.tx, ty: n.ty, face: 1, dist: 0, sp: 0 })); S.ev.push({ k: 'door', t, x: 700, y: 700 }); }
+      if (e.key === 'door') { { const dx = HOME.step[0] - 700, dy = HOME.step[1] - 760; S.npc = NPCS.map((n, i) => ({ i, k: n.k, rig: n.rig, x: n.x + dx, y: n.y + dy, tx: n.tx + dx, ty: n.ty + dy, face: 1, dist: 0, sp: 0 })); S.ev.push({ k: 'door', t, x: HOME.step[0], y: HOME.step[1] - 60 }); } }   // out of the old house, wherever it stands
       else if (e.key === 'sg?') { if (!S.hasSg) say(S, t, 1, 'mec_find'); }
       else say(S, t, e.who, e.key); }
     /* meeting Doc and Mac (willy.md §13l): each line waits for the hero to come close; some point at a plot */
