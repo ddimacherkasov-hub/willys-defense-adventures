@@ -232,7 +232,40 @@
         '#..........q#',
         '#.c........q#',
         '#...........#',
-        '#############'] } };
+        '#############'] },
+    /* more fillings (willy.md §13ya): a hunter's cabin, a garage workshop, a small clinic */
+    cabin: [   // one room to live in and a kitchen corner, a bathroom behind a door
+      '###W##W###',
+      '#bb.m#nul#',
+      '#bb..#...#',
+      '#....##D##',
+      '#a.......#',
+      '#..rr...o#',
+      '#..rr....#',
+      '#h....x..#',
+      '#h...xtt.#',
+      '###D###W##'],
+    garage: [   // a workshop: the bench and shelves along the back, tyres and barrels, a safe in the corner, a wide open door
+      '##W####W###',
+      '#eee.hh..S#',
+      '#.........#',
+      '#yy.......#',
+      '#yy.......#',
+      '#.........#',
+      '#q.....g.g#',
+      '#q........#',
+      '##OOO###W##'],
+    clinic: [   // a ward with beds, the doctor's room with a desk and a cabinet, a washroom
+      '##W###W###W##',
+      '#bb.bb.#nH.l#',
+      '#bb.bb.#....#',
+      '#......##D###',
+      '#.....m.....#',
+      '#bb.bb......#',
+      '#bb.bb.#.tt.#',
+      '#......#.tt.#',
+      '#c.....#x..p#',
+      '###D#######W#'] };
   const labV = () => ({ name: 'HOUSE LAB', tier: 1, mood: 'evening', ground: 'ground_suburb', patch: 'asphalt_patch',
     WORLD: { x0: 0, y0: 0, x1: 6000, y1: 3800 }, START: [3000, 3500], TRUCK: [400, 3500],
     HOUSES: [   // the same plans at different angles (willy.md §13ya: houses stand at any angle)
@@ -240,7 +273,10 @@
       compile(PLANS.cottage, 2300, 600, { id: 'cottage0', rot: 0, tint: [0.78, 0.72, 0.55] }),
       compile(PLANS.twostorey, 5300, 900, { id: 'twostorey135', rot: 135, ext: 'brick', tint: [0.62, 0.36, 0.28], roof: [0.3, 0.32, 0.36] }),
       compile(PLANS.cottage, 1500, 1750, { id: 'cottage90', rot: 90, tint: [0.66, 0.78, 0.66] }),
-      compile(PLANS.twostorey, 4300, 2750, { id: 'twostorey180', rot: 180, tint: [0.74, 0.7, 0.78], roof: [0.36, 0.22, 0.2] })],
+      compile(PLANS.twostorey, 4300, 2750, { id: 'twostorey180', rot: 180, tint: [0.74, 0.7, 0.78], roof: [0.36, 0.22, 0.2] }),
+      compile(PLANS.cabin, 3300, 1250, { id: 'cabin45', rot: 45, tint: [0.7, 0.55, 0.4], roof: [0.3, 0.26, 0.22] }),
+      compile(PLANS.garage, 700, 2900, { id: 'garage0', rot: 0, ext: 'brick', tint: [0.6, 0.6, 0.62], roof: [0.3, 0.32, 0.36] }),
+      compile(PLANS.clinic, 5550, 2200, { id: 'clinic90', rot: 90, tint: [0.9, 0.9, 0.86], roof: [0.5, 0.2, 0.18] })],
     MIX: { shambler: 100 }, CONT: [], DECOR: [], TREES: [[300, 300, 1], [5800, 300, 1.1], [5800, 3600, 1], [200, 3000, 1]] });
   const lab = () => { const V = labV(); V.ZONES = V.HOUSES.map((Hs) => [...Hs.W(Hs.NI / 2 + 0.5, Hs.NJ - 2), 10, 1]); return V; };
   if (root.HOUSE_LAB || (typeof location !== 'undefined' && /[?&]lab\b/.test(location.search || ''))) (root.LOC_DEFS = root.LOC_DEFS || {}).lab = lab;

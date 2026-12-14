@@ -197,11 +197,21 @@
   const viewOf = (id, rot) => { const [src, mir] = { 45: [id + '_r45', 0], 90: [id, 1], 135: [id + '_r135', 0], 315: [id + '_r135', 1] }[turns(id) ? rot : 0] || [id, 0];
     const A = BLD_ART[src]; return { art: src, A: mir ? mirArt(A, id) : A, mir, rot: turns(id) ? rot : 0 }; };
   const homeRot = (S) => VIEWS.includes((S.rot || {}).home) ? S.rot.home : 0;
+  /* a turned view squeezes the plan: pieces that came to overlap are pushed apart and kept inside the walls (rugs and a table with its chairs may touch) */
+  const SOFT = /rug|chair|table/;
+  const unclash = (list, Q) => { const c = [0, 1].map((k) => (Q[0][k] + Q[1][k] + Q[2][k] + Q[3][k]) / 4), inQ = (x, y) => { let sg = 0; for (let i = 0; i < 4; i++) { const [ax, ay] = Q[i], [bx, by] = Q[(i + 1) % 4], k = Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax)); if (!k) continue; if (sg && k !== sg) return false; sg = k; } return true; };
+    for (let it = 0; it < 24; it++) { let moved = 0;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j]; if (!a.r || !b.r || (SOFT.test(a.n) && SOFT.test(b.n))) continue;
+        let dx = b.x - a.x, dy = (b.y - b.r * 0.5) - (a.y - a.r * 0.5), d = Math.hypot(dx, dy); const need = (a.r + b.r) * 0.9; if (d >= need) continue;
+        if (d < 1e-3) { dx = 1; dy = 0; d = 1; } const push = (need - d) / 2 + 0.5; dx /= d; dy /= d; a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push; moved = 1; }
+      for (const f of list) { if (!f.r) continue; let n = 0; while (!inQ(f.x, f.y - f.r * 0.5) && n++ < 40) { f.x += (c[0] - f.x) * 0.08; f.y += (c[1] - f.y) * 0.08; } }
+      if (!moved) break; }
+    return list; };
   const mkGeo = (b) => { const A = b.A || BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
     const L = w(A.L), F = w(A.F), R = w(A.R), B = A.B ? w(A.B) : [L[0] + R[0] - F[0], L[1] + R[1] - F[1]], lf = Math.hypot(F[0] - L[0], F[1] - L[1]), dm = (A.door[0] + A.door[1]) / 2, dh = Math.max((A.door[1] - A.door[0]) / 2, 50 / lf), d0 = lerp2(L, F, dm - dh), d1 = lerp2(L, F, dm + dh);   // the doorway: at least 100 wide to walk through
     return { id: b.id, A, s, x: b.x, y: b.y, w, L, F, R, B, d0, d1, door: lerp2(L, F, (A.door[0] + A.door[1]) / 2),
       walls: [[L, d0], [d1, F], [F, R], [R, B], [B, L]], ...(() => { const P = A.plan && BLD_ART[A.plan], A0 = P || A, map = P ? (p) => bil(A, ...unbil(A0, p)) : (p) => p;   // a turned view shows its plan's furniture
-        return { furn: A0.furn.map((e) => furnAt(A, w, e, map, A0)), plan: A0 }; })(),
+        const fu = A0.furn.map((e) => furnAt(A, w, e, map, A0)); return { furn: P ? unclash(fu, [w(A.L), w(A.F), w(A.R), A.B ? w(A.B) : w(A.R)]) : fu, plan: A0 }; })(),
       H: (A.H || 0) * s, LF: [0, 0, (A.H || 0) * s, (A.H3 || 2 * (A.H || 0)) * s], stairs: (A.stairs || []).map(([f0, t0, ax, wd], i) => { const P = ([a, b]) => [B[0] + a * (L[0] - B[0]) + b * (R[0] - B[0]), B[1] + a * (L[1] - B[1]) + b * (R[1] - B[1])];   // a floor point from its fractions
         const wv = ax === 'a' ? [(L[0] - B[0]) * wd, (L[1] - B[1]) * wd] : [(R[0] - B[0]) * wd, (R[1] - B[1]) * wd]; return { foot: P(f0), top: P(t0), wv, from: i + 1, f0, t0, ax, wd }; }), furnF: [null, null, (A.furn2 || []).map((e) => furnAt(A, w, e)), (A.furn3 || []).map((e) => furnAt(A, w, e))],
       yF: Math.max(L[1], F[1], R[1], B[1]), yB: Math.min(L[1], F[1], R[1], B[1]) }; };
