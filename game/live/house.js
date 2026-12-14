@@ -394,16 +394,14 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
            someone on this floor is near: it never hangs across whoever walks through */
         const who = [[ST.x, ST.y, hf], ...(ST.dog ? [[ST.dog.x, ST.dog.y, ST.dog.fl || 1]] : []), ...ST.z.filter((q) => q.deadT < 0).map((q) => [q.x, q.y, q.fl || 1])];
         F.doors.forEach((d, di) => { const seen = d.out !== 0 && d.out === vis(d.o); if (mode === 'out' && !seen) return;
-          const along = d.o === 'p', line = along ? d.j + 0.5 : d.i + 0.5, s0 = along ? d.i : d.j, s1 = s0 + d.n, P = (a, cc) => along ? [a, cc] : [cc, a];
+          const along = d.o === 'p', line = along ? d.j + 0.5 : d.i + 0.5, s0 = (along ? d.i : d.j) - 0.5 + TW / 2, s1 = (along ? d.i : d.j) + d.n + 0.5 - TW / 2, P = (a, cc) => along ? [a, cc] : [cc, a];
           const vs = vis(d.o) || 1, far = -vs, fc = line + vs * TW / 2, bc = line - vs * TW / 2, [dx, dy] = Hs.W(...d.c), kk = 'f' + F.f + 'd' + di;
           const gy = Math.max(Hs.W(...P(s0, fc))[1], Hs.W(...P(s1, fc))[1]), c = mode === 'in' && F.f === hf && (d.out !== 0 && d.out === vis(d.o) || cut(F, gy, quadPts(P(s0, fc), P(s1, fc), z, F.wh))), lh = hOf(kk + 'l', F, c);
-          const zl = z + F.wh * 0.86;
-          if (lh > F.wh * 0.9) Y.push([KY(gy + 0.3), () => { face(Hs, P(s0, fc), P(s1, fc), zl, z + lh - zl, { u_mat: 4, u_tint: shade(Hs.trim, 0.92) });   // the lintel
-            flat(CAP, S2(Hs, ...P(s0, bc), z + lh), S2(Hs, ...P(s1, bc), z + lh), S2(Hs, ...P(s0, fc), z + lh));
-            if (seen && d.leaf) { const lp = S2(Hs, ...P(s1 + 0.25, fc + vs * 0.02), z + F.wh * 0.78); L.glow(lp[0], lp[1], 90, [1, 0.8, 0.45], 0.35, 3); L.solid(lp[0] - 5, lp[1] - 8, 10, 14, [1, 0.92, 0.7]); } }]);   // the porch lamp
+          // the doorway stays an empty gap in the wall (no lintel); an outside door gets a lamp beside it
+          if (seen && d.leaf && lh > F.wh * 0.9) Y.push([KY(gy + 0.3), () => { const lp = S2(Hs, ...P(s1 + 0.25, fc + vs * 0.02), z + F.wh * 0.78); L.glow(lp[0], lp[1], 90, [1, 0.8, 0.45], 0.35, 3); L.solid(lp[0] - 5, lp[1] - 8, 10, 14, [1, 0.92, 0.7]); }]);
           if (!d.leaf) return;
           const nearby = who.some(([x, y, f]) => f === F.f && Math.hypot(x - dx, y - dy) < 125), a = s8.door[kk] = ease(s8.door[kk] || 0, nearby ? 1 : 0, 6), ang = a * Math.PI / 2 * 0.92;
-          const Lf = d.n - 0.06, hng = P(s0 + 0.03, line), dir = along ? [Math.cos(ang), far * Math.sin(ang)] : [far * Math.sin(ang), Math.cos(ang)], end = [hng[0] + dir[0] * Lf, hng[1] + dir[1] * Lf];
+          const Lf = s1 - s0 - 0.04, hng = P(s0 + 0.02, line), dir = along ? [Math.cos(ang), far * Math.sin(ang)] : [far * Math.sin(ang), Math.cos(ang)], end = [hng[0] + dir[0] * Lf, hng[1] + dir[1] * Lf];
           const nrm = [-dir[1], dir[0]], tk = 0.07, side = (Hs.W(hng[0] + nrm[0], hng[1] + nrm[1])[1] > Hs.W(...hng)[1]) ? 1 : -1;   // the leaf's face toward the camera
           const off = (p, k) => [p[0] + nrm[0] * side * k, p[1] + nrm[1] * side * k], hh = Math.min(F.wh * 0.84, hOf(kk, F, c) - 4), ky = Math.max(Hs.W(...off(hng, tk))[1], Hs.W(...off(end, tk))[1]);
           Y.push([KY(ky + 0.1), () => { const A = off(hng, tk / 2), B = off(end, tk / 2), A2 = off(hng, -tk / 2), B2 = off(end, -tk / 2);
@@ -428,10 +426,11 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
         Y.push([Hs.Y1 + 30, () => { const a = roofA, R = prog('hroof'), dl = (P, Q) => Math.hypot(P[0] - Q[0], P[1] - Q[1]);
           /* any rotation: the ridge runs along axis 'a' (p or q); c is the cross axis. The far slope, then the gable end the camera sees, then the near slope */
           const vc = (alongP ? Hs.vq : Hs.vp) >= 0 ? 1 : -1, ve = alongP ? Hs.vp : Hs.vq, g = (A1, C1, z) => alongP ? S2(Hs, A1, C1, z) : S2(Hs, C1, A1, z);
-          const a0 = alongP ? p0 : q0, a1 = alongP ? p1 : q1, c0 = alongP ? q0 : p0, c1 = alongP ? q1 : p1, cm = (c0 + c1) / 2, cf = vc > 0 ? c0 : c1, cn = vc > 0 ? c1 : c0;
+          const a0 = (alongP ? p0 : q0) + ov, a1 = (alongP ? p1 : q1) - ov,   /* no overhang at the gable ends: the gable, the slopes and the barge boards meet in one line */
+            c0 = alongP ? q0 : p0, c1 = alongP ? q1 : p1, cm = (c0 + c1) / 2, cf = vc > 0 ? c0 : c1, cn = vc > 0 ? c1 : c0;
           const Rg0 = g(a0, cm, zt), Rg1 = g(a1, cm, zt), Bf = g(a0, cf, zr), Bn = g(a0, cn, zr);
           quad(R, { u_sz: [dl(Rg0, Rg1), dl(Bf, Rg0)], u_tint: Hs.roof, u_a: a, u_shade: 0.72 }, Rg0, sub(Rg1, Rg0), sub(Bf, Rg0));
-          if (ve) { const ae = ve > 0 ? a1 - ov : a0 + ov, G0 = g(ae, c0 + ov, zr), G1 = g(ae, c1 - ov, zr), Gt = g(ae, cm, zt);   // the gable end
+          if (ve) { const ae = ve > 0 ? a1 : a0, G0 = g(ae, c0 + ov, zr), G1 = g(ae, c1 - ov, zr), Gt = g(ae, cm, zt);   // the gable end
             quad(prog('hwall'), { u_tri: 1, u_mat: gm, u_tint: Hs.tint, u_a: a, u_len: dl(G0, G1), u_h: RH, u_off: 0, u_full: 0, u_win: 0, u_shade: 0.85 }, G0, sub(G1, G0), sub(Gt, G0)); }
           quad(R, { u_sz: [dl(Rg0, Rg1), dl(Rg0, Bn)], u_tint: Hs.roof, u_a: a, u_shade: 1 }, Rg0, sub(Rg1, Rg0), sub(Bn, Rg0));
           if (ve) { const ae = ve > 0 ? a1 : a0, E0 = g(ae, c0, zr), Et = g(ae, cm, zt), E1 = g(ae, c1, zr), BB = [0.9, 0.87, 0.8];   // barge boards along the gable's rakes

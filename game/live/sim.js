@@ -1151,10 +1151,11 @@
     // ---- dog: follows on a spring, fetches loot near the hero, barks at close zombies ----
     { let gx, gy, spd = K.DOG.run;
       if (D.m === 'follow') { const back = S.faceX > 0 ? -1 : 1; gx = S.x + back * K.DOG.follow; gy = S.y + 40;
-        const cand = S.loot.find((l) => l.got < 0 && !l.hold && t - l.t0 > 0.45 && (!MATS.includes(l.k) || bagRoom(S, l.k) > 0) && (l.k !== 'gear' || (S.pocket || []).length < 3) && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
-        if (cand && !down) { D.m = 'fetch'; D.tgt = cand.id; } }
+        const cand = S.loot.find((l) => l.got < 0 && !l.hold && !l.noDog && t - l.t0 > 0.45 && (!MATS.includes(l.k) || bagRoom(S, l.k) > 0) && (l.k !== 'gear' || (S.pocket || []).length < 3) && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
+        if (cand && !down) { D.m = 'fetch'; D.tgt = cand.id; D.ft0 = t; } }
       if (D.m === 'fetch') { const l = S.loot.find((q) => q.id === D.tgt);
-        if (!l || l.got >= 0) D.m = 'follow'; else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
+        if (!l || l.got >= 0) D.m = 'follow'; else if (t - (D.ft0 ?? t) > 4) { l.noDog = 1; D.m = 'follow'; }   // can't get to it (in a wall, behind furniture): leave it to the hero
+        else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
       if (D.m === 'carry') { gx = S.x - S.faceX * 50; gy = S.y + 20;
         if (Math.hypot(D.x - gx, D.y - gy) < 60) { const l = S.loot.find((q) => q.id === D.tgt); if (l) { l.got = t; l.by = 1; take(S, l); }
           S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1, item: l ? l.k : null, n: l ? l.n || 1 : 0 }); showRule(S, 'rule2', t, S.x, S.y + 200); D.m = 'follow'; } }
