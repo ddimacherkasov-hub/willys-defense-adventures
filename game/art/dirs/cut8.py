@@ -30,7 +30,8 @@ for view in sys.argv[1:]:
     for name, b in list(zip(TOP, top)) + list(zip(BOT, bot)):
         x0, y0, x1, y1 = b['box']; x0 -= 3; y0 -= 3; x1 += 3; y1 += 3
         part = im[y0:y1, x0:x1].copy(); m = ndimage.binary_dilation(lab[y0:y1, x0:x1] == b['l'], iterations=2); part[~m, 3] = 0
-        part = derim(part); Image.fromarray(part).save(f'art/gen/w8_{view}_{name}.png')
+        part = derim(part); PI = Image.fromarray(part); PI = PI.resize((max(1, PI.width // 2), max(1, PI.height // 2)), Image.LANCZOS)   # half size: still ~4x what the phone shows
+        PI.save(f'art/gen/w8_{view}_{name}.png'); part = np.array(PI)
         mm = part[:, :, 3] > 60; ys = np.where(mm.any(1))[0]; h, w = mm.shape
         mm = ndimage.binary_opening(mm, iterations=2); lb, nb = ndimage.label(mm)   # the piece itself: its biggest blob, no specks
         if nb > 1: mm = lb == (1 + int(np.argmax(ndimage.sum(mm, lb, range(1, nb + 1)))))

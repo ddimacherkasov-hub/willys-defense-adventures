@@ -51,7 +51,8 @@
    "*_rsheet*",
    "*_turn",
    "*_turn2",
-   "*_turn8"
+   "*_turn8",
+   "willy_p_*"
   ],
   "max": 2048,
   "walk": {
