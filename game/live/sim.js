@@ -383,7 +383,9 @@
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
     n.npc.forEach((q) => { q.x = q.tx; q.y = q.ty; }); n.talk = []; n.lines = [];
-    Object.assign(n, { hp: maxHP(n) / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; return n; };
+    /* the clock runs on (willy.md §13j playtest): everything carried over (broken containers, loot, splats, gas, jobs) is stamped with
+       the old clock; restarting at t 0 put those stamps in the future (a broken box's dust puff with a negative age filled the screen) */
+    Object.assign(n, { t: S.t, steps: S.steps, wt0: S.wt0, hp: maxHP(n) / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; return n; };
   const outOfPlay = (S) => S.hp <= 0 && S.t - S.downT > 2.2;
   const alive = (z) => z.deadT < 0;
   const showRule = (S, k, t, x, y) => { if (S.rules[k]) return; S.rules[k] = t; S.rule = { k, t, x, y }; S.ev.push({ k: 'rule', t, x, y, key: k }); };
@@ -468,20 +470,23 @@
       const drops = LOOT ? LOOT.zombie(h1, z.i, salt, S.loc) : [];
       if (h1(z.i * 3.7 + salt + 0.5) < K.HERO.per.luckMat * stat(S, 'luck')) drops.push(MATS[Math.floor(h1(z.i * 5.9 + salt) * 4)]);   // Luck: a bonus material
       drops.forEach((k) => { const m = MATS.includes(k), a = h1(z.i + (m ? 7.7 : 4.4)) * 6.283;
-        S.loot.push({ id: S.lid++, k, x: z.x, y: z.y, x1: z.x + Math.cos(a) * (m ? 64 : 60), y1: z.y + Math.sin(a) * (m ? 38 : 36), t0: t, got: -1, by: 0 }); });
-      for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 }); }
+        S.loot.push(landOut({ id: S.lid++, k, x: z.x, y: z.y, x1: z.x + Math.cos(a) * (m ? 64 : 60), y1: z.y + Math.sin(a) * (m ? 38 : 36), t0: t, got: -1, by: 0 })); });
+      for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push(landOut({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 })); }
       showRule(S, 'rule3', t, S.x, S.y + 200); }   // under the hero's feet, never across him
   }
   const take = (S, l) => { const n = l.n || 1; if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
     else if (MATS.includes(l.k)) S.bag[l.k] += Math.min(n, bagRoom(S, l.k)); else { S.coins += n; if (h1(l.id * 1.37 + 0.3) < K.HERO.per.luck * stat(S, 'luck') * n) S.coins++; } };   // Luck: sometimes a coin more
   /* containers (willy.md §13j): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
+  /* raid loot never lands inside a building or a prop (willy.md §13j плейтест): pushed out like the hero, kept on the map */
+  const landOut = (l) => { if (LV === FARM) return l; const o = { x: l.x1, y: l.y1 }; collide(o, 18); collide(o, 18); const W = LV.WORLD;
+    l.x1 = Math.max(W.x0 + 40, Math.min(W.x1 - 40, o.x)); l.y1 = Math.max(W.y0 + 40, Math.min(W.y1 - 40, o.y)); return l; };
   function breakCont(S, ci, t) {
     const c = S.cont[ci], [type, x, y] = LV.CONT[ci]; if (!c || c.brokeT >= 0) return; c.brokeT = t; c.srch = 0; gainXP(S, K.HERO.xpCont, t); if (S.qc) S.qc.cont++;
     const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: (c.rs ? LOOT.K.RESTOCK_MUL : 1) * (nightF(S, t) >= 1 ? LOOT.K.NIGHT : 1) }) : [];   // night: ×1.5
     let p = 0; const R = CT(type).r;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT.K.MAXPIECES);
       for (let j = 0; j < pieces; j++, p++) { const fu = CT(type).furn, a = fu ? Math.atan2(S.y - y, S.x - x) + (h1(ci * 3.3 + p * 1.7 + S.trip) - 0.5) * 1.6 : h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);   // furniture: spills towards the hero, not through a wall
-        S.loot.push({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 }); } }
+        S.loot.push(landOut({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 })); } }
     S.ev.push({ k: 'cbreak', t, x, y, type, n: p });
     if (CT(type).hp) noise(S, x, y, NOISE && NOISE.cont, t);   // smashing is loud, a car search is quiet
   }
@@ -605,7 +610,7 @@
     items.push({ k: 'coin', n: BOSSR.coins * Math.max(1, LV.tier || 1) }); let p = 0;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT ? LOOT.K.MAXPIECES : 8);
       for (let j = 0; j < pieces; j++, p++) { const a = h1(z.i * 1.3 + p * 1.7) * 6.283, dd = 70 + 80 * h1(z.i + p * 2.9);
-        S.loot.push({ id: S.lid++, k, n: k === 'shells' ? n : 1, x: z.x, y: z.y - 20, x1: z.x + Math.cos(a) * dd, y1: z.y + Math.sin(a) * dd * 0.6, t0: t, got: -1, by: 0 }); } } }
+        S.loot.push(landOut({ id: S.lid++, k, n: k === 'shells' ? n : 1, x: z.x, y: z.y - 20, x1: z.x + Math.cos(a) * dd, y1: z.y + Math.sin(a) * dd * 0.6, t0: t, got: -1, by: 0 })); } } }
   const raidT = (S, t) => (S.rt0 === null || S.rt0 === undefined || (LOCS[S.loc] || {}).home ? null : (t ?? S.t) - S.rt0);
   /* the clock on the HUD (willy.md §13r): a raid's day runs 08:00 → 18:00, its dusk 18:00 → 21:00, then night at the dusk's pace till 05:00;
      the farm is Home and paused between raids (§9b), so it shows the morning a trip starts from */
@@ -722,7 +727,10 @@
     S.loc = id; LV = V; const a = S.away[id];
     if (!V.home) S.trip = (S.trip || 0) + 1;                               // a new raid: loot seeds and restocks follow the trip number
     Object.assign(S, { rt0: V.home ? null : S.t, duskE: 0, nightE: 0, rfT: 0 });   // the raid clock (willy.md §13j 6b): a new day on every trip
-    if (a) Object.assign(S, a); else Object.assign(S, { z: V.ZS.map(mkZ), loot: [], gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V) });
+    if (a) { const T0 = S.t - 60, past = (v) => (v > S.t ? T0 : v);   // saves from before the one-clock fix (respawn): stamps from the future go to the past
+      for (const c of a.cont || []) if (c) { c.brokeT = past(c.brokeT); c.hitT = past(c.hitT); } for (const l of a.loot || []) l.t0 = past(l.t0);
+      for (const sp of a.splats || []) sp[2] = past(sp[2]); if (a.gas) a.gas = a.gas.map(past); Object.assign(S, a); }
+    else Object.assign(S, { z: V.ZS.map(mkZ), loot: [], gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V) });
     if (!S.cont || S.cont.length !== V.CONT.length) S.cont = mkCont(V);
     { const B = mkBoss(S, V); if (B) S.z = S.z.concat([B]); }
     /* ~35 % of the killed zombies are back at their spots on a new trip (willy.md §13j 6e): full HP, own type, crawlers under the ground */

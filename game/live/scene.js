@@ -274,7 +274,7 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
       for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); } }
 
     // ===== shadows, then the Y-sorted world =====
-    const Y = [], NOTUFT = { lamp_post: 1, p_roadsign: 1, p_billboard: 1, p_striker: 1 };
+    const Y = [], NOTUFT = { lamp_post: 1, p_roadsign: 1, p_billboard: 1, p_striker: 1, car: 1, car2: 1, truck: 1, truck_home: 1 };   // cars stand on the asphalt: no grass round their wheels
     const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; const w = L.hsz(n, h);   /* contact shadow: centred under the footprint, a soft wide pool + a dark core where it touches */
       const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
       if (o && o.building) {   /* the base is drawn as a V: front wall from the left corner down to the near corner, side wall back up */
@@ -332,7 +332,7 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
       const A = CART[type] || CART.crate, alt = type === 'car' && i % 2 && ASSETS.car2 ? 'car2' : A[0], own = !!ASSETS[alt], n = own ? alt : A[1], h = (alt === 'car2' ? 235 : DH[type]) || 100;   // odd cars: the van
       if (c.brokeT >= 0 && type !== 'car') { Y.push([y - 30, () => { const da = GT - c.brokeT;
           ['j_planks', 'j_plank', 'j_scrap'].forEach((d, j) => base(d, x + (j - 1) * h * 0.35, y + (j % 2) * 10, ASSETS[d].h * 0.22, { flip: (i + j) % 2 === 1, u: { alpha: 0.85 } }));
-          if (da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }
+          if (da >= 0 && da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }   // never a negative age
       const hit = GT - c.hitT < 0.12, sh = hit ? 5 * Math.sin(GT * 90) : 0, done = c.brokeT >= 0;
       const tint = hit ? [1, 1, 1, 0.7] : own ? [1, 1, 1, 0] : (A[3] || [1, 1, 1, 0]);
       if (n === 'truck') truckAt(x + sh, y, h, !!f, { u: { tint, alpha: done ? 0.8 : 1 } });
@@ -721,7 +721,7 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
           L.solid(ex + Math.cos(an) * d, ey - 50 + Math.sin(an) * d * 0.6 + 90 * q * q, 22, 7, [0.55, 0.38, 0.22], an + 6 * q, 0, 2); }
         L.ring(ex, ey, 40 + 110 * q, 20 + 50 * q, [1, 0.95, 0.8], 0.6 * (1 - q), 0.1); }
       if (e.k === 'reloaded' && a < 0.5) L.ring(ex, ey + 20, 30 + 30 * a, 20 + 20 * a, [1, 0.9, 0.6], 0.7 * (1 - a / 0.5), 0.1);
-      if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + e.dmg, ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
+      if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + Math.max(1, Math.round(e.dmg)), ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9 });
 
