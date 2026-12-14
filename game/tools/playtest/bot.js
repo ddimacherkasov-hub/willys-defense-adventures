@@ -68,6 +68,9 @@
       if (boss && Math.hypot(boss.x - S.x, boss.y - S.y) < 600) { if (!bossSeen) { bossSeen = S.t; frames.push(['boss', snap(S)]); } }
       const mh = SIM.maxHP(S); if (S.hp < mh * 0.45 && S.med > 0 && S.t - (log._medT || -9) > 1) { log._medT = S.t; log.meds = (log.meds || 0) + 1; SIM.step(S, { slot: 1 }); continue; }
       if ((S.bleed > S.t || S.hp < mh * 0.7) && (S.band || 0) > 0 && S.t - (log._bandT || -9) > 1) { log._bandT = S.t; log.bands = (log.bands || 0) + 1; SIM.step(S, { slot: 8 }); continue; }
+      if (SIM.THR && S.thr && Object.values(S.thr).some((n) => n > 0) && S.t - (log._thT || -9) > 1.5) {   // throwables (willy.md §13y): a crowd of 4+ or the boss close
+        const pack = Z.filter((z) => Math.hypot(z.x - S.x, z.y - S.y) < 480).length, bz = boss && Math.hypot(boss.x - S.x, boss.y - S.y) < 520;
+        if (pack >= 4 || bz) { log._thT = S.t; (log.thrown = log.thrown || {})[S.thrSel] = (log.thrown[S.thrSel] || 0) + 1; SIM.step(S, { thrKey: 1 }); continue; } }
       const crowd = Z.filter((z) => Math.hypot(z.x - S.x, z.y - S.y) < 260).length;
       const danger = near && nd < (near.boss ? 380 : crowd > 2 ? 200 : 130);
       if (danger) { const dx = S.x - near.x, dy = S.y - near.y, d = Math.hypot(dx, dy) || 1; jx = dx / d; jy = dy / d;
@@ -96,12 +99,13 @@
       if (Math.floor(S.t * 2) !== Math.floor((S.t - DT) * 2)) for (const z of Z) { const p = zlast.get(z.i); if (!p) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
         if (Math.hypot(z.x - p[0], z.y - p[1]) > 15) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
         if (S.t - p[2] > 4 && z.m === 'chase' && Math.hypot(z.x - S.x, z.y - S.y) > 140) { log.zstuck.push([z.i, Math.round(z.x), Math.round(z.y), z.t]); zlast.set(z.i, [z.x, z.y, S.t + 1e6]); } }
+      for (const e of S.ev) if (e.k === 'collect' && e.item === 'thr' && e.t > S.t - SIM.DT * 1.5 && !e.__c) { e.__c = 1; (log.thrGot = log.thrGot || {})[e.tk] = (log.thrGot[e.tk] || 0) + 1; }
       for (const e of S.ev) if (e.k === 'collect' && e.gear && e.t > S.t - SIM.DT * 1.5 && !e.__c) { e.__c = 1; log.found = (log.found || 0) + 1; (log.rar = log.rar || [0, 0, 0, 0, 0])[e.gear.rar]++; }
       if (!Number.isFinite(S.x) || !Number.isFinite(S.y)) { log.notes.push('hero position NaN'); break; }
       if (S.t > nextSnap) { frames.push(['play', snap(S)]); nextSnap = S.t + (o.every || 25); }
     }
     log.time = Math.round(S.t - log.t0); log.kills = S.kills - k0; log.zLeft = alive(S).length; log.broken = S.cont.filter((c) => c && c.brokeT >= 0).length;
-    log.hpEnd = Math.round(S.hp); log.bossDown = !!(S.bossK || {})[id] || !alive(S).some((z) => z.boss); log.lootLeft = S.loot.filter((l) => l.got < 0).length;
+    log.hpEnd = Math.round(S.hp); log.bossDown = !!(S.bossK || {})[id] || !alive(S).some((z) => z.boss); log.lootLeft = S.loot.filter((l) => l.got < 0).length; log.belt = Object.assign({}, S.thr);
     frames.push(['end', snap(S)]);
     // home: walk back to the pickup, act, and leave
     const tr = V.TRUCK; const p2 = astar(V, S.x, S.y, tr[0] + 120, tr[1] + 60); let n = 0;
