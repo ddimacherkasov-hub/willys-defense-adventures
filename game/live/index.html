@@ -42,7 +42,19 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const q = new URLSearchParams(location.search), render = q.has('render'), DOLL = q.has('doll') ? { gun: q.get('gun') || undefined, ph: q.has('ph') ? +q.get('ph') : undefined } : null;   // ?doll: the paper doll lab (willy.md §13uh)
   const VW = (SIM.VIEW || {}).W || 1920, VH = (SIM.VIEW || {}).H || 1080;             // view size and aspect come from the sim
   document.documentElement.style.setProperty('--ar', VW / VH); if (SIM.HINT) document.getElementById('hint').textContent = SIM.HINT;
+  await load('textures.js');
   G.init(document.getElementById('c'), VW, VH);
+  LIB.eco = q.get('quality') === 'eco';
+  let contextLost = false, checkpoint = () => {};
+  const canvas = document.getElementById('c');
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    contextLost = true;
+    checkpoint();
+    document.getElementById('hint').style.opacity = 1;
+    document.getElementById('hint').textContent = 'Restoring graphics…';
+  });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
   // Optional on-device baseline for the opening demo. No instrumentation in normal play.
   if (q.has('profile') && !render) {
     const gl = document.getElementById('c').getContext('webgl2'), draw = gl.drawArrays;
@@ -77,13 +89,50 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     requestAnimationFrame(sample);
   }
   const rep = new Set(SCENE.REPEAT || []), near = (n) => SCENE.NEAREST === true || (SCENE.NEAREST || []).includes(n);   // NEAREST: true = all
-  { const hintEl = document.getElementById('hint'), names = Object.keys(ASSETS); let done = 0;   // a loading count instead of a black screen
-    hintEl.textContent = 'Loading… 0 / ' + names.length;
-    const get = (n, k = 0) => G.load(n, ASSET + 'assets/' + n + '.png?v=' + V + (k ? '&r=' + k : ''), { repeat: rep.has(n), nearest: near(n) }).catch((e) => { if (k < 3) return new Promise((r) => setTimeout(r, 800 * (k + 1))).then(() => get(n, k + 1)); hintEl.textContent = 'Could not load ' + n + ' — reload the page'; throw e; });   // a slow host: try again
-    await Promise.all(names.map((n) => get(n).then((r) => { hintEl.textContent = 'Loading… ' + (++done) + ' / ' + names.length; return r; })));
-    hintEl.textContent = SIM.HINT || 'press any key or click to play'; }
+  const status = document.getElementById('hint');
+  const get = async n => {
+    for (let k = 0; ; k++) {
+      try {
+        return await G.load(n, ASSET + 'assets/' + n + '.png?v=' + V + (k ? '&r=' + k : ''), { repeat: rep.has(n), nearest: near(n) });
+      } catch (e) {
+        if (k >= 3 || contextLost) throw e;
+        await new Promise(r => setTimeout(r, 800 * (k + 1)));
+      }
+    }
+  };
+  // Offline tools and the editor may jump to any map synchronously.
+  const art = TextureSets.create(SIM.LOCS, ASSETS, get, SCENE.releaseArt, (done, total) => {
+    status.style.opacity = 1;
+    status.textContent = 'Loading… ' + done + ' / ' + total;
+  }, (render && !q.has('stream')) || !!DOLL || q.has('edit') || q.has('lab') || q.has('eager'));
+  let loading = false;
+  async function prepare(id, next) {
+    loading = true;
+    while (!contextLost) {
+      try { await art.prepare(id, next); break; }
+      catch (e) {
+        if (contextLost) return;
+        console.warn(e);
+        status.textContent = 'Could not load graphics. Tap to retry.';
+        await new Promise(resolve => {
+          const retry = () => {
+            removeEventListener('online', retry);
+            removeEventListener('pointerdown', retry, true);
+            resolve();
+          };
+          addEventListener('online', retry);
+          addEventListener('pointerdown', retry, true);
+        });
+      }
+    }
+    loading = false;
+  }
+  await prepare('farm');
+  if (contextLost) return;
+  status.textContent = SIM.HINT || 'press any key or click to play';
   SCENE.programs();
   window.__duration = SIM.L;
+  if (render) window.__art = art;
   window.__renderAt = (t) => { SCENE.render(t); return document.getElementById('c').toDataURL('image/png'); };
   window.__ready = true;
   if (render) return;
@@ -110,8 +159,10 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   let hidAt = 0;   // back in the tab after a while: the farm worked meanwhile (willy.md §14.3а)
   addEventListener('visibilitychange', () => { if (document.hidden) { hidAt = Date.now(); persist(); } else if (hidAt && play && !LAB && SIM.offline) { SIM.offline(play, (Date.now() - hidAt) / 1000); hidAt = 0; persist(); } }); addEventListener('pagehide', persist);
   let lastPersist = 0;
+  checkpoint = persist;
   const save = () => { try { sessionStorage.setItem('live', JSON.stringify({ simT, speed, paused, play })); } catch (e) {} };
   addEventListener('keydown', (e) => {
+    if (loading || contextLost) return;
     const c = e.code;
     if (c === 'KeyP') { paused = !paused; e.preventDefault(); return; }
     if (c === 'Period') { stepOnce = true; paused = true; e.preventDefault(); return; }
@@ -149,6 +200,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       joy.jx = dx * k / JR; joy.jy = dy * k / JR; if (d > 12) joy.far = 1; jPlace(kEl, joy.x0 + dx * k, joy.y0 + dy * k); return; }
     toView(e); if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [ptr.x, ptr.y]); });
   addEventListener('pointerdown', (e) => {
+    if (loading || contextLost) return;
     if (window.AUDIO) AUDIO.unlock();
     if (!play) startPlay(false);
     if (dragOn() && drag.id === null) { toView(e); drag.id = e.pointerId; drag.y = drag.y0 = ptr.y; drag.far = 0; return; }
@@ -164,6 +216,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const rotQ = matchMedia('(orientation: portrait) and (pointer: coarse)');
   let last = performance.now(), fpsAcc = 0, fpsN = 0;
   const loop = () => {
+    if (contextLost) return;
     const now = performance.now(), wall = Math.min(0.1, (now - last) / 1000); last = now;
     fpsAcc += wall; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
     const held = rotQ.matches || document.hidden;               // phone held upright, or the tab is hidden: freeze the game
@@ -187,6 +240,17 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       if (window.AUDIO) try { AUDIO.update(play); } catch (e) { if (!window.__audioErr) { window.__audioErr = e; console.error(e); } }
       if (now - lastPersist > 4000) { lastPersist = now; persist(); }
     } else SCENE.state = null;
+    const loc = play?.loc || 'farm', next = play?.travel?.to;
+    if (!art.ready(loc, next)) {
+      persist();
+      prepare(loc, next).then(() => {
+        if (contextLost) return;
+        if (play) status.style.opacity = 0;
+        last = performance.now();
+        requestAnimationFrame(loop);
+      });
+      return;
+    }
     try { if (DOLL) SCENE.dollLab(performance.now() / 1000, DOLL); else SCENE.render(simT); } catch (e) { if (!window.__renderErr) { window.__renderErr = e; console.error(e); } }   // log once, keep the loop alive
     if (!STATIC) dev.style.display = (paused || speed !== 1 || q.has('dev')) ? 'block' : 'none';   // debug line only when paused / slowed or with ?dev
     if (!STATIC) dev.textContent = `LIVE  ${play ? 'play' : 'demo'}  ${paused ? 'PAUSED' : speed + '×'}  ${fps.toFixed(0)} fps   P pause  [ ] speed  . step  Esc demo  R restart`;
@@ -207,6 +271,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     }
     setTimeout(poll, 700);
   };
+  WATCH.push('textures.js');
   poll();
 })().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="color:#f88;position:absolute;top:0;left:0;background:#000c;padding:12px;font:13px monospace;white-space:pre-wrap">' + e.stack + '</pre>');
   const f = ['scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'index.html'], st = {};               // keep polling: fixing the error reloads by itself

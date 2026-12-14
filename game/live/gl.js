@@ -19,15 +19,19 @@
   G.load = (name, url, { repeat = false, nearest = false } = {}) => new Promise((res, rej) => {
     const im = new Image(); if (/^https?:/.test(url)) im.crossOrigin = 'anonymous';   // images from another host (a preview link)
     im.onload = () => {
-      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
-      if (!nearest) gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
-      const wr = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr);
-      texs[name] = { t, w: im.width, h: im.height, im }; res(texs[name]);   // im: kept for shadows made from the silhouette (scene.js)
+      const t = gl.createTexture();
+      if (!t) return rej(new Error('Cannot allocate texture ' + name));
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+        if (!nearest) gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+        const wr = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr);
+        texs[name] = { t, w: im.width, h: im.height, im }; res(texs[name]);   // im: kept for shadows made from the silhouette (scene.js)
+      } catch (e) { gl.deleteTexture(t); rej(e); }
     };
     im.onerror = () => rej(new Error('failed to load ' + url)); im.src = url;
   });
@@ -38,6 +42,11 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return (texs[name] = { t, w: cv.width, h: cv.height });
+  };
+  G.release = n => {
+    if (!texs[n]) return;
+    gl.deleteTexture(texs[n].t);
+    delete texs[n];
   };
   G.tex = (n) => { const t = texs[n]; if (!t) throw new Error('no texture ' + n); return t; };
 
@@ -114,8 +123,13 @@ vec2 scr(vec2 px){ return vec2(px.x / u_res.x, 1.0 - px.y / u_res.y); }   // scr
     else if (u.type === T.INT) gl.uniform1i(u.l, v);
   };
   G.draw = (P, U, xf, flip = [0, 0]) => {
-    gl.useProgram(P.p); unit = 0;
     const res = cur ? [cur.vw, cur.vh] : [G.W, G.H];
+    // The vertex shader maps the unit square with this affine matrix. Reject
+    // only quads entirely outside the current target, including rotated rigs.
+    const x = xf[6], y = xf[7], a = xf[0], b = xf[1], c = xf[3], d = xf[4];
+    if (x + Math.max(0, a) + Math.max(0, c) < -1 || x + Math.min(0, a) + Math.min(0, c) > res[0] + 1 ||
+        y + Math.max(0, b) + Math.max(0, d) < -1 || y + Math.min(0, b) + Math.min(0, d) > res[1] + 1) return;
+    gl.useProgram(P.p); unit = 0;
     setU(P, 'u_res', res); setU(P, 'u_xf', xf); setU(P, 'u_flip', flip);
     for (const k in U) setU(P, k, U[k]);
     gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);

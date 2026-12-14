@@ -261,6 +261,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
      that column's ground line (the sprite's bottom contour) up and to the right, flattened, plus a dark contact band along the
      contour itself, so the thing sits on the ground instead of hovering over a round blob. Built once per sprite (and mirror). */
   const SHC = {}, SH_NH = 64, SH_X = 0.55, SH_Y = 0.3, SH_PAD = 8;
+  S.releaseArt = n => {
+    for (const key of [n, n + '~f']) {
+      if (SHC[key]) G.release(SHC[key].n);
+      delete SHC[key];
+    }
+    G.release(n);
+  };
   const blur = (D, w, h, r) => { const T = new Float32Array(D.length);
     for (let y = 0; y < h; y++) { let s = 0; for (let x = -r; x <= r; x++) s += D[y * w + Math.max(0, Math.min(w - 1, x))];
       for (let x = 0; x < w; x++) { T[y * w + x] = s / (2 * r + 1); s += D[y * w + Math.min(w - 1, x + r + 1)] - D[y * w + Math.max(0, x - r)]; } }
