@@ -316,7 +316,7 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
     const order = []; for (let k = 0; k < K; k++) order.push(k); order.sort((a, b) => ctr(a) - ctr(b));   // back to front
     for (const k of order) { if (k / K < from) continue; const a = st.bot + st.dir * st.n * k / K, b = st.bot + st.dir * st.n * (k + 1) / K, lo = Math.min(a, b), hi = Math.max(a, b);
       const r = st.ax === 'p' ? { p0: lo, p1: hi, q0: st.q0 + 0.05, q1: st.q1 - 0.05 } : { q0: lo, q1: hi, p0: st.p0 + 0.05, p1: st.p1 - 0.05 };
-      box(Hs, r, z0 + FH * k / K, z0 + FH * (k + 1) / K, shade(WD, 1.05), shade(WD, 0.72), shade(WD, 0.85)); }
+      box(Hs, r, z0 + FH * from, z0 + FH * (k + 1) / K, shade(WD, 1.05), shade(WD, 0.72), shade(WD, 0.85)); }
     if (!from) for (const rl of st.rail) { const c = st.ax === 'p' ? (rl.q0 + rl.q1) / 2 : (rl.p0 + rl.p1) / 2, pt = (a, z) => st.ax === 'p' ? S2(Hs, a, c, z) : S2(Hs, c, a, z);
       for (let k = 0; k <= st.n; k++) { const a = st.bot + st.dir * k, P0 = pt(a, z0 + FH * k / st.n), P1 = pt(a, z0 + FH * k / st.n + 90); flat([0.4, 0.27, 0.17], P1, [P1[0] + 6, P1[1]], P0); }
       const A0 = pt(st.bot, z0 + 90), A1 = pt(st.top, z0 + FH + 90); flat([0.36, 0.24, 0.15], A0, A1, [A0[0], A0[1] + 8]); } }
@@ -327,7 +327,10 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
     for (let k = 0; k < K; k++) { const a = st.bot + st.dir * st.n * k / K, b = st.bot + st.dir * st.n * (k + 1) / K, lo = Math.min(a, b), hi = Math.max(a, b);
       const r = st.ax === 'p' ? { p0: lo, p1: hi, q0: st.q0 + 0.05, q1: st.q1 - 0.05 } : { q0: lo, q1: hi, p0: st.p0 + 0.05, p1: st.p1 - 0.05 };
       const back = Math.min(...[[r.p0, r.q0], [r.p1, r.q0], [r.p0, r.q1], [r.p1, r.q1]].map(([p, q]) => Hs.W(p, q)[1]));
-      Y.push([back - 0.5, () => box(Hs, r, z0 + FH * k / K, z0 + FH * (k + 1) / K, shade(WD, 1.05), shade(WD, 0.72), shade(WD, 0.85))]); }
+      Y.push([back - 0.5, () => { const zt = z0 + FH * (k + 1) / K; box(Hs, r, z0, zt, shade(WD, 1.05), shade(WD, 0.72), shade(WD, 0.85));   // solid down to the floor: a staircase, not floating treads
+        const qs = Hs.vq >= 0 ? r.q1 : r.q0, ps = Hs.vp >= 0 ? r.p1 : r.p0, NS = shade(WD, 0.45);   // the nosing of each tread on the faces the camera sees
+        if (Hs.vq) flat(NS, S2(Hs, r.p0, qs, zt), S2(Hs, r.p1, qs, zt), S2(Hs, r.p0, qs, zt - 4));
+        if (Hs.vp) flat(shade(NS, 0.9), S2(Hs, ps, r.q0, zt), S2(Hs, ps, r.q1, zt), S2(Hs, ps, r.q0, zt - 4)); }]); }
     for (const rl of st.rail) { const c = st.ax === 'p' ? (rl.q0 + rl.q1) / 2 : (rl.p0 + rl.p1) / 2, gp = (a) => st.ax === 'p' ? [a, c] : [c, a], pt = (a, z) => S2(Hs, ...gp(a), z);
       for (let k = 0; k <= st.n; k++) { const a = st.bot + st.dir * k, a1 = st.bot + st.dir * Math.min(st.n, k + 1), ym = (Hs.W(...gp(a))[1] + Hs.W(...gp(a1))[1]) / 2;
         Y.push([ym + 0.2, () => { const P0 = pt(a, z0 + FH * k / st.n), P1 = pt(a, z0 + FH * k / st.n + 90); flat([0.4, 0.27, 0.17], P1, [P1[0] + 6, P1[1]], P0);
