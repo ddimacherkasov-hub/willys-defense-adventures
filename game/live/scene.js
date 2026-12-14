@@ -632,8 +632,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
             L.rrect(sx(p.x) - 77, sy(p.y) + 45, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
     /* build menu placement (willy.md §13p): the building's ghost, green where it fits, red where it does not */
     if (FARM && ST.place) { const pl = ST.place, hh = BH[pl.id] || 300, w = L.hsz(pl.id, hh), col = pl.ok ? [0.55, 1, 0.5] : [1, 0.42, 0.36];
-      Y.push([pl.y - 90, () => { L.shadow(sx(pl.x), sy(pl.y + 25), w * 0.46, w * 0.15, 0.3); L.ring(sx(pl.x), sy(pl.y + 20), w * 0.5, w * 0.17, col, 0.9, 0.05); }]);
-      Y.push([pl.y + 30, () => base(pl.id, pl.x, pl.y + 30, hh, { u: { alpha: 0.72 + 0.08 * Math.sin(t * 5), tint: [col[0], col[1], col[2], 0.6] } })]); }
+      /* drawn after the whole world (game critic r3): a red ghost behind the house was lost, and only the text said why */
+      Y.push([1e9, () => { L.shadow(sx(pl.x), sy(pl.y + 25), w * 0.46, w * 0.15, 0.3); L.ring(sx(pl.x), sy(pl.y + 20), w * 0.5, w * 0.17, col, 0.9, 0.05); }]);
+      Y.push([1e9 + 1, () => base(pl.id, pl.x, pl.y + 30, hh, { u: { alpha: 0.72 + 0.08 * Math.sin(t * 5), tint: [col[0], col[1], col[2], pl.ok ? 0.6 : 0.8] } })]); }
     // the cornfield (willy.md §13p): tall stalks sway; whoever walks in them is hidden, the hero's own clump turns see-through
     if (V.CORN) V.CORN.forEach(([x, y, k], i) => { if (!on(x, y, 300)) return; const h = 250 * k, dx = Math.abs(ST.x - x), dy = y - ST.y;
       const al = dx < 160 && dy > -20 && dy < h * 0.95 ? 0.25 + 0.75 * Math.min(1, Math.max(0, (dx - 50) / 110)) : 1;   // every clump in front of the hero thins out around him (willy.md §13ac)

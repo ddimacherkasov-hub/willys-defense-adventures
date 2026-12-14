@@ -831,6 +831,16 @@
         if (Q2 ? near(P2, Q2, 50) : pd(P2, q.x, q.y) < RR(q) + 30) return false; } }
     for (const q of V.PLOTS) if (q.id !== id && (S.built[q.id] || (S.buildT || []).some((bb) => bb.id === q.id))) { const Q2 = foot2(q.id, q.x, q.y); if (Q2 && pd(Q2, x, y) < R + 30) return false; }   // a neighbour's level-2 room
     return (V.BLDS || []).every((g) => Math.hypot((g.L[0] + g.R[0]) / 2 - x, (g.F[1] + g.B[1]) / 2 - y) > R + 260); };
+  /* a finger that lands on a HUD button or in an open menu is a tap, not the floating stick (index.html; game critic r3: BUILD, EDIT,
+     LV and TASKS on the left half failed to real taps) */
+  /* after UPGRADE / TURN: Willy and the dog stand in front of the new home's porch (not under it: the porch is drawn over the door step) —
+     190 px out from the door along its outward normal, nudged off any solid (game critic r3) */
+  const outFront = (S, g) => { const nx = (g.out[0] - g.door[0]) / 70, ny = (g.out[1] - g.door[1]) / 70;
+    for (const k of [190, 160, 130, 100, 70]) { const o = { x: g.door[0] + nx * k, y: g.door[1] + ny * k }; collide(o, 24); if (inBld(o.x, o.y) < 0) { S.x = o.x; S.y = o.y; break; } }
+    S.vx = S.vy = 0; if (S.dog) { const d = { x: S.x + 70, y: S.y + 25 }; collide(d, 20); S.dog.x = d.x; S.dog.y = d.y; } };
+  const hudHit = (S, x, y) => { if (!S) return false; if (S.menu || S.mapOpen || S.brief || S.edit) return true;
+    const near = (b) => Math.hypot(x - b.x, y - b.y) < b.hit; if ((S.loc === 'farm' && near(BUILD_BTN)) || (S.dev && near(EDIT_BTN)) || near(LV_BTN)) return true;
+    return Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2; };
   /* ---- equipment (willy.md §13w): worn slots, a pocket of 3, a chest of 12 at the base ---- */
   const GEAR_BTN = { x: VIEW.W - 285, y: 380, r: 52, hit: 70 };
   const GEAR_UI = (() => { const W2 = VIEW.W / 2, worn = {}, pocket = [], stash = [];
@@ -1046,7 +1056,7 @@
         if (tapped(inp, CANCEL_BTN) || inp.menuKey) S.place = null;
         else if ((tapped(inp, PLACE_BTN) || inp.slot === 5) && pl.ok && canPay(baseHave(S), p.cost) && !(S.buildT || []).length) {
           payBase(S, p.cost); S.plotPos = Object.assign({}, S.plotPos, { [p.id]: [Math.round(pl.x), Math.round(pl.y)] }); p.x = Math.round(pl.x); p.y = Math.round(pl.y);
-          S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); S.place = null; } } }
+          S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); S.place = null; S.camHold = { x: p.x, y: p.y, t1: t + 1.6 }; } } }
     if (placing) inp = { jx: 0, jy: 0 };
     const fire = !down && !((S.floor || 1) > 1 || S.climb) && firePressed(inp); S.firing = fire ? 1 : 0;
     // quick slots and reload: a tap on the button, or keys 1 medkit, 2 food, 3 reload
@@ -1228,10 +1238,10 @@
       if (!S.ctx && hstep && S.clearT >= 0 && nearP(hstep[0], hstep[1], 190) && inBld(S.x, S.y) < 0 && !(t - (S.upT ?? -9) < 2.5)) {   // at Willy's door: UPGRADE BASE, TURN the house (willy.md §13yb)
         if (S.baseLv < K.BASE.maxLv) S.ctx = { k: 'upgrade', ok: canPay(baseHave(S), baseCost(S.baseLv)), cost: baseCost(S.baseLv), turn: hturn ? 1 : 0 }; else if (hturn) S.ctx = { k: 'hturn' };
         if (S.ctx && hturn && (S.ctx.k === 'hturn' ? act1 : act2)) { S.rot = S.rot || {}; S.rot.home = VIEWS[(VIEWS.indexOf(homeRot(S)) + 1) % VIEWS.length]; syncDyn(S, LV.PLOTS);
-          const ng = BGEO.find((g) => g.home); if (ng) { S.x = ng.out[0]; S.y = ng.out[1]; if (S.dog) { S.dog.x = ng.out[0] + 60; S.dog.y = ng.out[1] + 30; } }   // out by the new door
+          const ng = BGEO.find((g) => g.home); if (ng) outFront(S, ng);   // out by the new door, in front of its porch
           S.ev.push({ k: 'hturn', t, x: S.x, y: S.y - 160, rot: S.rot.home }); }
-        else if (S.ctx && S.ctx.k === 'upgrade' && act1) { if (S.ctx.ok) { payBase(S, baseCost(S.baseLv)); S.baseLv++; S.ev.push({ k: 'baseup', t, x: hstep[0] + 150, y: hstep[1] - 420, lv: S.baseLv });
-          syncDyn(S, LV.PLOTS); S.upT = t; /* the new house has a new door: out in front of it, not in its walls */ const ng = BGEO.find((g) => g.home); if (ng) { S.x = ng.out[0]; S.y = ng.out[1] + 30; if (S.dog) { S.dog.x = ng.out[0] + 70; S.dog.y = ng.out[1] + 50; } } } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
+        else if (S.ctx && S.ctx.k === 'upgrade' && act1) { if (S.ctx.ok) { payBase(S, baseCost(S.baseLv)); S.baseLv++;
+          syncDyn(S, LV.PLOTS); S.upT = t; /* the new house has a new door: out in front of it, not in its walls */ const ng = BGEO.find((g) => g.home); if (ng) outFront(S, ng); S.ev.push({ k: 'baseup', t, x: S.x, y: S.y - 300, lv: S.baseLv }); } /* the banner over Willy, mid-screen (not under the HUD) */ else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
       if (!S.ctx && S.loc === 'farm' && S.clearT >= 0) { let best = null;   // CLEAR clutter at the base: bushes, crates, junk (willy.md §13o)
         for (const i of V.CLEAN) { if ((S.clean || {})[i] || !V.DECOR[i][0]) continue; const [n, x, y] = V.DECOR[i], r = n[0] === 'j' ? 80 : 130, d = Math.hypot(S.x - x, (S.y - y) * 1.2); if (d < r && (!best || d < best.d)) best = { i, d }; }
         if (best) { const [n, x, y] = V.DECOR[best.i], g = CLEAN_GIVES[n]; S.ctx = { k: 'clean', i: best.i, n, x, y, give: g || null };
@@ -1398,7 +1408,8 @@
         D.stk = 0; D.sx0 = D.x; D.sy0 = D.y; } }
     // ---- camera: follow with look-ahead, clamped to the world ----
     if (S.place) S.ctx = null;   // no context buttons while placing a building
-    const fx = S.place ? (S.x + S.place.x * 2) / 3 : S.x, fy = S.place ? (S.y + S.place.y * 2) / 3 - 80 : S.y - (S.lift || 0);   // placing: look at the ghost
+    const ch = S.camHold && t < S.camHold.t1 ? S.camHold : null;   // just PLACEd: the camera stays on the new site for a moment (game critic r3)
+    const fx = S.place ? (S.x + S.place.x * 2) / 3 : ch ? (S.x + ch.x * 2) / 3 : S.x, fy = S.place ? (S.y + S.place.y * 2) / 3 - 80 : ch ? (S.y + ch.y * 2) / 3 - 80 : S.y - (S.lift || 0);   // placing: look at the ghost
     const WW = LV.WORLD, tgx = Math.max(WW.x0, Math.min(WW.x1 - VIEW.W, fx - VIEW.W / 2 + S.vx * 0.35));
     const tgy = Math.max(WW.y0 - (S.lift || 0), Math.min(WW.y1 - VIEW.H, fy - VIEW.H / 2 + S.vy * 0.3));
     if (S.place && S.place.dr) { const ex = S.place.ex || [0, 0];   // dragging the ghost: the camera holds still (the ghost stays under the finger); a finger at the screen edge pans it
@@ -1427,6 +1438,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, hudHit, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

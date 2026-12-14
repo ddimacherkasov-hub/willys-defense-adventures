@@ -116,7 +116,8 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     if (window.AUDIO) AUDIO.unlock();
     if (!play) startPlay(false);
     if (dragOn() && drag.id === null) { toView(e); drag.id = e.pointerId; drag.y = drag.y0 = ptr.y; drag.far = 0; return; }
-    if (e.pointerType === 'touch' && joy.id === null && e.clientX < innerWidth * 0.5 && !(play && play.edit)) {   // (the editor: every finger drags)   // left half: stick; right half: buttons (taps)
+    toView(e); const onHud = play && SIM.hudHit && SIM.hudHit(play, ptr.x, ptr.y);   // a button or an open menu under the finger: a tap, not the stick
+    if (e.pointerType === 'touch' && joy.id === null && e.clientX < innerWidth * 0.5 && !(play && play.edit) && !onHud) {   // (the editor: every finger drags)   // left half: stick; right half: buttons (taps)
       joy.id = e.pointerId; joy.x0 = e.clientX; joy.y0 = e.clientY; joy.jx = joy.jy = 0; joy.t0 = performance.now(); joy.far = 0;
       jPlace(jEl, e.clientX, e.clientY); jPlace(kEl, e.clientX, e.clientY); jShow(1); toView(e); return; }
     toView(e); ptr.down = 1; ptr.click = 1; ptr.cx = ptr.x; ptr.cy = ptr.y; fingers.set(e.pointerId, [ptr.x, ptr.y]); });
