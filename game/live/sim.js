@@ -35,9 +35,10 @@
   // small buttons around FIRE (willy.md §4 HUD): reload (with the ammo count), medkit and food quick slots
   const BTN = { reload: { x: VIEW.W - 505, y: VIEW.H - 125, r: 74, hit: 96 }, band: { x: VIEW.W - 605, y: VIEW.H - 600, r: 62, hit: 80 }, med: { x: VIEW.W - 420, y: VIEW.H - 560, r: 70, hit: 92 },
     food: { x: VIEW.W - 235, y: VIEW.H - 500, r: 70, hit: 92 }, swap: { x: VIEW.W - 470, y: VIEW.H - 345, r: 70, hit: 92 },
-    act1: { x: VIEW.W / 2 + 60, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act2: { x: VIEW.W / 2 + 250, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act3: { x: VIEW.W / 2 + 155, y: VIEW.H / 2 - 130, r: 66, hit: 78 } };   // context buttons: MAP / BUILD / SHELLS / REPAIR
+    act1: { x: VIEW.W / 2 + 60, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act2: { x: VIEW.W / 2 + 250, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act3: { x: VIEW.W / 2 + 155, y: VIEW.H / 2 - 130, r: 66, hit: 78 },
+    throw: { x: VIEW.W - 660, y: VIEW.H - 300, r: 66, hit: 86 }, tnext: { x: VIEW.W - 730, y: VIEW.H - 372, r: 34, hit: 46 } };   // THROW and the next-kind arrow (willy.md §13y)   // context buttons: MAP / BUILD / SHELLS / REPAIR
   const onBtn = (b, x, y) => Math.hypot(x - b.x, y - b.y) < b.hit;
-  const inSmall = (x, y) => onBtn(BUILD_BTN, x, y) || onBtn(PLACE_BTN, x, y) || onBtn(CANCEL_BTN, x, y) || onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.band, x, y) || onBtn(BTN.food, x, y) || onBtn(BTN.swap, x, y) || onBtn(BTN.act1, x, y) || onBtn(BTN.act2, x, y) || onBtn(PAUSE_BTN, x, y) || onBtn(LV_BTN, x, y) || onBtn(BAG_BTN, x, y) || (Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2);
+  const inSmall = (x, y) => onBtn(BUILD_BTN, x, y) || onBtn(PLACE_BTN, x, y) || onBtn(CANCEL_BTN, x, y) || onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.band, x, y) || onBtn(BTN.food, x, y) || onBtn(BTN.swap, x, y) || onBtn(BTN.throw, x, y) || onBtn(BTN.tnext, x, y) || onBtn(BTN.act1, x, y) || onBtn(BTN.act2, x, y) || onBtn(PAUSE_BTN, x, y) || onBtn(LV_BTN, x, y) || onBtn(BAG_BTN, x, y) || (Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2);
   const tapped = (inp, b) => !!inp.click && onBtn(b, inp.cx ?? inp.px ?? -1e4, inp.cy ?? inp.py ?? -1e4);
   const HINT = (typeof T === 'function') ? T('hint') : 'WASD move, Space fire';
 
@@ -97,8 +98,9 @@
   // raid loot (willy.md §13j): containers, drop tables, location focus — data and pure functions in live/loot.js
   const LOOT = root.LOOT || (typeof require === 'function' ? (() => { try { return require('./loot.js'); } catch (e) { return null; } })() : null);
   // zombie types (willy.md §6, §13j step 6a): numbers per type, strength per tier, the type mix of a location — data in live/zombies.js
+  const THR = root.THROW || (typeof require === 'function' ? (() => { try { return require('./throw.js'); } catch (e) { return null; } })() : null);   // throwables (willy.md §13y)
   const GEAR = root.GEAR || (typeof require === 'function' ? (() => { try { return require('./gear.js'); } catch (e) { return null; } })() : null);   // equipment (willy.md §13w)
-  const HOUSE = root.HOUSE || (typeof require === 'function' ? (() => { try { return require('./house.js'); } catch (e) { return null; } })() : null);   // houses from a plan of cells (willy.md §13y)
+  const HOUSE = root.HOUSE || (typeof require === 'function' ? (() => { try { return require('./house.js'); } catch (e) { return null; } })() : null);   // houses from a plan of cells (willy.md §13ya)
   const ZT = root.ZTYPES || (typeof require === 'function' ? (() => { try { return require('./zombies.js'); } catch (e) { return null; } })() : null);
   const ztT = (t) => (ZT && ZT.T[t || 'shambler']) || K.Z, zmul = () => (ZT ? ZT.mul(LV.tier) : { hp: 1, dmg: 1 });
   const mkLevel = (d) => { const V = Object.assign({ name: String(d.id || '').toUpperCase(), BARN: null, BALES: [], TRACTOR: [], ROCKS: [], TREES: [], GAS: [], ZONES: [], DIRT: [],
@@ -111,7 +113,7 @@
       ...V.DECOR.filter((e) => !e[5] && BLOCK[e[0]]).map(([n, x, y]) => ({ x, y: y - 8, r: BLOCK[n] }))];
     if (V.TRUCK) { const [tx, ty] = V.TRUCK, f = 1;   /* the truck's ground footprint, as a convex polygon */
       let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); V.SOLIDS.push({ poly: P }); V.truckFlip = f < 0 ? 1 : 0; }
-    if (V.HOUSES && HOUSE) { V.CONT = [...V.CONT]; HOUSE.attach(V); }   // walls, furniture, searchable furniture as containers, the way through the doors (willy.md §13y)
+    if (V.HOUSES && HOUSE) { V.CONT = [...V.CONT]; HOUSE.attach(V); }   // walls, furniture, searchable furniture as containers, the way through the doors (willy.md §13ya)
     return V; };
   /* the base fence (willy.md §13m): sections on the north, east and south sides of x 40…1800, y 300…1640, two open gaps */
   const FENCE = (() => { const out = [], run = (ax, ay, bx, by, n) => { for (let i = 0; i < n; i++) out.push({ a: [ax + (bx - ax) * i / n, ay + (by - ay) * i / n], b: [ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n] }); };
@@ -196,7 +198,7 @@
   const wallHit = (g, x1, y1, x2, y2) => g.walls.some(([a, b]) => segHit(a[0], a[1], b[0], b[1], x1, y1, x2, y2));
   const wallBetween = (S, x1, y1, x2, y2, f) => S.loc === 'farm' ? BGEO.some((g) => wallHit(g, x1, y1, x2, y2)) : !!(HOUSE && LOCS[S.loc] && LOCS[S.loc].HOUSES && HOUSE.blocked(LOCS[S.loc], x1, y1, x2, y2, f || S.fl || 1));
   /* where a walker at x,y heads for, to reach gx,gy: straight there, or the next step round a building and through its door */
-  const via = (S, x, y, gx, gy, f, gf) => { if (S.loc !== 'farm') { const V = LOCS[S.loc], w = HOUSE && V && V.HNAV ? HOUSE.via(V, x, y, gx, gy, f || 1, gf || 1) : null; return w || [gx, gy]; }   // houses: through the doors (willy.md §13y)
+  const via = (S, x, y, gx, gy, f, gf) => { if (S.loc !== 'farm') { const V = LOCS[S.loc], w = HOUSE && V && V.HNAV ? HOUSE.via(V, x, y, gx, gy, f || 1, gf || 1) : null; return w || [gx, gy]; }   // houses: through the doors (willy.md §13ya)
     if (!wallBetween(S, x, y, gx, gy)) return [gx, gy];
     const bi = inBld(x, y); if (bi >= 0) { const g = BGEO[bi]; return Math.hypot(x - g.door[0], y - g.door[1]) > 45 && !wallHit(g, x, y, g.door[0], g.door[1]) ? g.door : g.out; }   // inside: out by the door
     const tb = inBld(gx, gy); const g = tb >= 0 ? BGEO[tb] : BGEO.find((q) => wallHit(q, x, y, gx, gy));
@@ -344,12 +346,12 @@
       if (st.from + 1 === f) { const d = Math.hypot(S.x - st.top[0], S.y - st.top[1]);
         if (d < 34 && !S.stairLock) { S.climb = { t0: t, dur: 1.0, a: [S.x, S.y], b: [st.foot[0] - u[0] * 45, st.foot[1] - u[1] * 45], l0: g.LF[f], l1: g.LF[f - 1], f1: f - 1, lock: st.foot }; S.ev.push({ k: 'stairs', t, x: S.x, y: S.y }); return; } } }
   };
-  const collide = (o, r0, ally) => { let r = r0; for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue; if (s.fl && s.fl !== (o.fl || 1)) continue;   // gates open for the hero and the dog; a house's floors (§13y)
+  const collide = (o, r0, ally) => { let r = r0; for (const s of EXTRA.length ? LV.SOLIDS.concat(EXTRA) : LV.SOLIDS) { if (s.di != null && GONE && GONE[s.di] && LV === FARM) continue; if (ally && s.gate) continue; if (s.fl && s.fl !== (o.fl || 1)) continue;   // gates open for the hero and the dog; a house's floors (§13ya)
     if (s.poly) { const r = r0;
       const bb = s.bb || (s.bb = s.poly.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]));
       if (o.x < bb[0] - r || o.x > bb[2] + r || o.y < bb[1] - r || o.y > bb[3] + r) continue;   // far off: skip
       const ky = s.house ? 2 : 1, P = ky === 1 ? s.poly : (s.polyG || (s.polyG = s.poly.map(([x, y]) => [x, y * ky]))), n = P.length, oy = o.y * ky; let inside = true, best = null;   // convex polygon: push out to the nearest edge (+ r)
-      // a house's walls and furniture: on the true ground (y × 2, the view squashes it), so a room is as roomy at any angle (§13y)
+      // a house's walls and furniture: on the true ground (y × 2, the view squashes it), so a room is as roomy at any angle (§13ya)
       for (let i = 0; i < n; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % n], ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
         const u = Math.max(0, Math.min(1, ((o.x - ax) * ex + (oy - ay) * ey) / L2)), qx = ax + ex * u, qy = ay + ey * u, d = Math.hypot(o.x - qx, oy - qy);
         if ((ex * (oy - ay) - ey * (o.x - ax)) > 0) inside = false;
@@ -382,7 +384,7 @@
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
       ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
       z: V.ZS.map(mkZ),
-      b: [], loot: [], lid: 0, gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V), trip: 0, swC: -1, spit: [], clouds: [],
+      b: [], loot: [], lid: 0, gas: V.GAS.map(() => -1), splats: [], cont: mkCont(V), trip: 0, swC: -1, spit: [], clouds: [], thr: {}, thrSel: 'grenade', thrown: [], pools: [],
       dog: { x: START[0] - 90, y: START[1] + 40, vx: 0, vy: 0, m: 'follow', tgt: -1, face: 1, dist: 0, barkT: -9 },
       rules: {}, rule: null };
   }
@@ -391,7 +393,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -467,7 +469,8 @@
     pay(S.store, c.ucost); S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: K.UPG.time, up: c.lv + 1 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); };
   const say = (S, t, who, key) => { S.lines = S.lines.filter((l) => l.who !== who); S.lines.push({ who, key, t }); S.ev.push({ k: 'say', t, who, key, x: S.x, y: S.y }); };
   function hurtZ(S, z, dmg, dx, dy, kb, t, crit) {
-    if (!alive(z) || hidden(z)) return; if (crit) { dmg *= 2; S.ev.push({ k: 'crit', t, x: z.x, y: z.y - 120 }); } z.hp -= dmg; z.hitT = t; const d = Math.hypot(dx, dy) || 1, kz = z.boss ? 0.15 : 1; z.kx += dx / d * kb * kz; z.ky += dy / d * kb * kz;
+    if (!alive(z) || hidden(z)) return; if (z.meltT > t && THR) dmg *= 1 + THR.T.acid.melt;   // eaten by acid: takes more from everything (willy.md §13y)
+    if (crit) { dmg *= 2; S.ev.push({ k: 'crit', t, x: z.x, y: z.y - 120 }); } z.hp -= dmg; z.hitT = t; const d = Math.hypot(dx, dy) || 1, kz = z.boss ? 0.15 : 1; z.kx += dx / d * kb * kz; z.ky += dy / d * kb * kz;
     if (z.m === 'windup' && !z.boss) { z.m = 'chase'; z.t0 = t; }                        // a hit interrupts the swing (not a boss's)
     if (z.boss && z.m === 'idle') { z.m = 'chase'; z.t0 = t; z.gcd = t + 0.6; S.ev.push({ k: 'bossup', t, x: z.x, y: z.y - 160, i: z.i }); }   // shot from afar: it comes
     S.ev.push({ k: 'hit', t, x: z.x, y: z.y - 60, dx: dx / d, dy: dy / d });
@@ -484,11 +487,34 @@
       if (h1(z.i * 3.7 + salt + 0.5) < K.HERO.per.luckMat * stat(S, 'luck')) drops.push(MATS[Math.floor(h1(z.i * 5.9 + salt) * 4)]);   // Luck: a bonus material
       drops.forEach((k) => { const m = MATS.includes(k), a = h1(z.i + (m ? 7.7 : 4.4)) * 6.283;
         S.loot.push(landOut({ id: S.lid++, k, x: z.x, y: z.y, x1: z.x + Math.cos(a) * (m ? 64 : 60), y1: z.y + Math.sin(a) * (m ? 38 : 36), t0: t, got: -1, by: 0 })); });
+      if (THR && THR.WEIGHTS[S.loc]) { const shooter = !!ztT(z.t).shoot;   // a throwable now and then; the guard's grenade (willy.md §13y)
+        if (h1(z.i * 8.3 + salt + 0.27) < (shooter ? THR.SHOOTER : THR.ZOMBIE)) dropThr(S, z.x, z.y, t, shooter ? 'grenade' : THR.pick(S.loc, h1(z.i * 4.1 + salt + 0.61)), z.i * 2.3); }
       for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push(landOut({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 })); }
       showRule(S, 'rule3', t, S.x, S.y + 200); }   // under the hero's feet, never across him
   }
-  const take = (S, l) => { const n = l.n || 1; if (l.k === 'gear') { (S.pocket = S.pocket || []).push(l.item); return; } if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
+  const take = (S, l) => { const n = l.n || 1; if (l.k === 'gear') { (S.pocket = S.pocket || []).push(l.item); return; }
+    if (l.k === 'thr') { S.thr = S.thr || {}; S.thr[l.tk] = Math.min(THR.T[l.tk].max, (S.thr[l.tk] || 0) + 1); if (!(S.thr[S.thrSel] > 0)) S.thrSel = l.tk; return; } if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
     else if (MATS.includes(l.k)) S.bag[l.k] += Math.min(n, bagRoom(S, l.k)); else { S.coins += n; if (h1(l.id * 1.37 + 0.3) < K.HERO.per.luck * stat(S, 'luck') * n) S.coins++; } };   // Luck: sometimes a coin more
+  /* the fog of war (willy.md §13z): raid maps open where the hero has been. A bit per 100 px cell, rows of 32-bit words */
+  const FOG = { cell: 100, rx: 900, ry: 560 };
+  const fogDims = (V) => { const W = V.WORLD; return { cols: Math.ceil((W.x1 - W.x0) / FOG.cell), rows: Math.ceil((W.y1 - W.y0) / FOG.cell) }; };
+  const fogOn = (V) => !(V.home || V === FARM);
+  function fogStep(S) { if (!fogOn(LV)) return; const W = LV.WORLD, c = Math.floor((S.x - W.x0) / FOG.cell), r = Math.floor((S.y - W.y0) / FOG.cell), key = c + ',' + r;
+    S.fog = S.fog || {}; const { cols, rows } = fogDims(LV), wpr = Math.ceil(cols / 32); let F = S.fog[S.loc];
+    if (!F || F.length !== wpr * rows) { F = S.fog[S.loc] = new Array(wpr * rows).fill(0); S.fogK = null; }
+    if (S.fogK === key) return; S.fogK = key;
+    const cr = Math.ceil(FOG.rx / FOG.cell), rr = Math.ceil(FOG.ry / FOG.cell);
+    for (let j = Math.max(0, r - rr); j <= Math.min(rows - 1, r + rr); j++) for (let i = Math.max(0, c - cr); i <= Math.min(cols - 1, c + cr); i++) {
+      const dx = (i + 0.5) * FOG.cell + W.x0 - S.x, dy = (j + 0.5) * FOG.cell + W.y0 - S.y; if ((dx / FOG.rx) ** 2 + (dy / FOG.ry) ** 2 > 1) continue;
+      F[j * wpr + (i >> 5)] |= 1 << (i & 31); } }
+  /* is the world point x, y explored on this location's map? */
+  const fogSeen = (S, loc, x, y) => { const V = LOCS[loc]; if (!V || !fogOn(V)) return true; const F = (S.fog || {})[loc]; if (!F) return false;
+    const W = V.WORLD, { cols } = fogDims(V), wpr = Math.ceil(cols / 32), i = Math.floor((x - W.x0) / FOG.cell), j = Math.floor((y - W.y0) / FOG.cell);
+    if (i < 0 || j < 0 || i >= cols) return false; return !!(F[j * wpr + (i >> 5)] & (1 << (i & 31))); };
+  /* throwables (willy.md §13y): one on the ground; room on the belt for one more of a kind */
+  const thrRoom = (S, k) => THR && THR.T[k] ? THR.T[k].max - ((S.thr || {})[k] || 0) : 0;
+  const dropThr = (S, x, y, t, k, seed) => { if (!k) return; const a = h1(seed * 1.7 + 0.43) * 6.283, d = 60 + 40 * h1(seed + 0.9);
+    S.loot.push(landOut({ id: S.lid++, k: 'thr', tk: k, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 })); };
   /* containers (willy.md §13j): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
   /* raid loot never lands inside a building or a prop (willy.md §13j плейтест): pushed out like the hero, kept on the map */
   const landOut = (l) => { if (LV === FARM) return l; const o = { x: l.x1, y: l.y1 }; collide(o, 18); collide(o, 18); const W = LV.WORLD;
@@ -501,6 +527,8 @@
       for (let j = 0; j < pieces; j++, p++) { const fu = CT(type).furn, a = fu ? Math.atan2(S.y - y, S.x - x) + (h1(ci * 3.3 + p * 1.7 + S.trip) - 0.5) * 1.6 : h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);   // furniture: spills towards the hero, not through a wall
         S.loot.push(landOut({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 })); } }
     if (GEAR && !CT(type).furn && h1(ci * 5.17 + S.trip * 2.3 + 0.91) < (GEAR.CHANCE[type] || 0)) dropGear(S, x, y, t, ci * 31.7 + S.trip * 7.9 + 3.3, 0);   // sometimes gear (willy.md §13w)
+    if (THR && THR.WEIGHTS[S.loc] && h1(ci * 6.71 + S.trip * 3.7 + 0.29) < (THR.CHANCE[type] || 0))   // sometimes a throwable (willy.md §13y)
+      for (let j = 0; j < (THR.COUNT[type] || 1); j++) dropThr(S, x, y, t, THR.pick(S.loc, h1(ci * 2.93 + S.trip * 1.3 + j * 5.1 + 0.17)), ci * 3.1 + j * 7.7 + S.trip);
     S.ev.push({ k: 'cbreak', t, x, y, type, n: p });
     if (CT(type).hp) noise(S, x, y, NOISE && NOISE.cont, t);   // smashing is loud, a car search is quiet
   }
@@ -516,6 +544,13 @@
     LV.GAS.forEach(([x, y], j) => { if (j !== gi && S.gas[j] < 0 && Math.hypot(x - gx, y - gy) < K.GAS.r) S.ev.push({ k: 'chain', t: t + 0.18, j }); });
     if (Math.hypot(S.x - gx, S.y - gy) < K.GAS.r * 0.6) hurtHero(S, 10, t, gx, gy);
   }
+  /* a grenade / dynamite goes off (willy.md §13y): zombies, containers, gas cans and the hero (if too close) in the circle */
+  function blastThr(S, k, x, y, t, down) { const TT = THR.T[k], R = TT.r;
+    S.ev.push({ k: 'tboom', t, x, y, tk: k, r: R }); S.freeze = Math.max(S.freeze, k === 'dynamite' ? 0.1 : 0.06); noise(S, x, y, NOISE && NOISE[TT.noise] * TT.nk, t);
+    for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15), f = THR.falloff(d, R); if (f > 0) hurtZ(S, z, TT.dmg * f, z.x - x, z.y - y, TT.kb * f, t, 0); }
+    LV.CONT.forEach(([ty, cx, cy], ci) => { if (CT(ty).hp && Math.hypot(cx - x, (cy - y) * 1.15) < R) hitCont(S, ci, TT.cont, t); });
+    LV.GAS.forEach(([gx, gy], g) => { if (S.gas[g] < 0 && Math.hypot(gx - x, gy - y) < R) S.ev.push({ k: 'chain', t: t + 0.12, j: g }); });
+    if (!down && Math.hypot(S.x - x, (S.y - y) * 1.15) < R * 0.5) hurtHero(S, TT.self, t, x, y); }
   const accK = (S, j) => 1 + K.HERO.per.accuracy * stat(S, 'accuracy');
   const critOf = (S, j) => h1(S.shots * 7.3 + j * 1.9 + S.steps * 0.013) < K.HERO.per.headshot * stat(S, 'headshot') ? 1 : 0;
   function hurtHero(S, dmg, t, fx, fy, cut) {
@@ -620,6 +655,7 @@
     S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); }
   function bossDown(S, z, t) { (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null; dropGear(S, z.x, z.y, t, (LV.tier || 1) * 97.3 + S.trip * 3.1, 2);   // a boss always drops Rare or better
     S.ev.push({ k: 'bossdown', t, x: z.x, y: z.y - 160, ty: z.t });
+    if (THR && THR.WEIGHTS[S.loc]) for (let j = 0; j < THR.BOSS; j++) dropThr(S, z.x, z.y, t, THR.pick(S.loc, h1(z.i * 3.9 + j * 2.71 + S.trip * 0.7)), z.i + j * 5.3);   // and two throwables (willy.md §13y)
     const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1, full: 1 }))) : [];
     items.push({ k: 'coin', n: BOSSR.coins * Math.max(1, LV.tier || 1) }); let p = 0;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT ? LOOT.K.MAXPIECES : 8);
@@ -782,7 +818,7 @@
         Object.assign(z, { x: z.hx, y: z.hy, hp: T.hp * zmul().hp, deadT: -1, m: T.wake ? 'under' : 'idle', t0: 0, kx: 0, ky: 0, hitT: -9, lt: 0, back: 1 }); }); }
     if (a && LOOT) S.cont.forEach((c, i) => { if (c.brokeT >= 0 && LOOT.restocks(id, i, S.trip)) Object.assign(c, { hp: CT(V.CONT[i][0]).hp || 0, brokeT: -1, srch: 0, rs: 1 }); });   // someone left stuff (×0.6)
     delete S.away[id];
-    const [x, y] = V.START; Object.assign(S, { x, y, fl: 1, lift: 0, stair: 0, vx: 0, vy: 0, b: [], spit: [], clouds: [], lobs: [], rule: null, relT: 0, cam: [x - VIEW.W / 2, y - VIEW.H / 2], camV: [0, 0] });
+    const [x, y] = V.START; Object.assign(S, { x, y, fl: 1, lift: 0, stair: 0, vx: 0, vy: 0, b: [], spit: [], clouds: [], lobs: [], thrown: [], pools: [], rule: null, relT: 0, cam: [x - VIEW.W / 2, y - VIEW.H / 2], camV: [0, 0] });
     Object.assign(S.dog, { x: x - 90, y: y + 40, vx: 0, vy: 0, m: 'follow' });
     if (!V.home && RES && h1((LOOT ? LOOT.sid(id) : id.length) * 0.013 + S.trip * 7.31 + 0.77) < RES.chance) startRescue(S, V); }
   const canPay = (st, cost) => Object.keys(cost).every((k) => (st[k] || 0) >= cost[k]);
@@ -891,10 +927,21 @@
     S.vx = app(S.vx, tx); S.vy = app(S.vy, ty);
     if (S.climb || (S.floor || 1) > 1) floorStep(S, t); else { S.x += S.vx * DT; S.y += S.vy * DT; collide(S, K.R, 1); clampW(S); if (HOUSE && LV.HOUSES) HOUSE.track(LV, S); }
     if (!S.climb) stairCheck(S, t);
+    fogStep(S);
     const moved = Math.hypot(S.vx, S.vy) * DT;
     if (moved > 0.05) { const b = Math.floor(S.dist / 70); S.dist += moved; if (Math.floor(S.dist / 70) !== b) S.ev.push({ k: 'step', t, x: S.x, y: S.y }); }
     /* weapon swap: SWAP button or key 4 (willy.md §8a) */
     if (!down && (tapped(inp, BTN.swap) || inp.slot === 4)) { S.wpn = S.wpn === 'gun' ? (S.hasSg ? 'sg' : 'bat') : S.wpn === 'sg' ? 'bat' : 'gun'; S.relT = 0; S.ev.push({ k: 'swap', t, x: S.x, y: S.y - 150, w: S.wpn }); }
+    /* throwables (willy.md §13y): THROW (key T) at the thickest crowd in reach; the arrow (key Q) picks the next kind on the belt */
+    if (THR && !down) { const has = (k) => ((S.thr || {})[k] || 0) > 0, ks = THR.KINDS;
+      if ((tapped(inp, BTN.tnext) || inp.thrNext) && ks.some(has)) { let i = ks.indexOf(S.thrSel); for (let j = 1; j <= ks.length; j++) { const k = ks[(i + j) % ks.length]; if (has(k)) { S.thrSel = k; break; } }
+        S.ev.push({ k: 'thrsel', t, x: S.x, y: S.y - 170, tk: S.thrSel }); }
+      if (!has(S.thrSel)) S.thrSel = ks.find(has) || S.thrSel;
+      if ((tapped(inp, BTN.throw) || inp.thrKey) && has(S.thrSel) && t - (S.thrT || -9) > 0.35 && !((S.floor || 1) > 1 || S.climb)) { const k = S.thrSel, TT = THR.T[k];
+        const zs = S.z.filter((z) => alive(z) && !hidden(z) && z.m !== 'under'), A = THR.aim(zs, S.x, S.y, TT.r, S.faceX), o = { x: A.x, y: A.y }; collide(o, 12); clampW(o);
+        S.thr[k]--; S.thrT = t; const d = Math.hypot(o.x - S.x, o.y - S.y); S.faceX = o.x >= S.x ? 1 : -1;
+        S.thrown.push({ k, x0: S.x + S.faceX * 30, y0: S.y, x1: o.x, y1: o.y, t0: t, dur: THR.fly(d), st: 'fly', tf: 0 });
+        S.ev.push({ k: 'throw', t, x: S.x, y: S.y - 90, tk: k, f: S.faceX }); if (!has(k)) S.thrSel = ks.find(has) || k; } }
     const batMode = S.wpn === 'bat';
     // ---- shooting: only while FIRE is held; auto-aim the nearest zombie in range ----
     S.fireCD = Math.max(0, S.fireCD - DT);
@@ -952,7 +999,7 @@
         b.x += b.vx * DT / n; b.y += b.vy * DT / n;
         if (S.loc === 'farm') { const gi = inBld(b.x, b.y + 55); if (b.bi === undefined) b.bi = inBld(b.x0, b.y0 + 55);   // a building's walls stop bullets (the doorway lets them by)
           if (gi !== b.bi) { const g = BGEO[gi >= 0 ? gi : b.bi]; if (segDist({ a: g.d0, b: g.d1 }, b.x, b.y + 55) > 30) return false; b.bi = gi; } }
-        else if (LV.HOUSES && HOUSE.blocked(LV, b.x - b.vx * DT / n, b.y + 55 - b.vy * DT / n, b.x, b.y + 55, b.fl || 1)) return false;   // house walls stop bullets (willy.md §13y)
+        else if (LV.HOUSES && HOUSE.blocked(LV, b.x - b.vx * DT / n, b.y + 55 - b.vy * DT / n, b.x, b.y + 55, b.fl || 1)) return false;   // house walls stop bullets (willy.md §13ya)
         for (const z of S.z) { if (!alive(z) || hidden(z) || (b.hit && b.hit.includes(z.i)) || (z.fl || 1) !== (b.fl || 1)) continue; const lk = ztT(z.t).look || 1;
           if (Math.hypot(z.x - b.x, (z.y - 55 * lk) - b.y) < 38 * Math.max(1, lk)) { hurtZ(S, z, b.dmg, b.vx, b.vy, b.kb, t, b.crit); if ((b.pierce || 1) > 1) { b.pierce--; b.hit.push(z.i); continue; } return false; } }   // a crossbow bolt goes on through
         for (let g = 0; g < LV.GAS.length; g++) if (S.gas[g] < 0 && Math.hypot(LV.GAS[g][0] - b.x, LV.GAS[g][1] - 30 - b.y) < 34) { explode(S, g, t); return false; }
@@ -1071,7 +1118,7 @@
       z.x += z.kx * DT; z.y += z.ky * DT; z.kx *= Math.exp(-9 * DT); z.ky *= Math.exp(-9 * DT);
       const dx = S.x - z.x, dy = S.y - z.y, d = Math.hypot(dx, dy * 1.15);
       let vx = 0, vy = 0;
-      if (T.boss) { const ox = z.x, oy = z.y, v = bossStep(S, z, T, t, d, dx, dy, down, NSP); z.x += v[0] * DT; z.y += v[1] * DT; z.dist += Math.hypot(v[0], v[1]) * DT;
+      if (T.boss) { const ox = z.x, oy = z.y, v = bossStep(S, z, T, t, d, dx, dy, down, NSP); if (z.slowT > t && THR) { v[0] *= 1 - THR.T.acid.slow; v[1] *= 1 - THR.T.acid.slow; } z.x += v[0] * DT; z.y += v[1] * DT; z.dist += Math.hypot(v[0], v[1]) * DT;
         collide(z, T.r); clampW(z); if (HOUSE && LV.HOUSES) HOUSE.track(LV, z); z.mv = Math.hypot(z.x - ox, z.y - oy) / DT; continue; }
       if (z.m === 'under') { if (!down && d < T.wake) { z.m = 'rise'; z.t0 = t; S.ev.push({ k: 'rise', t, x: z.x, y: z.y, i: z.i }); } continue; }   // a crawler waits under the ground
       if (z.m === 'rise') { if (t - z.t0 > T.rise) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 60, i: z.i }); } }   // dust, then it crawls out
@@ -1110,6 +1157,7 @@
       else if (z.m === 'recover' && t - z.t0 > T.recover) { z.m = 'chase'; z.t0 = t; }
       if (z.m === 'windup' || z.m === 'chase') z.face = Math.sign(dx) || z.face;
       // zombies push each other apart so the horde stays readable
+      if (z.slowT > t && THR) { vx *= 1 - THR.T.acid.slow; vy *= 1 - THR.T.acid.slow; }   // wading through acid (willy.md §13y)
       z.x += vx * DT; z.y += vy * DT; z.dist += Math.hypot(vx, vy) * DT;
       collide(z, T.r); clampW(z); if (HOUSE && LV.HOUSES) HOUSE.track(LV, z);
     }
@@ -1139,26 +1187,44 @@
       if (!down && Math.hypot(S.x - l.x1, (S.y - l.y1) * 1.15) < l.r + 20) hurtHero(S, l.dmg, t, l.x1, l.y1);
       for (const z of S.z) if (alive(z) && !z.boss && !hidden(z) && Math.hypot(z.x - l.x1, (z.y - l.y1) * 1.15) < l.r) hurtZ(S, z, l.dmg, z.x - l.x1, z.y - l.y1, 260, t);
       return false; });
+    // ---- throwables in the air, on a fuse, and their fire / acid pools (willy.md §13y) ----
+    if (THR && S.thrown && S.thrown.length) S.thrown = S.thrown.filter((o) => { const TT = THR.T[o.k];
+      if (o.st === 'fly') { if (t - o.t0 < o.dur) return true;
+        if (TT.fuse > 0) { o.st = 'fuse'; o.tf = t + TT.fuse; S.ev.push({ k: 'tland', t, x: o.x1, y: o.y1, tk: o.k }); return true; }
+        (S.pools = S.pools || []).push({ k: o.k, x: o.x1, y: o.y1, t0: t, lt: -9, ht: -9 }); S.ev.push({ k: 'shatter', t, x: o.x1, y: o.y1, tk: o.k, r: TT.r });
+        noise(S, o.x1, o.y1, NOISE && NOISE[TT.noise] * TT.nk, t); return false; }
+      if (t < o.tf) return true;
+      blastThr(S, o.k, o.x1, o.y1, t, down); return false; });
+    if (THR && S.pools && S.pools.length) S.pools = S.pools.filter((p) => { const TT = THR.T[p.k]; if (t - p.t0 > TT.life) return false;
+      const R = TT.r * Math.min(1, (t - p.t0) / 0.25), inR = (x, y) => Math.hypot(x - p.x, (y - p.y) * 1.15) < R;
+      if (t - p.lt >= 0.25) { p.lt = t;
+        for (const z of S.z) { if (!alive(z) || hidden(z) || !inR(z.x, z.y)) continue; hurtZ(S, z, TT.dps * 0.25, 0, 0, 0, t, 0);
+          if (p.k === 'molotov') z.burnT = Math.max(z.burnT || 0, t + TT.burn); else { z.meltT = t + TT.meltDur; z.slowT = t + 0.35; } }
+        if (TT.cont) LV.CONT.forEach(([ty, cx, cy], ci) => { if (CT(ty).hp && inR(cx, cy)) hitCont(S, ci, TT.cont * 0.25, t); });
+        if (p.k === 'molotov') LV.GAS.forEach(([gx, gy], g) => { if (S.gas[g] < 0 && inR(gx, gy)) explode(S, g, t); }); }
+      if (!down && inR(S.x, S.y) && t - p.ht >= 0.5) { p.ht = t; hurtHero(S, TT.self, t, p.x, p.y); }
+      return true; });
     // ---- loot: pops out in an arc, then the dog fetches it or the hero walks over it ----
     const D = S.dog;
     for (const l of S.loot) { if (l.got >= 0 || t - l.t0 < 0.45) continue;
       const dl = Math.hypot(l.x1 - S.x, l.y1 - S.y); if (l.hold) { if (dl > 140) l.hold = 0; continue; }   // a dropped stack waits until the hero walks away
+      if (dl < 70 && l.k === 'thr' && thrRoom(S, l.tk) <= 0) { if (t - (S.fullT || -9) > 1.5) { S.fullT = t; S.ev.push({ k: 'beltfull', t, x: S.x, y: S.y - 190, tk: l.tk }); } continue; }   // the belt holds no more of these
       if (dl < 70 && l.k === 'gear' && (S.pocket || []).length >= (GEAR ? GEAR.POCKET : 3)) { if (t - (S.fullT || -9) > 1.5) { S.fullT = t; S.ev.push({ k: 'pocketfull', t, x: S.x, y: S.y - 190 }); } continue; }
       if (dl < 70) { const m = MATS.includes(l.k), room = m ? bagRoom(S, l.k) : 1e9, n = l.n || 1;
         if (m && room <= 0) { if (t - (S.fullT || -9) > 1.5) { S.fullT = t; S.ev.push({ k: 'bagfull', t, x: S.x, y: S.y - 190 }); } continue; }
         if (m && room < n) { l.n = n - room; S.bag[l.k] += room; S.ev.push({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k, n: room }); continue; }   // part of a stack: the rest stays
-        l.got = t; l.by = 0; take(S, l); S.ev.push(Object.assign({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k, n }, l.item ? { gear: l.item } : {})); } }
+        l.got = t; l.by = 0; take(S, l); S.ev.push(Object.assign({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k, n }, l.item ? { gear: l.item } : {}, l.tk ? { tk: l.tk } : {})); } }
     // ---- dog: follows on a spring, fetches loot near the hero, barks at close zombies ----
     { let gx, gy, spd = K.DOG.run;
       if (D.m === 'follow') { const back = S.faceX > 0 ? -1 : 1; gx = S.x + back * K.DOG.follow; gy = S.y + 40;
-        const cand = S.loot.find((l) => l.got < 0 && !l.hold && !l.noDog && t - l.t0 > 0.45 && (!MATS.includes(l.k) || bagRoom(S, l.k) > 0) && (l.k !== 'gear' || (S.pocket || []).length < 3) && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
+        const cand = S.loot.find((l) => l.got < 0 && !l.hold && !l.noDog && t - l.t0 > 0.45 && (!MATS.includes(l.k) || bagRoom(S, l.k) > 0) && (l.k !== 'gear' || (S.pocket || []).length < 3) && (l.k !== 'thr' || thrRoom(S, l.tk) > 0) && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
         if (cand && !down) { D.m = 'fetch'; D.tgt = cand.id; D.ft0 = t; } }
       if (D.m === 'fetch') { const l = S.loot.find((q) => q.id === D.tgt);
         if (!l || l.got >= 0) D.m = 'follow'; else if (t - (D.ft0 ?? t) > 4) { l.noDog = 1; D.m = 'follow'; }   // can't get to it (in a wall, behind furniture): leave it to the hero
         else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
       if (D.m === 'carry') { gx = S.x - S.faceX * 50; gy = S.y + 20;
         if (Math.hypot(D.x - gx, D.y - gy) < 60) { const l = S.loot.find((q) => q.id === D.tgt); if (l) { l.got = t; l.by = 1; take(S, l); }
-          S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1, item: l ? l.k : null, n: l ? l.n || 1 : 0 }); showRule(S, 'rule2', t, S.x, S.y + 200); D.m = 'follow'; } }
+          S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1, item: l ? l.k : null, n: l ? l.n || 1 : 0, tk: l && l.tk }); showRule(S, 'rule2', t, S.x, S.y + 200); D.m = 'follow'; } }
       if (D.m === 'follow') { const near = nearestZ(S, D.x, D.y, 260); if (near && t - D.barkT > 1.4) { D.barkT = t; S.ev.push({ k: 'bark', t, x: D.x, y: D.y - 60 }); } }
       if (D.m === 'follow' && S.loc === 'farm') { const hb = inBld(S.x, S.y); if (hb >= 0 && inBld(gx, gy) !== hb) { gx = (S.x * 2 + BGEO[hb].inn[0]) / 3; gy = (S.y * 2 + BGEO[hb].inn[1]) / 3; } }   // inside with the hero
       const inH = D.m === 'follow' && HOUSE && LV.HOUSES && (HOUSE.at(LV, S.x, S.y, S.fl || 1) || HOUSE.at(LV, D.x, D.y, D.fl || 1));
@@ -1205,6 +1271,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

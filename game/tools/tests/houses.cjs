@@ -1,4 +1,4 @@
-// houses from a plan of cells (willy.md §13y) — cd game && node tools/tests/houses.cjs. Uses the lab location (HOUSE_LAB):
+// houses from a plan of cells (willy.md §13ya) — cd game && node tools/tests/houses.cjs. Uses the lab location (HOUSE_LAB):
 // the same plans at 45°, 0°, 135°, 90° and 180°, floors, stairs up to the first floor and the attic.
 globalThis.HOUSE_LAB = 1;
 const SIM = require(require('path').join(__dirname, '..', '..', 'live', 'sim.js'));

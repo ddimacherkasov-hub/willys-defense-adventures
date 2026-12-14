@@ -39,12 +39,12 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
      wide beam on the ground from the hero to where he looks or aims (soft edges, fading with distance); round the hero only
      a faint pool, so he stays sharp and in his own colours. The beam also warms the ground a little. */
   const NIGHTFS = `
-uniform vec2 u_hero, u_dir; uniform float u_len, u_cut, u_tan, u_dark, u_pool; uniform vec3 u_col, u_warm; uniform vec4 u_rq0, u_rq1; uniform float u_rh, u_room, u_mask;
+uniform vec2 u_hero, u_dir; uniform float u_len, u_cut, u_tan, u_w0, u_dark, u_pool; uniform vec3 u_col, u_warm; uniform vec4 u_rq0, u_rq1; uniform float u_rh, u_room, u_mask;
 float side(vec2 a, vec2 b, vec2 p) { vec2 e = b - a, d = p - a; return e.x * d.y - e.y * d.x; }
 float inQ(vec2 p) { float s0 = side(u_rq0.xy, u_rq0.zw, p), s1 = side(u_rq0.zw, u_rq1.xy, p), s2 = side(u_rq1.xy, u_rq1.zw, p), s3 = side(u_rq1.zw, u_rq0.xy, p);
   return (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0 && s3 >= 0.0) || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0 && s3 <= 0.0) ? 1.0 : 0.0; }
 void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x * u_dir.y - d.y * u_dir.x);
-  float wid = 34.0 + along * u_tan, edge = smoothstep(wid, wid * 0.62, perp) * step(0.0, along);
+  float wid = u_w0 + along * u_tan, edge = smoothstep(wid, wid * 0.62, perp) * step(0.0, along);
   float reach = smoothstep(u_len, u_len * 0.45, along) * smoothstep(-20.0, 60.0, along) * smoothstep(u_cut, u_cut - 70.0, along);   // u_cut: a wall in the way
   float beam = edge * reach * (0.78 + 0.22 * (vnoise(v_px / 90.0)));   // a touch uneven, like a real torch
   float pool = u_pool * smoothstep(170.0, 40.0, length(d * vec2(1.0, 1.6)));
@@ -52,6 +52,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   if (u_mask > 0.5) beam *= room;   // indoors the torch lights only the house, not the street through the walls
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
+  const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
   S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
@@ -229,6 +230,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue;
       if (e.k === 'boom' && a < 0.45) shk = Math.max(shk, 14 * (1 - a / 0.45) ** 2);
       if (e.k === 'bboom' && a < 0.4) shk = Math.max(shk, 10 * (1 - a / 0.4) ** 2);
+      if (e.k === 'tboom' && a < 0.55) shk = Math.max(shk, (e.tk === 'dynamite' ? 22 : 14) * (1 - a / 0.55) ** 2);
       if (e.k === 'bstrike' && (e.at === 'circle' || e.at === 'charge') && a < 0.3) shk = Math.max(shk, 7 * (1 - a / 0.3) ** 2);
       if (e.k === 'hurt' && a < 0.25) shk = Math.max(shk, 6 * (1 - a / 0.25)); }
     const cx = ST.cam[0] + shk * Math.sin(GT * 91), cy = ST.cam[1] + shk * Math.sin(GT * 117);
@@ -243,7 +245,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       for (const g of BG) { const d = SIM.segDist({ a: g.d0, b: g.d1 }, x, y); if (d < 90) return 16 * g.s / 0.75 * (1 - d / 90); } return 0; };
     /* Willy's home (willy.md §13q): upstairs, whoever is on the ground floor under it is out of sight; the hero is drawn ST.lift higher */
     const HG = BG ? BG.findIndex((g) => g.home) : -1, HFL = HG >= 0 && SIM.inBld(ST.x, ST.y) === HG ? (ST.climb ? [1, 2, 3].reduce((b, f) => Math.abs(BG[HG].LF[f] - (ST.lift || 0)) < Math.abs(BG[HG].LF[b] - (ST.lift || 0)) ? f : b, 1) : ST.floor || 1) : 1;
-    const HME = V.HOUSES && window.HOUSE ? HOUSE.at(V, ST.x, ST.y, ST.fl || 1) : null;   // a house the hero is in: who is on another floor of it is out of sight (§13y)
+    const HME = V.HOUSES && window.HOUSE ? HOUSE.at(V, ST.x, ST.y, ST.fl || 1) : null;   // a house the hero is in: who is on another floor of it is out of sight (§13ya)
     const actor = (x, y, fn, lift = 0, hero = 0, fl = 1) => { if (!hero && HFL > 1 && SIM.inBld(x, y) === HG) return;
       if (!hero && HME && (fl || 1) !== (ST.fl || 1)) { const o = HOUSE.at(V, x, y, fl || 1) || HOUSE.at(V, x, y, 1); if (o && o.h === HME.h) return; } Y.push([AK(x, y), () => { SLIFT = ALIFT(x, y) + lift; try { fn(); } finally { SLIFT = 0; } }]); };
 
@@ -270,7 +272,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       G.full(L.P.paths, { u_dirt: G.tex('dirt_tex'), u_mask: pm.t, u_cam: [cx, cy], u_wo: pm.o, u_wsz: pm.sz, u_ts: 640, u_hw: 56 }); }
     for (const [x, y, r, a] of V.STAINS || []) if (on(x, y, r + 60)) {   /* oil and soot on the ground: three soft blots, never a perfect oval */
       L.shadow(sx(x), sy(y), r, r * 0.42, a); L.shadow(sx(x) + r * 0.38, sy(y) + r * 0.1, r * 0.55, r * 0.24, a * 0.8); L.shadow(sx(x) - r * 0.42, sy(y) - r * 0.06, r * 0.42, r * 0.2, a * 0.7); }
-    if (V.HOUSES && window.HOUSE) HOUSE.floors(V, ST, { L, G, sx, sy, cx, cy, W, H });   // house floors (willy.md §13y)
+    if (V.HOUSES && window.HOUSE) HOUSE.floors(V, ST, { L, G, sx, sy, cx, cy, W, H });   // house floors (willy.md §13ya)
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
@@ -298,8 +300,34 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         else if (A.k === 'lob') disc(sx(z.atk.x), sy(z.atk.y), A.r, 0.1, 0.7);
         else if (A.k === 'call') z.atk.pts.forEach(([px, py], k) => { disc(sx(px), sy(py), 50, q, 1); L.puff(sx(px), sy(py) - 8, 18 + 24 * q, DUST, 0.65 * q, k + z.i); });
         else if (A.k === 'shot') for (let k = 0; k < A.n; k++) { const an = z.atk.a + (A.n > 1 ? (k / (A.n - 1) - 0.5) * 2 * A.spread : 0); strip(x, y - 4, an, 300, 20, q, 0.6 * al); } }
-      for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); } }
+      for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); }
+      /* throwables (willy.md §13y): a fire pool scorches the ground, acid pools glow green; a lit fuse shows the blast circle */
+      const ell = (x, y, r, c, al) => { if (r > 2) L.rrect(x - r, y - r / 1.15, 2 * r, 2 * r / 1.15, r / 1.15, c, c, al); };
+      for (const p of ST.pools || []) { const TT = SIM.THR.T[p.k], a = GT - p.t0; if (a < 0 || a > TT.life || !on(p.x, p.y)) continue;
+        const R = TT.r * Math.min(1, a / 0.25), fade = Math.min(1, (TT.life - a) / 0.8), x = sx(p.x), y = sy(p.y);
+        if (p.k === 'molotov') { ell(x, y, R * 1.05, [0.1, 0.06, 0.04], 0.28 * fade); for (let j = 0; j < 5; j++) { const an = rnd(p.t0, j + 20) * 6.283, dd = R * 0.45 * rnd(p.t0, j + 30);   /* scorched blots, burning fuel */
+            ell(x + Math.cos(an) * dd, y + Math.sin(an) * dd / 1.15, R * (0.35 + 0.2 * rnd(p.t0, j + 40)), [1, 0.5 + 0.2 * Math.sin(GT * 9 + j), 0.12], 0.3 * fade); }
+          L.glow(x, y - 20, R * 1.5, [1, 0.5, 0.15], 0.55 * fade * (0.85 + 0.15 * Math.sin(GT * 13)), 2); }
+        else { ell(x, y, R, [0.18, 0.45, 0.06], 0.4 * fade); for (let j = 0; j < 4; j++) { const an = rnd(p.t0, j + 50) * 6.283, dd = R * 0.4 * rnd(p.t0, j + 60);   /* a puddle of acid: lobes, a wet shine */
+            ell(x + Math.cos(an) * dd, y + Math.sin(an) * dd / 1.15, R * (0.4 + 0.15 * rnd(p.t0, j + 70)), [0.45, 0.95, 0.2], 0.28 * fade); }
+          ell(x - R * 0.25, y - R * 0.22, R * 0.3, [0.9, 1, 0.75], 0.25 * fade); L.glow(x, y, R * 1.2, [0.5, 1, 0.25], 0.35 * fade, 2); } }
+      for (const o of ST.thrown || []) { const TT = SIM.THR.T[o.k], x = sx(o.x1), y = sy(o.y1), OR = [1, 0.62, 0.15];
+        if (o.st === 'fly') { const q = Math.min(1, (GT - o.t0) / o.dur); L.ring(x, y, 30 + 20 * q, (30 + 20 * q) / 1.15, OR, 0.7, 0.08); }
+        else { const q = 1 - Math.max(0, o.tf - GT) / TT.fuse, bl = 0.6 + 0.4 * Math.sin(GT * (10 + 20 * q));
+          ell(x, y, TT.r, [1, 0.3, 0.1], 0.08 + 0.1 * q); L.ring(x, y, TT.r / 0.85, TT.r / 0.85 / 1.15, OR, 0.8 * bl, 0.05); } } }
 
+    /* the night (willy.md §13z): the flashlight beam and the light pool round the hero, the same numbers as the veil (NIGHTFS);
+       a zombie in the dark is not drawn until the light finds it (fades in fast, out slowly); burning or just hit: seen */
+    const NFq = S.bake || FARM ? 0 : (SIM.nightF ? SIM.nightF(ST, GT) : 0), DARK = NFq * NFq * (3 - 2 * NFq);
+    const BHX = sx(ST.x), BHY = sy(ST.y) - 30, BMV = Math.hypot(ST.vx || 0, ST.vy || 0) > 60;
+    const BA = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : BMV ? Math.atan2(ST.vy, ST.vx) : (ST.faceX > 0 ? 0 : Math.PI), BDX = Math.cos(BA), BDY = Math.sin(BA);
+    const lightAt = (X, Y) => { const dx = X - BHX, dy = Y - BHY, al = dx * BDX + dy * BDY, pp = Math.abs(dx * BDY - dy * BDX), wid = BEAM.w0 + al * BEAM.tan;
+      const beam = (al >= 0 ? L.SS(wid, wid * 0.62, pp) : 0) * L.SS(BEAM.len, BEAM.len * 0.45, al) * L.SS(-20, 60, al), pool = BEAM.pool * L.SS(170, 40, Math.hypot(dx, dy * 1.6));
+      return Math.max(beam, pool); };
+    const zdt = Math.max(0, Math.min(0.1, GT - (S.zvT ?? GT))); S.zvT = GT;
+    const zVis = (z) => { if (DARK <= 0) { ZVIS.set(z, 1); return 1; }
+      const lit = Math.max(lightAt(sx(z.x), sy(z.y) - 60), lightAt(sx(z.x), sy(z.y))), tg = Math.max(Math.min(1, lit * 1.8), z.burnT > GT ? 1 : 0, GT - z.hitT < 0.3 ? 1 : 0);
+      const p0 = ZVIS.has(z) ? ZVIS.get(z) : tg, v = tg > p0 ? Math.min(tg, p0 + zdt / 0.1) : Math.max(tg, p0 - zdt / 0.4); ZVIS.set(z, v); return 1 - DARK * (1 - v); };
     // ===== shadows, then the Y-sorted world =====
     const Y = [], NOTUFT = { lamp_post: 1, p_roadsign: 1, p_billboard: 1, p_striker: 1, car: 1, car2: 1, truck: 1, truck_home: 1 };   // cars stand on the asphalt: no grass round their wheels
     const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; const w = L.hsz(n, h);   /* contact shadow: centred under the footprint, a soft wide pool + a dark core where it touches */
@@ -378,6 +406,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         else if (l.k === 'gear' && l.item) { const it = l.item, R = SIM.GEAR.RAR[it.rar], ic = gIcon(it), A = ASSETS[ic], hh = 58, ww = Math.min(110, hh * A.w / A.h), h2 = ww * A.h / A.w, cy = sy(y) - z - 26;   /* equipment (willy.md §13w) */
           if (it.rar >= 3) L.solid(sx(x) - 7, cy - 260, 14, 260, R.col, 0, 0, 7, 0.25 + 0.1 * Math.sin(t * 3 + l.id));
           L.glow(sx(x), cy, 70 + 10 * it.rar, R.col, 0.35 + 0.1 * it.rar, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - h2 / 2, { w: ww, h: h2 }); }
+        else if (l.k === 'thr' && ASSETS['th_' + l.tk]) { const ic = 'th_' + l.tk, A = ASSETS[ic], hh = 56, ww = hh * A.w / A.h, cy = sy(y) - z - 26;   /* a throwable (willy.md §13y) */
+          L.glow(sx(x), cy, 66, l.tk === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2], 0.4, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - hh / 2, { w: ww, h: hh }); }
         else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
           L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
@@ -400,24 +430,27 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const VT = [[0.72, 0.92, 0.5], [0.72, 0.6, 0.9], [0.62, 0.66, 0.62], [0.9, 0.82, 0.45], [0.6, 0.8, 0.85]], vt = VT[z.i % 5].concat(0.08 + 0.1 * rnd(z.i, 7.7));   // and its own skin tone
       if (z.m === 'under') { actor(z.x, z.y - 20, () => { const x = sx(z.x), y = sy(z.y);   /* a crawler waits: a low mound of dug-up earth */
         L.shadow(x, y, 36, 11, 0.35); for (let j = 0; j < 4; j++) L.puff(x - 24 + j * 16, y - 4 - 3 * Math.sin(j * 2.1 + z.i), 14 + 4 * rnd(z.i, j), [0.42, 0.33, 0.22], 0.75, z.i + j); }); continue; }
+      const zv = dead ? 1 - DARK * (1 - (ZVIS.get(z) ?? 0)) : zVis(z);
       actor(z.x, z.y, () => {
         const n = zRig(z), x = sx(z.x), y = sy(z.y), walk = z.m === 'chase' ? 1 : z.m === 'inv' ? (z.lt ? 0 : 0.8) : (z.m === 'idle' ? 0.35 : 0), H0 = 132 * (ty === 'crawler' ? 1 : look);
         const WU = z.boss && z.atk ? T.atk[z.atk.j].windup : T.windup, wind = z.m === 'windup' ? Math.min(1, (GT - z.t0) / WU) : 0, strike = z.m === 'strike' ? 1 - (GT - z.t0) / T.strike : 0;
         const rise = z.m === 'rise' ? Math.min(1, (GT - z.t0) / T.rise) : 1;   // a crawler coming out of the ground
         const fall = dead ? Math.min(1, da / 0.35) : 0, sink = dead ? Math.max(0, (da - 0.6) / 0.6) : 1 - rise, hit = GT - z.hitT < 0.1;
         if (z.boss && !dead) { const pu = 0.5 + 0.5 * Math.sin(GT * 3.2 + z.i);   /* a boss stands in a pulsing red aura (willy.md §13j 6g) */
-          L.glow(x, y - 10, 150 + 20 * pu, [1, 0.2, 0.1], 0.28 + 0.12 * pu, 2); L.ring(x, y, (96 + 8 * pu) / 0.85, (36 + 3 * pu) / 0.85, [1, 0.3, 0.15], 0.55 + 0.25 * pu, 0.07); }
-        L.shadow(x + 4, y + 1, 40 * look, 13 * look, 0.58 * (1 - sink)); L.shadow(x + 2, y + 1, 24 * look, 7 * look, 0.55 * (1 - sink));
+          L.glow(x, y - 10, 150 + 20 * pu, [1, 0.2, 0.1], (0.28 + 0.12 * pu) * zv, 2); L.ring(x, y, (96 + 8 * pu) / 0.85, (36 + 3 * pu) / 0.85, [1, 0.3, 0.15], (0.55 + 0.25 * pu) * zv, 0.07); }
+        L.shadow(x + 4, y + 1, 40 * look, 13 * look, 0.58 * (1 - sink) * zv); L.shadow(x + 2, y + 1, 24 * look, 7 * look, 0.55 * (1 - sink) * zv);
         const lurch = 0.06 * Math.sin(z.dist / 60 * Math.PI) * walk, crawl = ty === 'crawler' ? z.face * -1.2 : 0, dash = ty === 'runner' ? 0.2 * walk : 0;
         const zc = cycOf(n, ZCYC) * Math.max(1, H0 / 132);   // taller zombies and bosses take longer strides (smaller ones keep the usual)
-        L.inked(() => rig(n, x, y + 30 * sink + (crawl ? 10 : 0), H0, z.face, { p: z.dist / zc, run: walk, cyc: zc, lift: 0.035,
+        if (zv > 0.02) L.inked(() => rig(n, x, y + 30 * sink + (crawl ? 10 : 0), H0, z.face, { p: z.dist / zc, run: walk, cyc: zc, lift: 0.035,
           lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch + dash, fall: dead ? z.face * -1.35 * fall : crawl,
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
-          u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: 1 - sink }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
+          u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: (1 - sink) * zv }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
         if (z.burnT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 3 + j / 3 + z.i * 0.17) % 1, fx = x + (rnd(z.i, j) - 0.5) * 50, fy = y - 40 - ph * 90 * look;   /* burning (willy.md §13x) */
           L.glow(fx, fy, 30, [1, 0.5, 0.15], 0.5 * (1 - ph), 2.2); L.puff(fx, fy, 14 + 10 * (1 - ph), [1, 0.7 - 0.4 * ph, 0.2], 0.85 * (1 - ph), z.i * 7 + j); }
+        if (z.meltT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 2 + j / 3 + z.i * 0.23) % 1, fx = x + (rnd(z.i * 3, j) - 0.5) * 46, fy = y - 30 - ph * 70 * look;   /* eaten by acid (willy.md §13y) */
+          L.puff(fx, fy, 9 + 8 * (1 - ph), [0.6, 1, 0.3], 0.8 * (1 - ph) * zv, z.i * 5 + j); }
         if (ty === 'shooter' && !dead) { const gw = 0.5 * H0, A = ASSETS.g_rifle, an = z.m === 'windup' && z.aim != null ? z.aim : (z.face > 0 ? 0.25 : Math.PI - 0.25), gx = x + z.face * 18, gy = y - 0.5 * H0;   /* his rifle, and the laser while he aims */
-          if (A) L.sprite('g_rifle', 0, 0, { m: M.of(M.t(gx, gy), M.r(an), M.s(1, Math.cos(an) < 0 ? -1 : 1)), w: gw, h: gw * A.h / A.w, pivot: [gw * 0.3, gw * A.h / A.w * 0.55] });
+          if (A && zv > 0.02) L.sprite('g_rifle', 0, 0, { m: M.of(M.t(gx, gy), M.r(an), M.s(1, Math.cos(an) < 0 ? -1 : 1)), w: gw, h: gw * A.h / A.w, pivot: [gw * 0.3, gw * A.h / A.w * 0.55], u: { alpha: zv } });
           if (z.m === 'windup' && wind > 0) { const lock = GT - z.t0 > SIM.ztOf(z).windup - SIM.ztOf(z).shoot.lock, len = 950;
             L.solid(gx, gy - 2, len, lock ? 4 : 2, [1, 0.15, 0.1], an, 0, lock ? 2 : 1, lock ? 0.9 : 0.35 + 0.3 * wind); L.glow(gx + Math.cos(an) * gw * 0.7, gy + Math.sin(an) * gw * 0.7, 26 + 20 * wind, [1, 0.3, 0.2], 0.7 * wind, 2.5); } }
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
@@ -427,7 +460,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.glow(x, cy, 46, [1, 0.3, 0.2], 0.5, 2.5); L.rrect(x - 26, cy - 4, 52, 16, 5, [0.95, 0.25, 0.18], [0.7, 0.1, 0.08], 1);
           for (const dx of [-20, 0, 20]) L.solid(x + dx - 7, cy - (dx ? 18 : 26), 14, dx ? 16 : 24, [0.95, 0.25, 0.18], 0, 0, 0, 1); }
         if (z.m === 'inv' && !dead) { const a = GT - z.t0, pop = Math.min(1, a / 0.18), fade = z.lt ? Math.max(0, 1 - (GT - z.lt) / 2.5) : 1;   // heard a noise: a "?" over the head (willy.md §13j 6c)
-          L.label('zq', '?', x + z.face * 6, y - (ty === 'crawler' ? 90 : 172 * look) - 14 * pop - 4 * Math.sin(GT * 5 + z.i), { size: 46, al: 0.5, a: pop * (0.35 + 0.65 * fade), col: '#ffe08a', out: '#3a2418' }); }
+          L.label('zq', '?', x + z.face * 6, y - (ty === 'crawler' ? 90 : 172 * look) - 14 * pop - 4 * Math.sin(GT * 5 + z.i), { size: 46, al: 0.5, a: pop * (0.35 + 0.65 * fade) * zv, col: '#ffe08a', out: '#3a2418' }); }
         if (z.m === 'rise') for (let j = 0; j < 5; j++) L.puff(x + (rnd(z.i, j) - 0.5) * 80, y - 10 - 30 * rise * rnd(z.i, j + 7), 18 + 20 * rise, DUST, 0.7 * (1 - rise * 0.6), z.i + j);
       }, z.lift || 0, 0, z.fl); }
     // spitter globs: a green ball in the air with its shadow on the ground (visible, dodgeable)
@@ -439,6 +472,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (g.kind === 'goo') { L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, gc, 0.6, 2.5); L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.95, 0.35, 0.75], 0.95, g.t0 * 10); return; }
       L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, [0.55, 1, 0.3], 0.6, 2.5);
       L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.45, 0.85, 0.2], 0.95, g.t0 * 10); L.puff(x - g.vx * 0.03, y - 64 - g.vy * 0.03, 11, [0.6, 0.95, 0.35], 0.6, g.t0 * 10 + 1); }]); }
+    /* the hero's throwables (willy.md §13y): spin along an arc with a shadow; on the ground the fuse sparks */
+    for (const o of ST.thrown || []) { const ic = 'th_' + o.k, A = ASSETS[ic]; if (!A) continue;
+      const q = o.st === 'fly' ? Math.min(1, (GT - o.t0) / o.dur) : 1, gx = o.x0 + (o.x1 - o.x0) * q, gy = o.y0 + (o.y1 - o.y0) * q, d = Math.hypot(o.x1 - o.x0, o.y1 - o.y0);
+      const hgt = o.st === 'fly' ? 110 * (1 - q) + (160 + 0.3 * d) * 4 * q * (1 - q) : 8, hh = 64, ww = hh * A.w / A.h;
+      Y.push([gy, () => { const x = sx(gx), y = sy(gy); L.shadow(x, y, 20, 7, 0.45);
+        const rot = o.st === 'fly' ? (GT - o.t0) * 11 * (o.x1 >= o.x0 ? 1 : -1) : (o.k === 'dynamite' ? 1.35 : 0.2);
+        L.sprite(ic, 0, 0, { m: M.of(M.t(x, y - hgt - hh * 0.3), M.r(rot)), w: ww, h: hh, pivot: [ww / 2, hh / 2] });
+        if (o.k === 'molotov' || (o.st === 'fuse' && o.k === 'dynamite')) { const fx = x + Math.cos(rot - 1.571) * hh * 0.5 * (o.st === 'fly' ? 1 : 0.9), fy = y - hgt - hh * 0.3 + Math.sin(rot - 1.571) * hh * 0.5;
+          L.glow(fx, fy, 40, [1, 0.6, 0.2], 0.7, 2.5); L.star(fx, fy, 18 + 8 * Math.sin(GT * 40), [1, 0.9, 0.5], 0.9); }
+        if (o.st === 'fuse' && o.k === 'grenade') L.glow(x, y - 20, 34, [1, 0.3, 0.15], 0.4 + 0.4 * Math.sin(GT * 30), 2.5); }]); }
     // a boss's gas can in the air: an arc, its shadow on the ground (willy.md §13j 6d)
     for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur), gx = l.x0 + (l.x1 - l.x0) * q, gy = l.y0 + (l.y1 - l.y0) * q, hgt = 120 * (1 - q) + 320 * 4 * q * (1 - q);
       Y.push([gy, () => { const x = sx(gx), y = sy(gy); L.shadow(x, y, 22 * (0.6 + 0.4 * q), 8, 0.5);
@@ -629,8 +672,15 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
-    if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13y)
+    if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13ya)
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
+    for (const p of ST.pools || []) { const TT = SIM.THR.T[p.k], a = GT - p.t0; if (a < 0 || a > TT.life || !on(p.x, p.y)) continue;   /* flames over a Molotov pool, bubbles over acid (willy.md §13y) */
+      const R = TT.r * Math.min(1, a / 0.25), fade = Math.min(1, (TT.life - a) / 0.8), x = sx(p.x), y = sy(p.y);
+      if (p.k === 'molotov') for (let j = 0; j < 22; j++) { const ph = (GT * 2.2 + j / 22 + rnd(p.t0, j)) % 1, an = rnd(p.t0 * 3, j) * 6.283, dd = R * 0.85 * Math.sqrt(rnd(p.t0 * 5, j)), fx = x + Math.cos(an) * dd + 6 * Math.sin(GT * 7 + j), fy = y + Math.sin(an) * dd / 1.15 - ph * 120;   /* tongues of fire, smoke on top */
+        if (ph < 0.65) { const k = ph / 0.65; L.glow(fx, fy, 64, [1, 0.5, 0.12], 0.4 * (1 - k) * fade, 2.2); L.puff(fx, fy, (40 - 16 * k) * (0.6 + 0.4 * fade), [1, 0.85 - 0.45 * k, 0.3 - 0.2 * k], 1 - k * 0.6, p.t0 * 9 + j); L.puff(fx, fy + 6, (18 - 8 * k), [1, 0.97, 0.6], (0.9 - k) * fade, p.t0 * 7 + j); }
+        else { const k = (ph - 0.65) / 0.35; L.puff(fx, fy - 10, 30 + 26 * k, [0.3, 0.26, 0.24], 0.5 * (1 - k) * fade, p.t0 * 9 + j); } }
+      else for (let j = 0; j < 8; j++) { const ph = (GT * 1.2 + j / 8 + rnd(p.t0, j)) % 1, an = rnd(p.t0 * 3, j) * 6.283, dd = R * 0.8 * Math.sqrt(rnd(p.t0 * 7, j)), fx = x + Math.cos(an) * dd, fy = y + Math.sin(an) * dd / 1.15 - ph * 40;
+        L.puff(fx, fy, 10 + 14 * ph, [0.65, 1, 0.35], 0.75 * (1 - ph) * fade, p.t0 * 11 + j); if (ph > 0.85) L.ring(fx, fy, 16, 8, [0.85, 1, 0.6], 0.6 * fade, 0.15); } }
     for (const c of ST.clouds || []) { const C = SIM.ztOf({ t: 'fatty' }).cloud, a = GT - c.t0; if (!C || a > C.life || !on(c.x, c.y)) continue;   /* the fatty's cloud (willy.md §6) */
       const R = C.r * Math.min(1, a / C.grow), al = Math.min(1, (C.life - a) / 0.6);
       for (let j = 0; j < 9; j++) { const an = j / 9 * 6.283 + a * 0.6, d = R * (0.35 + 0.45 * rnd(c.t0, j));
@@ -660,18 +710,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.label('say' + l.who, str, bx, by, { size: sz, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' }); }
 
     /* ===== the raid clock: dusk, then night (willy.md §13j 6b) ===== */
-    const FNF = SIM.farmNightF ? SIM.farmNightF(ST) : 0, NF = Math.max(SIM.nightF ? SIM.nightF(ST, GT) : 0, FNF);   /* the farm's own evening and night too (willy.md §13s) */
+    const FNF = SIM.farmNightF && !S.bake ? SIM.farmNightF(ST) : 0, NF = S.bake ? 0 : Math.max(SIM.nightF ? SIM.nightF(ST, GT) : 0, FNF);   // baking the map pictures: always day   /* the farm's own evening and night too (willy.md §13s) */
     if (NF > 0) { const dark = NF * NF * (3 - 2 * NF), warm = Math.min(1, NF * 2.2) * (1 - dark);
       if (warm > 0) L.rrect(0, 0, W, H, 0, [0.98, 0.52, 0.2], [0.85, 0.35, 0.18], 0.17 * warm);   // the dusk: warm, low light
       if (dark > 0) { const hx = sx(ST.x), hy = sy(ST.y) - (ST.lift || 0), mv = Math.hypot(ST.vx || 0, ST.vy || 0) > 60;   // the torch is in his hand, upstairs too
         const a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : mv ? Math.atan2(ST.vy, ST.vx) : (ST.faceX > 0 ? 0 : Math.PI);   // aim, else where he walks, else where he faces
-        let blen = 1050; if (V.HOUSES && window.HOUSE) { const c = Math.cos(a), s = Math.sin(a), f = ST.fl || 1;   // the beam stops at a house wall (§13y)
-          for (let d = 24; d <= 1050; d += 24) if (HOUSE.blocked(V, ST.x + c * (d - 24), ST.y + s * (d - 24), ST.x + c * d, ST.y + s * d, f)) { blen = d + 40; break; } }
+        let blen = BEAM.len; if (V.HOUSES && window.HOUSE) { const c = Math.cos(a), s = Math.sin(a), f = ST.fl || 1;   // the beam stops at a house wall (§13ya)
+          for (let d = 24; d <= BEAM.len; d += 24) if (HOUSE.blocked(V, ST.x + c * (d - 24), ST.y + s * (d - 24), ST.x + c * d, ST.y + s * d, f)) { blen = d + 40; break; } }
         // indoors the lamps are on: only the house he is in is lit (its floor and walls), the street stays dark
         S.lampF = (S.lampF ?? 0) + ((HME ? 1 : 0) - (S.lampF ?? 0)) * 0.06; if (HME) S.lampH = HME.h;
         const LH = S.lampF > 0.01 && V.HOUSES[S.lampH], rq = [0, 0, 0, 0, 0, 0, 0, 0];
         if (LH) { const lo = 0.5 - HOUSE.TW / 2, z = ((ST.fl || 1) - 1) * HOUSE.FH; [[lo, lo], [LH.NI - lo, lo], [LH.NI - lo, LH.NJ - lo], [lo, LH.NJ - lo]].forEach(([p, q], k) => { const [x, y] = LH.W(p, q); rq[k * 2] = sx(x); rq[k * 2 + 1] = sy(y) - z; }); }
-        G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: 1050, u_cut: blen, u_tan: Math.tan(0.5), u_dark: 0.72 * dark, u_pool: 0.62, u_rq0: rq.slice(0, 4), u_rq1: rq.slice(4), u_rh: LH ? 200 : 0, u_room: LH ? S.lampF : 0, u_mask: LH && HME ? 1 : 0,
+        G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: BEAM.len, u_cut: blen, u_tan: FARM ? Math.tan(0.5) : BEAM.tan, u_w0: FARM ? 34 : BEAM.w0, u_dark: 0.72 * dark, u_pool: BEAM.pool, u_rq0: rq.slice(0, 4), u_rq1: rq.slice(4), u_rh: LH ? 200 : 0, u_room: LH ? S.lampF : 0, u_mask: LH && HME ? 1 : 0,
           u_col: [0.025, 0.04, 0.11], u_warm: [1, 0.86, 0.6] });   // the night veil with the flashlight beam cut out (NIGHTFS)
         V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
           const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);
@@ -680,7 +730,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           const fl = 0.92 + 0.08 * Math.sin(GT * 2.3 + g.door[0]);
           L.glow(sx(g.door[0]), sy(g.door[1]) - 60, 210, [1, 0.75, 0.4], 0.5 * dark * fl, 2.2); L.glow(sx(g.F[0]), sy(g.F[1]) - 150, 150, [1, 0.8, 0.45], 0.3 * dark * fl, 2.4); }
         for (const z of ST.z) { if (z.deadT >= 0 || z.m === 'under' || !on(z.x, z.y)) continue; const lk = (SIM.ztOf(z).look || 1), st = z.t === 'stalker';   // glowing eyes
-          const ex = sx(z.x) + z.face * 7 * lk, ey = sy(z.y) - (z.t === 'crawler' ? 40 : 118 * lk), col = st ? [0.6, 1, 0.4] : [1, 0.32, 0.14], am = (st ? 1 : 0.85) * dark;
+          const ex = sx(z.x) + z.face * 7 * lk, ey = sy(z.y) - (z.t === 'crawler' ? 40 : 118 * lk), col = st ? [0.6, 1, 0.4] : [1, 0.32, 0.14], am = (st ? 1 : 0.85) * dark * (ZVIS.has(z) ? ZVIS.get(z) : 1);   // only the eyes the light finds (willy.md §13z)
           L.glow(ex - 6, ey, st ? 16 : 11, col, am, 2); L.glow(ex + 6, ey, st ? 16 : 11, col, am, 2); } } }
     // ===== bullets and event FX =====
     for (const b of ST.b) { const x = sx(b.x), y = sy(b.y), a = Math.atan2(b.vy, b.vx);
@@ -688,7 +738,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
     /* popups over the hero never sit on each other (willy.md §13j playtest fixes): each live one moves up by one line per newer
        popup near it; while the hero is down only the big «bitten» line shows */
-    const POPK = { overheat: 1.2, pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
+    const POPK = { beltfull: 1.4, thrsel: 0.9, overheat: 1.2, pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
     { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
       for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
         for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
@@ -727,6 +777,22 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'bossup' && a < 0.6) { const q = a / 0.6; L.ring(ex, ey, 30 + 90 * q, 20 + 60 * q, [1, 0.3, 0.2], 0.8 * (1 - q), 0.1); L.star(ex, ey, 60 * (1 - q * 0.5), [1, 0.5, 0.35], 1 - q); }
       if (e.k === 'cloud' && a < 0.4) { const q = a / 0.4; L.ring(ex, ey - 30, 40 + 160 * q, 24 + 80 * q, [0.6, 1, 0.35], 0.7 * (1 - q), 0.12); }
       if (e.k === 'zdie' && a < 0.5) { const q = a / 0.5; L.ring(ex, ey - 30, 30 + 70 * q, 16 + 30 * q, [1, 0.95, 0.8], 0.6 * (1 - q)); }
+      if (e.k === 'tboom' && a < 1.1) { const q = a / 1.1, R = e.r, big = e.tk === 'dynamite' ? 1.35 : 1;   /* a grenade / dynamite (willy.md §13y) */
+        if (a < 0.08) L.glow(ex, ey - 40, R * 1.3, [1, 0.95, 0.8], 1.1 * (1 - a / 0.08), 2.5);
+        L.glow(ex, ey - 40, R * 0.9 * (1 - q * 0.5), [1, 0.55, 0.15], 0.9 * (1 - q), 2.8);
+        for (let j = 0; j < 16; j++) { const s2 = rnd(e.t, j), an = j / 16 * 6.283, dd = 40 + R * 0.85 * Math.sqrt(q) * (0.6 + 0.4 * s2);
+          L.puff(ex + Math.cos(an) * dd, ey - 40 + Math.sin(an) * dd * 0.6 - 90 * big * q, (44 + 44 * s2) * big * (0.5 + q), q < 0.22 ? [1, 0.78, 0.32] : [0.24, 0.21, 0.19], 0.85 * (1 - q), e.t + j); }
+        for (let j = 0; j < 10; j++) { const s2 = rnd(e.t * 3, j), an = s2 * 6.283, dd = R * 1.1 * q * (0.5 + 0.5 * rnd(e.t * 5, j));   /* flying debris */
+          L.solid(ex + Math.cos(an) * dd, ey - 40 + Math.sin(an) * dd * 0.6 - 160 * q * (1 - q) * 4 * s2, 10, 6, [0.2, 0.15, 0.12], an + q * 9, 5, 3, 1 - q); }
+        L.ring(ex, ey, 60 + R * 1.1 * q, (60 + R * 1.1 * q) / 2.2, [1, 0.9, 0.6], 0.9 * (1 - q), 0.08); }
+      if (e.k === 'shatter' && a < 0.6) { const q = a / 0.6, gc = e.tk === 'acid' ? [0.65, 1, 0.35] : [1, 0.65, 0.2];   /* glass breaks: shards and a splash */
+        L.glow(ex, ey - 20, e.r * (0.6 + 0.6 * q), gc, 0.9 * (1 - q), 2.4);
+        for (let j = 0; j < 10; j++) { const an = j / 10 * 6.283 + e.t, dd = 20 + e.r * 0.8 * Math.sqrt(q); L.puff(ex + Math.cos(an) * dd, ey - 20 + Math.sin(an) * dd * 0.55 - 50 * q, 16 + 20 * q, gc, 0.8 * (1 - q), e.t + j);
+          L.solid(ex + Math.cos(an) * dd * 0.7, ey - 30 + Math.sin(an) * dd * 0.4 - 70 * q * (1 - q) * 4, 8, 4, [0.85, 0.95, 1], an, 4, 2, 0.9 * (1 - q)); } }
+      if (e.k === 'tland' && a < 0.3) { const q = a / 0.3; L.puff(ex, ey - 6, 14 + 20 * q, DUST, 0.5 * (1 - q), e.t); }
+      if (e.k === 'beltfull' && a < 1.4) { const q = a / 1.4; L.label('bfull', T('belt_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
+      if (e.k === 'thrsel' && a < 0.9) { const q = a / 0.9; L.label('tsel', T('th_' + e.tk), ex, ey - 40 * q, { size: 36, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
+      if (e.k === 'collect' && e.item === 'thr' && e.tk && a < 1.2) { const q = a / 1.2; L.label('tget', '+1 ' + T('th_' + e.tk), ex, ey - 90 - 50 * q, { size: 36, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffcf6a', out: '#1a1008' }); }
       if (e.k === 'boom' && a < 0.9) { const q = a / 0.9;
         L.glow(ex, ey - 40, 260 * (1 - q * 0.5), [1, 0.6, 0.2], 1.2 * (1 - q), 2.5);
         for (let j = 0; j < 12; j++) { const s = rnd(e.t, j), an = j / 12 * 6.283, d = 40 + 180 * Math.sqrt(q) * (0.6 + 0.4 * s);
@@ -789,6 +855,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'reloaded' && a < 0.5) L.ring(ex, ey + 20, 30 + 30 * a, 20 + 20 * a, [1, 0.9, 0.6], 0.7 * (1 - a / 0.5), 0.1);
       if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + Math.max(1, Math.round(e.dmg)), ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
+    if (S.bake) { L.finish(t, { bloom: [0.08, 0.06], vignette: 1 }); return; }   // tools/minimap_bake.mjs: the world only, no HUD (willy.md §13z)
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9 });
 
     // ===== HUD (screen space; text only through T()); willy.md §4 layout =====
@@ -849,7 +916,41 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         L.label('svbn', str, W / 2, H / 2 - 210, { size: e.k === 'joined' ? 44 : 56, al: 0.5, a: al, col: e.k === 'rescued' ? '#8dff8a' : '#ffd23a' }); } }
     // top right: minimap (world → box), coins under it
     /* the map of the current location: the minimap and, bigger, the full map (k scales the markers) */
-    const drawMap = (mx, my, MW, MH, k) => {
+    /* raid maps (willy.md §13z): the baked picture of the location, the fog of war over what the hero has not seen yet, markers on top.
+       view = the world rectangle shown (the minimap: a window round the hero; the big map: the whole location) */
+    const fogTex = (loc) => { const F = (ST.fog || {})[loc], V2 = SIM.LOCS[loc]; if (!F || !SIM.fogDims) return null; const { cols, rows } = SIM.fogDims(V2), wpr = Math.ceil(cols / 32);
+      let sig = 0; for (let i = 0; i < F.length; i++) sig = (sig * 31 + (F[i] | 0)) | 0; const C = FOGC[loc];
+      if (C && (C.sig === sig || GT - C.t < 0.4 && GT >= C.t)) return C;
+      const s4 = 4, cv = C ? C.cv : document.createElement('canvas'), tmp = C ? C.tmp : document.createElement('canvas'); cv.width = tmp.width = cols * s4; cv.height = tmp.height = rows * s4;
+      const g = tmp.getContext('2d'); g.clearRect(0, 0, tmp.width, tmp.height); g.fillStyle = 'rgba(24,21,19,0.96)'; g.fillRect(0, 0, tmp.width, tmp.height);
+      g.fillStyle = 'rgba(70,62,54,0.35)'; for (let i = 0; i < cols * rows / 3; i++) { const u = rnd(i, 1.7), v = rnd(i, 4.3); g.fillRect(u * tmp.width, v * tmp.height, 3 + 5 * rnd(i, 9), 2 + 4 * rnd(i, 11)); }   /* a cloudy texture */
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (F[j * wpr + (i >> 5)] & (1 << (i & 31))) g.clearRect(i * s4 - 1, j * s4 - 1, s4 + 2, s4 + 2);
+      const g2 = cv.getContext('2d'); g2.clearRect(0, 0, cv.width, cv.height); g2.filter = 'blur(3px)'; g2.drawImage(tmp, 0, 0); g2.filter = 'none';
+      G.canvasTex('fog_' + loc, cv); return (FOGC[loc] = { cv, tmp, sig, t: GT, w: cols * SIM.FOG.cell, h: rows * SIM.FOG.cell }); };
+    const drawRaidMap = (mx, my, MW, MH, k, vw) => { const Wd = V.WORLD, ww = Wd.x1 - Wd.x0, wh = Wd.y1 - Wd.y0, vx = vw.x1 - vw.x0, vy = vw.y1 - vw.y0;
+      const px = (x) => mx + (x - vw.x0) / vx * MW, py = (y) => my + (y - vw.y0) / vy * MH, inV = (x, y, m = 0) => x >= vw.x0 - m && x <= vw.x1 + m && y >= vw.y0 - m && y <= vw.y1 + m;
+      const seen = (x, y) => SIM.fogSeen(ST, ST.loc, x, y);
+      const dot = (x, y, r, c0, c1) => { if (inV(x, y)) L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1); };
+      L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95);
+      L.sprite('bg_mm_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / ww, (vw.y0 - Wd.y0) / wh, (vw.x1 - Wd.x0) / ww, (vw.y1 - Wd.y0) / wh] });
+      const FT = fogTex(ST.loc); if (FT) L.sprite('fog_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / FT.w, (vw.y0 - Wd.y0) / FT.h, (vw.x1 - Wd.x0) / FT.w, (vw.y1 - Wd.y0) / FT.h] });
+      if (k < 1.5) { const cxw = ST.cam[0] + W / 2, cyw = ST.cam[1] + H / 2, rx = W / 2 / vx * MW, ry = H / 2 / vy * MH; L.ring(px(cxw), py(cyw), rx, ry, [1, 1, 1], 0.35, 0.04); }
+      const NFm = SIM.nightF ? SIM.nightF(ST, GT) : 0;
+      for (const z of ST.z) if (z.deadT < 0 && z.m !== 'under' && seen(z.x, z.y) && (NFm < 0.5 || (ZVIS.get(z) || 0) > 0.3)) dot(z.x, z.y, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1]);   /* at night: only the ones you can see */
+      for (const l of ST.loot) if (l.got < 0 && seen(l.x1, l.y1)) dot(l.x1, l.y1, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2]);
+      if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y], i) => { const c = ST.cont[i]; if (!c || c.brokeT >= 0 || !seen(x, y)) return;
+        if (type === 'stash') { if (inV(x, y)) L.glow(px(x), py(y), 14 * k, [1, 0.85, 0.3], 0.6, 3); dot(x, y, 5, [1, 0.85, 0.3], [0.9, 0.6, 0.15]); }
+        else dot(x, y, 3, type === 'car' ? [0.75, 0.8, 0.9] : [0.75, 0.55, 0.32], type === 'car' ? [0.5, 0.55, 0.65] : [0.55, 0.38, 0.2]); });
+      if (V.TRUCK) { let tx = V.TRUCK[0], ty = V.TRUCK[1];   /* the pickup: always shown; off the minimap it sits on the edge, pointing the way home */
+        tx = Math.max(vw.x0 + 12 / MW * vx, Math.min(vw.x1 - 12 / MW * vx, tx)); ty = Math.max(vw.y0 + 10 / MH * vy, Math.min(vw.y1 - 10 / MH * vy, ty)); const X = px(tx), Yy = py(ty);
+        L.glow(X, Yy, (16 + 3 * Math.sin(t * 3)) * k, [0.8, 0.45, 1], 0.55, 3); L.rrect(X - 10 * k, Yy - 7.5 * k, 20 * k, 15 * k, 4 * k, [1, 1, 1], [0.9, 0.9, 0.95], 1);
+        L.rrect(X - 8 * k, Yy - 5.5 * k, 16 * k, 11 * k, 3 * k, [0.78, 0.42, 1], [0.55, 0.22, 0.85], 1); }
+      if (ST.resc && ST.resc.loc === ST.loc) { const RS = ST.resc, bl = RS.st === 'wait' ? 0.5 + 0.5 * Math.sin(t * 7) : 1; if (inV(RS.x, RS.y)) {   /* the survivor calls for help: shown under the fog too */
+        L.glow(px(RS.x), py(RS.y), 20 * k, [1, 0.9, 0.3], 0.8 * bl, 3); dot(RS.x, RS.y, 5.5, [1, 0.92, 0.35], [0.95, 0.7, 0.1]); } }
+      dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
+      if (inV(ST.x, ST.y)) { L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); } };
+    const drawMap = (mx, my, MW, MH, k, vw) => {
+      if (!FARM && ASSETS['bg_mm_' + ST.loc] && SIM.fogSeen) return drawRaidMap(mx, my, MW, MH, k, vw || V.WORLD);
       const px = (x) => mx + (x - V.WORLD.x0) / (V.WORLD.x1 - V.WORLD.x0) * MW, py = (y) => my + (y - V.WORLD.y0) / (V.WORLD.y1 - V.WORLD.y0) * MH;
       const dot = (x, y, r, c0, c1) => L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1);
       const sx2 = MW / (V.WORLD.x1 - V.WORLD.x0), sy2 = MH / (V.WORLD.y1 - V.WORLD.y0);
@@ -889,7 +990,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
       L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); };
     { const MW = 360, MH = Math.round(MW * (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0)), mx = W - SAFE - MW, my = 24;
-      drawMap(mx, my, MW, MH, 1);
+      const Wd = V.WORLD, zw = Math.min(Wd.x1 - Wd.x0, 2600), zh = zw * MH / MW, zx = Math.max(Wd.x0, Math.min(Wd.x1 - zw, ST.x - zw / 2)), zy = Math.max(Wd.y0, Math.min(Wd.y1 - zh, ST.y - zh / 2));
+      drawMap(mx, my, MW, MH, 1, { x0: zx, y0: zy, x1: zx + zw, y1: zy + zh });   // raids: a window round the hero, twice closer than the whole map (willy.md §13z)
       /* pause button left of the minimap */
       { const b = SIM.PAUSE_BTN; L.shadow(b.x, b.y + 5, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], 0.75);
         L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], 0.5, 0.08); L.rrect(b.x - 15, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); L.rrect(b.x + 5, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); }
@@ -929,6 +1031,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
       L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
       L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
+    /* THROW (willy.md §13y): the chosen throwable and how many; the arrow picks the next kind; hidden while the belt is empty */
+    if (SIM.THR && !ST.menu && !ST.mapOpen) { const th = ST.thr || {}, ks = SIM.THR.KINDS, tot = ks.reduce((m, k) => m + (th[k] || 0), 0);
+      if (tot > 0) { const b = B.throw, k = (th[ST.thrSel] || 0) > 0 ? ST.thrSel : ks.find((q) => (th[q] || 0) > 0), A = ASSETS['th_' + k], cd = GT - (ST.thrT || -9) < 0.35;
+        const fresh = ST.ev.some((e) => e.k === 'collect' && e.item === 'thr' && GT - e.t < 0.6);
+        btn(b, !cd, k === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2]);
+        if (A) { const ih = 84 * (fresh ? 1.12 : 1), iw = ih * A.w / A.h; L.sprite('th_' + k, b.x - iw / 2, b.y - 12 - ih / 2, { w: iw, h: ih, u: { alpha: cd ? 0.5 : 1 } }); }
+        L.rrect(b.x + 22, b.y + 22, 54, 42, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(th[k] || 0), b.x + 49, b.y + 43, 36, 0.5);
+        L.label('thr', T('throw'), b.x - 18, b.y + 48, { size: 22, al: 0.5, a: 0.9 });
+        if (ks.filter((q) => (th[q] || 0) > 0).length > 1) { const n2 = B.tnext; btn(n2, true);
+          L.label('tnx', '›', n2.x + 2, n2.y - 4, { size: 54, al: 0.5, col: '#fff4d8' }); } } }
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food); slot(B.band, 'bandage', ST.band || 0);

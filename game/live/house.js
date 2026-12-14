@@ -1,4 +1,4 @@
-// live/house.js — walk-in houses built from plans of cells (willy.md §13y), seen at 45° (isometric, like the farm buildings):
+// live/house.js — walk-in houses built from plans of cells (willy.md §13ya), seen at 45° (isometric, like the farm buildings):
 // thin walls on a grid, doors, windows, rooms, furniture, stairs along a wall up to the next floor or the attic; the roof fades
 // away when the hero walks in and every wall in front of the hero drops low (as in The Sims).
 // Sim part (node and browser): compile(), attach(V), at(), blocked(), via(), track(). Render part (browser): floors(), band().
@@ -235,7 +235,7 @@
         '#############'] } };
   const labV = () => ({ name: 'HOUSE LAB', tier: 1, mood: 'evening', ground: 'ground_suburb', patch: 'asphalt_patch',
     WORLD: { x0: 0, y0: 0, x1: 6000, y1: 3800 }, START: [3000, 3500], TRUCK: [400, 3500],
-    HOUSES: [   // the same plans at different angles (willy.md §13y: houses stand at any angle)
+    HOUSES: [   // the same plans at different angles (willy.md §13ya: houses stand at any angle)
       compile(PLANS.cottage, 1100, 500, { id: 'cottage45', rot: 45 }),
       compile(PLANS.cottage, 2300, 600, { id: 'cottage0', rot: 0, tint: [0.78, 0.72, 0.55] }),
       compile(PLANS.twostorey, 5300, 900, { id: 'twostorey135', rot: 135, ext: 'brick', tint: [0.62, 0.36, 0.28], roof: [0.3, 0.32, 0.36] }),

@@ -18,7 +18,8 @@ import argparse, fnmatch, json, os, re
 import numpy as np
 from PIL import Image, ImageFilter
 
-DEF = {'src': 'art/gen', 'dst': 'live/assets', 'manifest': 'live/assets.js', 'notrim': ['bg_*', '*_tex'], 'skip': ['*_sheet', '*_raw'],
+# palette: opaque pictures saved with 256 colours (much smaller; e.g. baked maps)
+DEF = {'src': 'art/gen', 'dst': 'live/assets', 'manifest': 'live/assets.js', 'notrim': ['bg_*', '*_tex'], 'skip': ['*_sheet', '*_raw'], 'palette': [],
        'max': 2048, 'walk': {}}
 
 
@@ -69,7 +70,10 @@ def main():
         if only and n not in only: continue
         src, dst = os.path.join(cfg['src'], f), os.path.join(cfg['dst'], f)
         if not a.all and not only and n in meta and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src): continue
-        im, d = prep_one(src, n, cfg); im.save(dst); meta[n] = d; print(n, d)
+        im, d = prep_one(src, n, cfg)
+        if match(n, cfg.get('palette', [])): im.convert('RGB').quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(dst, optimize=True)   # opaque, big: 256 colours
+        else: im.save(dst)
+        meta[n] = d; print(n, d)
     meta = {n: meta[n] for n in names if n in meta}                       # drop entries whose source is gone
     open(cfg['manifest'], 'w').write('window.ASSETS = ' + json.dumps(meta) + ';\n')
     print(f'{len(meta)} assets → {cfg["manifest"]}')

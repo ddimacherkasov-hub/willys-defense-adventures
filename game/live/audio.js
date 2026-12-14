@@ -78,6 +78,16 @@
     docheal: (d) => tone(d, { f0: 880, f1: 1320, dur: 0.3, vol: 0.06 }),
     chit: (d) => noise(d, { dur: 0.05, vol: 0.5, f0: 1400, q: 3 }),
     flame: (d) => { noise(d, { dur: 0.12, vol: 0.18, type: 'lowpass', f0: 900, f1: 500 }); }, overheat: (d) => { noise(d, { dur: 0.6, vol: 0.35, f0: 4000, f1: 1500, q: 2 }); },   // the flamethrower (willy.md §13x)
+    /* a zombie close by in the dark (willy.md §13z): a wet growl or a rasping breath, its own pitch; a shuffle of feet */
+    zgrowl: (d, z) => { const b = 70 + 9 * ((z.i || 0) % 7), k = rnd();
+      if (k < 0.6) { tone(d, { type: 'sawtooth', f0: b * 1.15, f1: b * 0.75, dur: 0.7 + 0.5 * rnd(), a: 0.08, vol: 0.16, curve: 'lin' }); noise(d, { dur: 0.8, vol: 0.12, f0: 380 + 120 * rnd(), f1: 220, q: 4, a: 0.1 }); }
+      else { noise(d, { dur: 0.45, vol: 0.14, f0: 900, f1: 500, q: 2, a: 0.12 }); noise(d, { t: 0.55, dur: 0.6, vol: 0.12, f0: 700, f1: 380, q: 2, a: 0.15 }); } },
+    zshuffle: (d) => { noise(d, { dur: 0.12, vol: 0.12, type: 'lowpass', f0: 700, f1: 300 }); noise(d, { t: 0.22, dur: 0.1, vol: 0.09, type: 'lowpass', f0: 600, f1: 250 }); },
+    throw: (d) => { noise(d, { dur: 0.25, vol: 0.18, f0: 600, f1: 2200, q: 1.5 }); },   // throwables (willy.md §13y): a whoosh
+    tland: (d, e) => { tone(d, { type: 'triangle', f0: 260, f1: 180, dur: 0.06, vol: 0.2 }); if (e.tk === 'dynamite') noise(d, { t: 0.05, dur: 1.6, vol: 0.12, f0: 5000, f1: 4000, q: 4 }); },   // a clink; the fuse hisses
+    shatter: (d, e) => { for (let i = 0; i < 4; i++) tone(d, { type: 'triangle', f0: 2400 + 900 * i, f1: 1800 + 700 * i, t: i * 0.02, dur: 0.12, vol: 0.12 }); noise(d, { dur: 0.35, vol: 0.3, f0: 3500, f1: 900, q: 1 });
+      if (e.tk === 'molotov') noise(d, { t: 0.05, dur: 1.2, vol: 0.35, type: 'lowpass', f0: 1200, f1: 300, a: 0.08 }); else noise(d, { t: 0.05, dur: 1.0, vol: 0.18, f0: 6000, f1: 3000, q: 3, a: 0.1 }); },   // whoomph of fire / acid fizz
+    tboom: (d, e) => { const big = e.tk === 'dynamite' ? 1.3 : 1; noise(d, { dur: 1.4 * big, vol: 0.8, type: 'lowpass', f0: 2200, f1: 90, a: 0.004 }); tone(d, { f0: 80 / big, f1: 28, dur: 1.0 * big, vol: 0.7 }); },
     zshot: (d) => { noise(d, { dur: 0.22, vol: 0.45, type: 'lowpass', f0: 1800, f1: 400 }); tone(d, { f0: 180, f1: 60, dur: 0.18, vol: 0.3 }); },   // the shooter's rifle (willy.md §13x)
     cbreak: (d) => { noise(d, { dur: 0.3, vol: 0.5, f0: 2000, f1: 600, q: 0.8 }); for (let i = 0; i < 4; i++) noise(d, { t: 0.03 * i + 0.02, dur: 0.03, vol: 0.25, f0: 3000, q: 4 }); },
     door: (d) => { const o = tone(d, { type: 'sawtooth', f0: 180, f1: 260, dur: 0.8, a: 0.1, vol: 0.09, curve: 'lin' }); noise(d, { t: 0.7, dur: 0.15, vol: 0.3, type: 'lowpass', f0: 500 }); },
@@ -143,6 +153,16 @@
       const th = THROTTLE[e.k]; if (th) { if (S.t - (st.last[e.k] ?? -99) < th) continue; st.last[e.k] = S.t; }
       const dx = (e.x ?? S.x) - S.x, dy = (e.y ?? S.y) - S.y, d = Math.hypot(dx, dy * 1.3), vol = e.k === 'say' || e.k === 'travel' ? 1 : Math.max(0, 1 - d / 1700);
       if (vol > 0.02) f(out(vol, dx / 1100), e, S); }
+    /* night (willy.md §13z): zombies you cannot see make themselves heard — the closer, the louder and more often; at most 3 a second */
+    const NF = root.SIM && root.SIM.nightF && S.loc !== 'farm' ? root.SIM.nightF(S, S.t) : 0;   // raids only (the farm's nights are the friend's part)
+    if (NF > 0.5 && !S.menu && !S.travel && S.z) { st.zs = st.zs || new WeakMap(); st.zrec = (st.zrec || []).filter((x) => S.t - x < 1 && S.t >= x);
+      let shuf = null, sd = 1e9;
+      for (const z of S.z) { if (z.deadT >= 0 || z.m === 'under') continue; const dx = z.x - S.x, dy = (z.y - S.y) * 1.3, d = Math.hypot(dx, dy); if (d > 900) continue;
+        if (z.m === 'chase' && d < 450 && d < sd) { sd = d; shuf = [z, dx]; }
+        const nt = st.zs.get(z); if (nt === undefined || nt > S.t + 10) { st.zs.set(z, S.t + 0.3 + 2.5 * rnd()); continue; }
+        if (S.t < nt || st.zrec.length >= 3) continue;
+        const q = 1 - d / 900; st.zs.set(z, S.t + 1.5 + 4 * d / 900 + rnd()); st.zrec.push(S.t); SND.zgrowl(out((0.12 + 0.88 * q * q) * NF, dx / 900), z); }
+      if (shuf && S.t - (st.shufT ?? -9) > 0.55 || shuf && st.shufT > S.t) { st.shufT = S.t; const q = 1 - sd / 450; SND.zshuffle(out((0.15 + 0.85 * q) * NF, shuf[1] / 900)); } }
     // the hammer while a building goes up, birds on the farm
     if (S.loc === 'farm' && S.buildT && S.buildT.length && !S.menu && S.t >= st.hammer) { const b = S.buildT[0], d = Math.hypot(b.x - S.x, (b.y - S.y) * 1.3);
       st.hammer = S.t + 0.42 + 0.1 * rnd(); if (d < 1500) SND.knock(out(0.7 * (1 - d / 1500), (b.x - S.x) / 1100));

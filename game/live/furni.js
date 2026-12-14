@@ -1,4 +1,4 @@
-// Willy's Defense Adventures — furniture for the walk-in houses (willy.md §13y), built in code from boxes and cylinders so a piece
+// Willy's Defense Adventures — furniture for the walk-in houses (willy.md §13ya), built in code from boxes and cylinders so a piece
 // looks right at any angle a house stands at. Every model is laid out in its own frame: u along its back wall (0…W cells),
 // v from the back wall out into the room (0…D cells), z up in px (the hero is ~142 px, a wall 200 px, a cell ~1.1 m).
 // The plan letter of a piece (house.js) picks its model; cells of the same letter side by side make one piece.
