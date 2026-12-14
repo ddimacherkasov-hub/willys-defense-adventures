@@ -582,7 +582,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
-        Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);
+        if (bt > 0) Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);   // no empty plots: the player puts buildings anywhere (willy.md §13ud)
         if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
         Y.push([p.y + 60, () => {
           if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);   /* at the site's feet, not across the tarp */

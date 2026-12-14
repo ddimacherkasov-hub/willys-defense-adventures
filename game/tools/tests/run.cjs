@@ -5,7 +5,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const here = __dirname, game = path.join(here, '..', '..');
-const files = ['raids.cjs', 'briefing.cjs', 'zombies.cjs', 'night.cjs', 'noise.cjs', 'bosses.cjs', 'returns.cjs', 'rescue.cjs', 'balance.cjs', 'landing.cjs', 'respawn.cjs', 'bag.cjs', 'gear.cjs', 'throw.cjs', 'fog.cjs', 'weapons2.cjs', 'houses.cjs', 'hturn.cjs', 'editor.cjs', 'furn.cjs', ...(process.argv.includes('--no-main') ? [] : ['farm_vs_main.cjs'])];
+const files = ['raids.cjs', 'briefing.cjs', 'zombies.cjs', 'night.cjs', 'noise.cjs', 'bosses.cjs', 'returns.cjs', 'rescue.cjs', 'balance.cjs', 'landing.cjs', 'respawn.cjs', 'bag.cjs', 'gear.cjs', 'throw.cjs', 'fog.cjs', 'weapons2.cjs', 'houses.cjs', 'hturn.cjs', 'editor.cjs', 'furn.cjs', 'baseup.cjs', ...(process.argv.includes('--no-main') ? [] : ['farm_vs_main.cjs'])];
 let bad = 0;
 for (const f of files) {
   const r = spawnSync(process.execPath, [path.join(here, f)], { cwd: game, encoding: 'utf8' });

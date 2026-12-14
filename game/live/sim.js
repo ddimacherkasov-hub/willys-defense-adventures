@@ -468,11 +468,10 @@
   const INTRO = [[0, 'doc1'], [0, 'doc2'], [1, 'mec1'], [1, 'int_base'], [1, 'int_store', 'store'], [1, 'int_ws', 'workshop'], [0, 'int_hosp', 'hospital'], [0, 'int_garden', 'garden'], [1, 'int_free'], [1, 'sg?']], INTRO_GAP = 3.6;
   /* where to go next on the farm after clearing it (willy.md §13l): the arrow's target, or null */
   const goal = (S) => { if (S.loc !== 'farm' || S.clearT < 0 || !S.npc.length || S.travel || S.mapOpen) return null; const V = LOCS.farm;
-    if (S.introF) { if (S.introF === 'store') return { x: V.STORE[0], y: V.STORE[1] - 40, k: 'store' }; const p = V.PLOTS.find((q) => q.id === S.introF); return { x: p.x, y: p.y, k: p.id }; }
+    if (S.introF) { if (S.introF === 'store') return { x: V.STORE[0], y: V.STORE[1] - 40, k: 'store' }; const p = V.PLOTS.find((q) => q.id === S.introF); return p && S.built[p.id] ? { x: p.x, y: p.y, k: p.id } : null; }   // unbuilt: no spot to point at, the BUILD button glows
     if (S.intro != null && S.intro < INTRO.length) { const n = S.npc[0], m = S.npc[1] || n, x = (n.x + m.x) / 2, y = (n.y + m.y) / 2; return Math.hypot(S.x - x, (S.y - y) * 1.2) > 420 ? { x, y: y - 40, k: 'npc' } : null; }
     if (S.buildT && S.buildT.length) return null;
-    const free = V.PLOTS.filter((p) => (p.lv || 1) <= S.baseLv && !S.built[p.id] && !Object.keys(p.cost).length);
-    if (free.length) { const p = free.reduce((a, b) => Math.hypot(S.x - a.x, S.y - a.y) < Math.hypot(S.x - b.x, S.y - b.y) ? a : b); return { x: p.x, y: p.y, k: p.id }; }
+    if (V.PLOTS.some((p) => (p.lv || 1) <= S.baseLv && !S.built[p.id] && !Object.keys(p.cost).length)) return null;   // free buildings to put: the BUILD button points the way (willy.md §13ud)
     if (!S.trip) return { x: V.TRUCK[0], y: V.TRUCK[1] - 60, k: 'truck' };
     return null; };
   /* building levels (willy.md §13k): built = level 1; an upgrade takes K.UPG.time and obeys "one build at a time" */
@@ -771,10 +770,9 @@
       for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], cr = (c[0] - a[0]) * (py - a[1]) - (c[1] - a[1]) * (px - a[0]); if (cr > 0) pos++; else if (cr < 0) neg++; } ins = !pos || !neg; return ins ? -d : d; };
     for (const P of [HOME.poly, STOREH.poly, ...BGEO.filter((g) => g.x < 2200 && g.y < 1700).map((g) => [g.L, g.F, g.R, g.B])]) if (pd(P, x, y) < R * 0.75) return false;   // not on Willy's home, the storehouse or a walk-in building
     if (Math.hypot(S.x - x, (S.y - y) * 1.2) < R + 50) return false;
-    for (const q of V.PLOTS) if (q.id !== id && Math.hypot(q.x - x, (q.y - y) * 1.3) < R + (q.flat ? 110 : q.r ? 80 : 125) + 20) return false;
+    for (const q of V.PLOTS) if (q.id !== id && (S.built[q.id] || (S.buildT || []).some((bb) => bb.id === q.id)) && Math.hypot(q.x - x, (q.y - y) * 1.3) < R + (q.flat ? 110 : q.r ? 80 : 125) + 20) return false;
     const o = { x, y }; collide(o, R); if (Math.hypot(o.x - x, o.y - y) > 1) return false;
     if (V.FENCE.some((f) => segDist(f, x, y) < R)) return false;
-    if (V.PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < R * 0.7))) return false;
     return (V.BLDS || []).every((g) => Math.hypot((g.L[0] + g.R[0]) / 2 - x, (g.F[1] + g.B[1]) / 2 - y) > R + 260); };
   /* ---- equipment (willy.md §13w): worn slots, a pocket of 3, a chest of 12 at the base ---- */
   const GEAR_BTN = { x: VIEW.W - 285, y: 380, r: 52, hit: 70 };
@@ -1116,7 +1114,7 @@
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
         if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.brief = null; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
       else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) { if ((p.lv || 1) > S.baseLv) continue;
-        if (!S.built[p.id] && nearP(p.x, p.y, 170)) { const busy = (S.buildT || []).some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;   // one building at a time (willy.md §13k)
+        if (false && !S.built[p.id] && nearP(p.x, p.y, 170)) {   // (old: build by walking up to a fixed plot; now the BUILD menu, willy.md §13ud) const busy = (S.buildT || []).some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;   // one building at a time (willy.md §13k)
           S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0 };
           if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
           else if (act1 && !busy) S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); break; }
@@ -1132,7 +1130,7 @@
           S.ctx = Object.assign({ k: 'bup', id: p.id }, upCtx(S, p)); if (act1) startUp(S, p, t); break; } }
       if (!S.ctx && S.loc === 'farm' && S.npc && S.npc.length) for (const n of S.npc) { const sh = n.k === 'mechanic' && S.built.workshop ? 'mac' : n.k === 'doctor' && S.built.hospital ? 'doc' : null;   // talk to Mac / Doc anywhere on the farm
         if (sh && Math.hypot(S.x - n.x, (S.y - n.y) * 1.2) < K.NPC.near) { S.ctx = { k: sh }; if (act1) { S.menu = 'shop'; S.shop = sh; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); } break; } }
-      if (!S.ctx && S.loc === 'farm' && S.clearT >= 0 && V.FENCE) { if (!S.fence) S.fence = [];   // fence sections: BUILD a missing / smashed one, REPAIR a damaged one
+      if (!S.ctx && S.loc === 'farm' && S.clearT >= 0 && V.FENCE && inBld(S.x, S.y) < 0) { if (!S.fence) S.fence = [];   // fence sections: BUILD a missing / smashed one, REPAIR a damaged one
         let best = null; for (const f of V.FENCE) { const d = segDist(f, S.x, S.y); if (d < 150 && (!best || d < best.d)) best = { f, d }; }
         if (best) { const f = best.f, sec = S.fence[f.i], busy = S.buildT.some((b) => b.fence === f.i), other = !busy && S.buildT.length > 0;
           const fcost = f.gate ? K.FENCE.gate : K.FENCE.cost;
@@ -1144,12 +1142,13 @@
             if (act1 && !busy) { if (S.ctx.ok) { pay(S.store, cost); S.buildT.push({ id: 'f' + f.i, fence: f.i, fix: 1, t0: t, x: f.x, y: f.y, dur }); S.ev.push({ k: 'fixstart', t, x: f.x, y: f.y }); }
               else S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); } } } }
       const hg = S.loc === 'farm' ? BGEO.find((g) => g.home) : null, hstep = hg ? hg.out : V.HOME && V.HOME.step, hturn = hg && turns('home' + hg.home) && !S.buildT.length;
-      if (!S.ctx && hstep && S.clearT >= 0 && nearP(hstep[0], hstep[1], 190) && inBld(S.x, S.y) < 0) {   // at Willy's door: UPGRADE BASE, TURN the house (willy.md §13yb)
+      if (!S.ctx && hstep && S.clearT >= 0 && nearP(hstep[0], hstep[1], 190) && inBld(S.x, S.y) < 0 && !(t - (S.upT ?? -9) < 2.5)) {   // at Willy's door: UPGRADE BASE, TURN the house (willy.md §13yb)
         if (S.baseLv < K.BASE.maxLv) S.ctx = { k: 'upgrade', ok: canPay(S.store, baseCost(S.baseLv)), cost: baseCost(S.baseLv), turn: hturn ? 1 : 0 }; else if (hturn) S.ctx = { k: 'hturn' };
         if (S.ctx && hturn && (S.ctx.k === 'hturn' ? act1 : act2)) { S.rot = S.rot || {}; S.rot.home = VIEWS[(VIEWS.indexOf(homeRot(S)) + 1) % VIEWS.length]; syncDyn(S, LV.PLOTS);
           const ng = BGEO.find((g) => g.home); if (ng) { S.x = ng.out[0]; S.y = ng.out[1]; if (S.dog) { S.dog.x = ng.out[0] + 60; S.dog.y = ng.out[1] + 30; } }   // out by the new door
           S.ev.push({ k: 'hturn', t, x: S.x, y: S.y - 160, rot: S.rot.home }); }
-        else if (S.ctx && S.ctx.k === 'upgrade' && act1) { if (S.ctx.ok) { pay(S.store, baseCost(S.baseLv)); S.baseLv++; S.ev.push({ k: 'baseup', t, x: hstep[0] + 150, y: hstep[1] - 420, lv: S.baseLv }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
+        else if (S.ctx && S.ctx.k === 'upgrade' && act1) { if (S.ctx.ok) { pay(S.store, baseCost(S.baseLv)); S.baseLv++; S.ev.push({ k: 'baseup', t, x: hstep[0] + 150, y: hstep[1] - 420, lv: S.baseLv });
+          syncDyn(S, LV.PLOTS); S.upT = t; /* the new house has a new door: out in front of it, not in its walls */ const ng = BGEO.find((g) => g.home); if (ng) { S.x = ng.out[0]; S.y = ng.out[1] + 30; if (S.dog) { S.dog.x = ng.out[0] + 70; S.dog.y = ng.out[1] + 50; } } } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
       if (!S.ctx && S.loc === 'farm' && S.clearT >= 0) { let best = null;   // CLEAR clutter at the base: bushes, crates, junk (willy.md §13o)
         for (const i of V.CLEAN) { if ((S.clean || {})[i] || !V.DECOR[i][0]) continue; const [n, x, y] = V.DECOR[i], r = n[0] === 'j' ? 80 : 130, d = Math.hypot(S.x - x, (S.y - y) * 1.2); if (d < r && (!best || d < best.d)) best = { i, d }; }
         if (best) { const [n, x, y] = V.DECOR[best.i], g = CLEAN_GIVES[n]; S.ctx = { k: 'clean', i: best.i, n, x, y, give: g || null };
