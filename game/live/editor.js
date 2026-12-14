@@ -76,6 +76,10 @@
         const hg = key === 'home' && F.BGEO.find((q) => q.home), Q = hg ? [hg.L, hg.F, hg.R, hg.B] : null;
         const pts = Q ? Q.concat(Q.map((p, i) => [(p[0] + Q[(i + 1) % 4][0]) / 2, (p[1] + Q[(i + 1) % 4][1]) / 2]), [[o.fx, o.fy]]) : [[o.frr ? o.fx : o.x, o.frr ? o.fy : o.y]];
         for (const [x, y] of pts) { if (!I.inBase(S, x, y, Q ? 10 : 60)) return false; if ((V.FENCE || []).some((f) => I.segDist(f, x, y) < (Q ? 40 : 0.8 * (o.frr || o.fr)))) return false; } }   // inside the base, clear of its fence lines
+      if (isFarm(V) && /^bld:/.test(key)) { const b = F.BLDS[+key.slice(4)], g = b && F.BGEO.find((q) => !q.dyn && q.id === b.id);   // walk-in buildings stay off the base fence and its gates (willy.md §13ac)
+        if (g) { const Q = [g.L, g.F, g.R, g.B], inQ = (x, y) => { let pos = 0, neg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], c = Q[(i + 1) % 4], cr = (c[0] - a[0]) * (y - a[1]) - (c[1] - a[1]) * (x - a[0]); if (cr > 0) pos++; else if (cr < 0) neg++; } return !pos || !neg; };
+          for (const f of V.FENCE || []) { for (let k = 0; k <= 6; k++) { const x = f.a[0] + (f.b[0] - f.a[0]) * k / 6, y = f.a[1] + (f.b[1] - f.a[1]) * k / 6; if (inQ(x, y)) return false; }
+            if (Q.some((p, i) => I.segDist(f, p[0], p[1]) < 40 || I.segDist(f, (p[0] + Q[(i + 1) % 4][0]) / 2, (p[1] + Q[(i + 1) % 4][1]) / 2) < 40)) return false; } } }
       return true; };
     const undo1 = (S) => { const u = S.edit.u.pop(); if (u) { const o = JSON.parse(u); S.lay = o.lay; S.plotPos = o.plotPos; S.rot = o.rot; } };
     const at = (E, key, p) => (E.mv && E.mv[key]) || p;
@@ -157,7 +161,8 @@
       if (inp.click) { const b = hitBtn(B, inp.cx, inp.cy); e.down = null;
         if (b) { const id = b.id;
           if (id.startsWith('t_')) { e.tool = id.slice(2); e.sel = null; e.path = null; e.psel = null; }
-          else if (id === 'done') { S.edit = null; const bi = I.inBld ? I.inBld(S.x, S.y) : -1, g = bi >= 0 && F.BGEO[bi];
+          else if (id === 'done') { S.edit = null; if ((S.floor || 1) > 1 || S.climb) { S.floor = 1; S.lift = 0; S.climb = null; }   // never left upstairs in a moved home (willy.md §13ac)
+            const bi = I.inBld ? I.inBld(S.x, S.y) : -1, g = bi >= 0 && F.BGEO[bi];
             if (g && g.out && (bi !== e.inB || e.moved)) { S.x = g.out[0]; S.y = g.out[1]; if (S.dog) { S.dog.x = g.out[0] + 60; S.dog.y = g.out[1] + 30; } }   // a building put over Willy: out by its door
             I.unstick(S); return; }
           else if (id === 'undo') { const u = e.u.pop(); if (u) { const o = JSON.parse(u); S.lay = o.lay; S.plotPos = o.plotPos; S.rot = o.rot; e.sel = null; e.psel = null; } }
@@ -221,7 +226,7 @@
         else L.label('ed_' + b.id, LABEL[b.id] || b.id, b.x, b.y, { size: b.r > 54 ? 24 : 20, al: 0.5, col: on ? '#3a2418' : '#fff4d8' }); } };
     const seg = (L, x0, y0, x1, y1, w, col, a) => { const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy); if (l < 1) return; L.solid(x0, y0 - w / 2, l, w, col, Math.atan2(dy, dx), 0, w / 2, a); };
 
-    return { apply, step, enter, draw, things, pick, exportOf, ui, PAL, clash };
+    return { apply, step, enter, draw, things, pick, exportOf, ui, PAL, clash, fits };
   };
   root.EDITOR = { make };
   if (typeof module !== 'undefined') module.exports = root.EDITOR;
