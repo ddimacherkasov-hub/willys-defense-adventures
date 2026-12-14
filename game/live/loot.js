@@ -6,18 +6,18 @@
   // item: quantity per roll [min, max] (before the tier multiplier) and weight (willy.md §5c, used later)
   const ITEMS = {
     coin: { q: [2, 6], wt: 0 }, plank: { q: [1, 3], wt: 2 }, scrap: { q: [1, 2], wt: 1.5 }, nail: { q: [1, 2], wt: 0.2 },
-    cloth: { q: [1, 2], wt: 0.5 }, food: { q: [1, 1], wt: 0.5 }, med: { q: [1, 1], wt: 1 }, shells: { q: [4, 4], wt: 0.4 } };
+    cloth: { q: [1, 2], wt: 0.5 }, food: { q: [1, 1], wt: 0.5 }, water: { q: [1, 1], wt: 1 }, med: { q: [1, 1], wt: 1 }, shells: { q: [4, 4], wt: 0.4 } };
   // containers: hp (break with bat / bullets), search (seconds standing next to it; cars), rolls, r = collision radius,
   // h = hit height (world px above the ground point). t = drop table, chances in % (each column sums to 100)
   // hp a little under a whole number of hits, so a slightly worn bat or gun still needs the same count (willy.md §13aa)
   const C = {
-    box:     { hp: 10,  rolls: 1, r: 26, h: 60,  t: { coin: 20, nail: 10, cloth: 25, food: 25, med: 5, shells: 5, none: 10 } },
-    trash:   { hp: 22,  rolls: 1, r: 28, h: 95,  t: { coin: 15, scrap: 30, nail: 5, cloth: 20, food: 15, none: 15 } },
+    box:     { hp: 10,  rolls: 1, r: 26, h: 60,  t: { coin: 20, nail: 10, cloth: 25, food: 20, water: 8, med: 5, shells: 5, none: 7 } },
+    trash:   { hp: 22,  rolls: 1, r: 28, h: 95,  t: { coin: 15, scrap: 30, nail: 5, cloth: 20, food: 15, water: 8, none: 7 } },
     crate:   { hp: 34,  rolls: 2, r: 40, h: 120, t: { coin: 10, plank: 35, scrap: 15, nail: 15, food: 10, med: 5, shells: 10 } },
-    cabinet: { hp: 44,  rolls: 2, r: 44, h: 150, t: { coin: 20, nail: 10, cloth: 25, food: 20, med: 15, shells: 10 } },
+    cabinet: { hp: 44,  rolls: 2, r: 44, h: 150, t: { coin: 15, nail: 10, cloth: 20, food: 20, water: 10, med: 15, shells: 10 } },
     toolbox: { hp: 56,  rolls: 2, r: 32, h: 70,  t: { coin: 10, scrap: 35, nail: 40, shells: 15 } },
     arcade:  { hp: 66,  rolls: 2, r: 40, h: 190, t: { coin: 85, scrap: 15 } },
-    car:     { search: 2, rolls: 3, r: 95, h: 150, t: { coin: 20, scrap: 30, cloth: 15, food: 10, med: 10, shells: 15 } },
+    car:     { search: 2, rolls: 3, r: 95, h: 150, t: { coin: 15, scrap: 25, cloth: 15, food: 10, water: 10, med: 10, shells: 15 } },
     stash:   { hp: 110, rolls: 4, r: 40, h: 100, t: { coin: 15, plank: 15, scrap: 15, nail: 20, cloth: 10, med: 15, shells: 10 } },
     // furniture inside walk-in buildings (willy.md §13p): drawn as part of the building art, searched by standing next to it
     f_table:    { furn: 1, search: 1.2, rolls: 1, r: 40, h: 90,  t: { food: 55, coin: 15, med: 5, none: 25 } },
@@ -29,12 +29,12 @@
   // what each location has more of: multiplies the item's weight before the roll
   // (balance pass 2026-12-13, willy.md §13j: fitted to the full-clear targets table; `empty` = share of rolls that find nothing)
   const FOCUS = { farm: {},
-    suburb: { plank: 1.8, scrap: 1.01, nail: 0.96, cloth: 1.75, food: 1.23, med: 0.82, shells: 0.37, coin: 0.86, empty: 0.4 },
-    gas: { plank: 0.93, scrap: 1.33, nail: 0.75, cloth: 1.06, food: 0.97, med: 0.81, shells: 0.96, coin: 1.34, empty: 0.41 },
-    industrial: { plank: 1.4, scrap: 1.49, nail: 1.37, cloth: 0.93, food: 0.86, med: 0.69, shells: 0.65, coin: 0.98, empty: 0.39 },
-    supermarket: { plank: 0.8, scrap: 0.9, nail: 0.8, cloth: 1.3, food: 1.9, med: 1.3, shells: 0.7, coin: 1.2, empty: 0.4 },   // food and medicine (willy.md §13x)
-    school: { plank: 1.2, scrap: 1.0, nail: 1.1, cloth: 1.3, food: 1.0, med: 1.1, shells: 0.8, coin: 1.0, empty: 0.38 },
-    park: { plank: 0.84, scrap: 0.82, nail: 0.89, cloth: 1.27, food: 0.95, med: 0.83, shells: 0.97, coin: 1.7, empty: 0.27 } };
+    suburb: { plank: 1.8, scrap: 1.01, nail: 0.96, cloth: 1.75, food: 1.23, water: 1.2, med: 0.82, shells: 0.37, coin: 0.86, empty: 0.4 },
+    gas: { plank: 0.93, scrap: 1.33, nail: 0.75, cloth: 1.06, food: 0.97, water: 1.5, med: 0.81, shells: 0.96, coin: 1.34, empty: 0.41 },
+    industrial: { plank: 1.4, scrap: 1.49, nail: 1.37, cloth: 0.93, food: 0.86, water: 0.8, med: 0.69, shells: 0.65, coin: 0.98, empty: 0.39 },
+    supermarket: { plank: 0.8, scrap: 0.9, nail: 0.8, cloth: 1.3, food: 1.9, water: 1.8, med: 1.3, shells: 0.7, coin: 1.2, empty: 0.4 },   // food and medicine (willy.md §13x)
+    school: { plank: 1.2, scrap: 1.0, nail: 1.1, cloth: 1.3, food: 1.0, water: 1.1, med: 1.1, shells: 0.8, coin: 1.0, empty: 0.38 },
+    park: { plank: 0.84, scrap: 0.82, nail: 0.89, cloth: 1.27, food: 0.95, water: 1.0, med: 0.83, shells: 0.97, coin: 1.7, empty: 0.27 } };
   // raid order on the map; the next one opens when the previous is cleared to UNLOCK
   const ORDER = ['suburb', 'gas', 'supermarket', 'industrial', 'school', 'park'];   // willy.md §13x: the supermarket after the gas station, the school after the industrial zone
   const K = { BAT: 1.5, RESTOCK: 0.35, RESTOCK_MUL: 0.6, UNLOCK: 0.6, NIGHT: 1.5, MAXPIECES: 8 };

@@ -5,7 +5,7 @@ STR.en = {
   hint: 'Left thumb: move. Right thumb: hold FIRE. Keys: WASD move, Space fire, 1 medkit, 2 food, 3 reload, 4 swap gun/bat.',
   fire: 'FIRE',
   jammed: 'JAMMED!',
-  plot_hospital: 'BUILD A HOSPITAL', plot_garden: 'PLANT A GARDEN', plot_house: 'BUILD A HOUSE', plot_doghouse: 'BUILD A DOGHOUSE',
+  plot_hospital: 'BUILD A HOSPITAL', plot_garden: 'PLANT A GARDEN', plot_house: 'BUILD A HOUSE', plot_doghouse: 'BUILD A DOGHOUSE', plot_barrel: 'BUILD A RAIN BARREL', built_barrel: 'RAIN BARREL BUILT!', n_barrel: 'RAIN BARREL', water_n: 'WATER', days_s: '{n}d', meal_ok: 'BREAKFAST: −{f} FOOD  −{w} WATER', meal_hungry: '{n} WENT HUNGRY!', meal_tip: 'Hungry people work slower. Bring food and water.', b_home: 'HOME: food {f}d · water {w}d', q_barrel: 'Build a rain barrel', qi_barrel: 'Everyone at the farm drinks every morning. A rain barrel collects water; raids bring bottles.',
   built_hospital: 'HOSPITAL BUILT!', built_garden: 'GARDEN PLANTED!', built_house: 'HOUSE BUILT!', built_doghouse: 'DOGHOUSE BUILT!',
   upgrade: 'UPGRADE', turn: 'TURN ⟳', base_lv: 'BASE LEVEL', up_hint: 'Fixes up the house. Unlocks a house and a doghouse', up_hint2: 'Adds a second floor', up_hint3: 'Adds a tall attic floor', food_n: 'FOOD', free: 'FREE', tasks: 'TASKS', coins_s: 'coins', new_task: 'NEW TASK', task_done: 'TASK COMPLETE!', reward: 'Reward', done_list: 'DONE', tap_tasks: 'tap for details',
   q_clear: 'Clear the farm', qi_clear: 'Hold FIRE to shoot. Zombies wind up before they hit: step away!',
