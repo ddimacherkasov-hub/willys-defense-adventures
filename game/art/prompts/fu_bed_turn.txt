@@ -1,0 +1,7 @@
+A game art TURNAROUND SHEET of ONE single wooden bed with a patchwork quilt and a pillow: exactly the bed of Image 2 (same wood, same quilt pattern and colours, same size), drawn FIVE times in one row, left to right, with very wide empty magenta gaps (nothing touching). The CAMERA never changes (the same high three-quarter top-down game camera as Image 2, looking down at about 40 degrees); only the BED is turned on the floor, a 45-degree step each time:
+1 exactly as in Image 2 (headboard at the back right, foot of the bed pointing to the lower-left);
+2 turned 45 degrees: the foot of the bed points STRAIGHT DOWN at the camera, the headboard at the top, the bed symmetric left-right;
+3 turned 135 degrees: the bed lies sideways, its long side faces the camera, the headboard on the LEFT end, the foot on the RIGHT end;
+4 turned 180 degrees: headboard at the FRONT lower-left, the foot pointing to the upper-right, we see the back of the headboard;
+5 turned 225 degrees: the headboard is at the bottom nearest the camera (we see the back of the headboard), the foot points straight up away from the camera.
+Same painted cel style, thick dark outline and warm colours as Image 2. No shadows, no floor, no walls, no people, no numbers, no text, plain magenta (#FF00FF) background.

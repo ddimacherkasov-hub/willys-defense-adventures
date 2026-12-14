@@ -1,0 +1,4 @@
+A game art sheet of ONE single wooden bed with a patchwork quilt and a pillow: exactly the bed of Image 2 (same wood, same quilt, same size), drawn TWICE side by side with a very wide empty magenta gap. The same high three-quarter top-down game camera as Image 2; the bed is seen from its HEAD end:
+LEFT: the HEADBOARD is at the lower-left, NEAREST to the camera, so we see the plain wooden BACK of the headboard in front, the pillow just behind it, and the quilt and the footboard further away towards the upper-right (the bed of Image 2 turned 180 degrees).
+RIGHT: the HEADBOARD is at the bottom centre, nearest to the camera, seen from behind, the pillow just behind it, and the bed runs straight UP the picture away from the camera with the footboard at the top, symmetric left-right.
+Same painted cel style, thick dark outline and warm colours as Image 2. No shadows, no floor, no walls, no people, no text, plain magenta (#FF00FF) background.
