@@ -238,7 +238,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       for (const g of BG) { const d = SIM.segDist({ a: g.d0, b: g.d1 }, x, y); if (d < 90) return 16 * g.s / 0.75 * (1 - d / 90); } return 0; };
     /* Willy's home (willy.md §13q): upstairs, whoever is on the ground floor under it is out of sight; the hero is drawn ST.lift higher */
     const HG = BG ? BG.findIndex((g) => g.home) : -1, HFL = HG >= 0 && SIM.inBld(ST.x, ST.y) === HG ? (ST.climb ? [1, 2, 3].reduce((b, f) => Math.abs(BG[HG].LF[f] - (ST.lift || 0)) < Math.abs(BG[HG].LF[b] - (ST.lift || 0)) ? f : b, 1) : ST.floor || 1) : 1;
-    const actor = (x, y, fn, lift = 0, hero = 0) => { if (!hero && HFL > 1 && SIM.inBld(x, y) === HG) return; Y.push([AK(x, y), () => { SLIFT = ALIFT(x, y) + lift; try { fn(); } finally { SLIFT = 0; } }]); };
+    const HME = V.HOUSES && window.HOUSE ? HOUSE.at(V, ST.x, ST.y, ST.fl || 1) : null;   // a house the hero is in: who is on another floor of it is out of sight (§13y)
+    const actor = (x, y, fn, lift = 0, hero = 0, fl = 1) => { if (!hero && HFL > 1 && SIM.inBld(x, y) === HG) return;
+      if (!hero && HME && (fl || 1) !== (ST.fl || 1)) { const o = HOUSE.at(V, x, y, fl || 1) || HOUSE.at(V, x, y, 1); if (o && o.h === HME.h) return; } Y.push([AK(x, y), () => { SLIFT = ALIFT(x, y) + lift; try { fn(); } finally { SLIFT = 0; } }]); };
 
     // ===== ground =====
     const on = (x, y, m = 300) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m * 1.6;
@@ -343,8 +345,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     V.GAS.forEach(([x, y], g) => { if (ST.gas[g] >= 0) return; prop('gas_can', x, y, 62, 26); });
     // raid containers (willy.md §13j): own art when it exists, else a tinted stand-in; a hit flashes and shakes, broken ones leave debris
     if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y, f], i) => { const c = ST.cont[i]; if (!c || !on(x, y, 400)) return;
-      if (SIM.CT(type).furn) { const h = SIM.CT(type).h, hA = V.HOUSES && window.HOUSE ? HOUSE.at(V, ST.x, ST.y) : null, hB = hA ? HOUSE.at(V, x, y - 20) : null,
-          ins = hA ? !!hB && hA.h === hB.h : SIM.inBld(ST.x, ST.y) >= 0 && SIM.inBld(ST.x, ST.y) === SIM.inBld(x, y);   /* furniture is part of the building art (willy.md §13p) */
+      if (SIM.CT(type).furn) { const h = SIM.CT(type).h, cf = V.CONT[i][4] && V.CONT[i][4].fl || 1, hA = V.HOUSES && window.HOUSE ? HOUSE.at(V, ST.x, ST.y, ST.fl || 1) : null, hB = hA ? HOUSE.at(V, x, y - 20, cf) : null,
+          ins = hA ? !!hB && hA.h === hB.h && cf === (ST.fl || 1) : SIM.inBld(ST.x, ST.y) >= 0 && SIM.inBld(ST.x, ST.y) === SIM.inBld(x, y);   /* furniture is part of the building art (willy.md §13p) */
         if (c.brokeT >= 0 || !ins) return;
         if (Math.sin(t * 1.6 + i * 2.1) > 0.9) Y.push([ST.y + 2, () => L.star(sx(x) + 20, sy(y) - h * 0.8, 20, [1, 0.95, 0.7], (Math.sin(t * 1.6 + i * 2.1) - 0.9) * 10)]);   // a glint: something to find
         if (c.srch > 0) Y.push([ST.y + 3, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
@@ -422,7 +424,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (z.m === 'inv' && !dead) { const a = GT - z.t0, pop = Math.min(1, a / 0.18), fade = z.lt ? Math.max(0, 1 - (GT - z.lt) / 2.5) : 1;   // heard a noise: a "?" over the head (willy.md §13j 6c)
           L.label('zq', '?', x + z.face * 6, y - (ty === 'crawler' ? 90 : 172 * look) - 14 * pop - 4 * Math.sin(GT * 5 + z.i), { size: 46, al: 0.5, a: pop * (0.35 + 0.65 * fade), col: '#ffe08a', out: '#3a2418' }); }
         if (z.m === 'rise') for (let j = 0; j < 5; j++) L.puff(x + (rnd(z.i, j) - 0.5) * 80, y - 10 - 30 * rise * rnd(z.i, j + 7), 18 + 20 * rise, DUST, 0.7 * (1 - rise * 0.6), z.i + j);
-      }); }
+      }, z.lift || 0, 0, z.fl); }
     // spitter globs: a green ball in the air with its shadow on the ground (visible, dodgeable)
     for (const g of ST.spit || []) { if (!on(g.x, g.y)) continue; Y.push([g.y, () => { const x = sx(g.x), y = sy(g.y), a = GT - g.t0;
       if (g.kind === 'bullet') { const an = Math.atan2(g.vy, g.vx); L.solid(x - Math.cos(an) * 40, y - 60 - Math.sin(an) * 40, 46, 6, [1, 0.85, 0.5], an, 0, 3); L.glow(x, y - 60, 30, [1, 0.6, 0.3], 0.6, 3); return; }   // the shooter's bullet: a streak at chest height
@@ -608,7 +610,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
     { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
       L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3);
-      if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }); }
+      if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }, D.lift || 0, 0, D.fl); }
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
     actor(ST.x, ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
