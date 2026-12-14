@@ -64,8 +64,8 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   /* progress on the phone (willy.md §10): the whole play state in localStorage, saved every few seconds and when the app is hidden */
   const SAVE_KEY = 'wda.save.v1';
   const loadSave = () => { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [] }) : null; } catch (e) { return null; } };
-  const persist = () => { if (!play || LAB) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [] }) })); } catch (e) {} };
+    return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [], edit: null }) : null; } catch (e) { return null; } };
+  const persist = () => { if (!play || LAB) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [], edit: null, dev: 0 }) })); } catch (e) {} };
   let blood0 = (() => { try { return localStorage.getItem('wda.blood') === 'slime' ? 'slime' : 'red'; } catch (e) { return 'red'; } })();
   const pref = (k) => { try { return localStorage.getItem('wda.' + k) === '0' ? 0 : 1; } catch (e) { return 1; } };   // sound / music on this phone (willy.md §13l)
   let snd0 = pref('sound'), mus0 = pref('music');
@@ -140,7 +140,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
         jump: keys.Space, act: keys.KeyX || keys.KeyJ || keys.Enter, px: ptr.x, py: ptr.y, press: ptr.down, click: ptr.click, cx: ptr.cx, cy: ptr.cy, touches: [...fingers.values()], slot: pend.slot, wheel: pend.wheel, menuKey: pend.menuKey, mapKey: pend.mapKey, heroKey: pend.heroKey, questKey: pend.questKey, bagKey: pend.bagKey, gearKey: pend.gearKey, thrKey: pend.thrKey, thrNext: pend.thrNext, scroll: pend.scroll };
       while (acc >= SIM.DT) { SIM.step(play, inp); inp.click = ptr.click = 0; inp.slot = pend.slot = 0; inp.wheel = pend.wheel = 0; inp.menuKey = pend.menuKey = 0; inp.mapKey = pend.mapKey = 0; inp.heroKey = pend.heroKey = 0; inp.questKey = pend.questKey = 0; inp.bagKey = pend.bagKey = 0; inp.gearKey = pend.gearKey = 0; inp.thrKey = pend.thrKey = 0; inp.thrNext = pend.thrNext = 0; inp.scroll = pend.scroll = 0; acc -= SIM.DT; }
       if (play.newGame) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} const bl = play.blood; play = SIM.spawn(simT); play.blood = bl; play.sound = snd0; play.music = mus0; }   // NEW GAME from the menu
-      if (q.has('edit')) play.dev = 1;   // ?edit: the editor on every location, with EXPORT (willy.md §13yc)
+      play.dev = q.has('edit') ? 1 : 0;   // ?edit: the editor on every location, with EXPORT (willy.md §13yc)
       if (play.edit && play.edit.out) { const s = play.edit.out; play.edit.out = null; try { navigator.clipboard && navigator.clipboard.writeText(s).catch(() => {}); } catch (e) {}
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s], { type: 'application/json' })); a.download = 'layout_' + play.loc + '.json'; a.click(); }
       if (play.blood !== blood0) { blood0 = play.blood; try { localStorage.setItem('wda.blood', blood0); } catch (e) {} }

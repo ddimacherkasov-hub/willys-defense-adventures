@@ -59,4 +59,23 @@ for (const id of Object.keys(SIM.LOCS)) { if (id === 'farm' || id === 'lab') con
   const d = V.DECOR[i].slice(), T = { dev: 1, lay: { suburb: { mv: { ['decor:' + i]: [d[1] + 300, d[2] + 100] } } } }; ED.apply(T, V);
   ok(V.SOLIDS.some((q) => q.rect && Math.abs((q.x0 + q.x1) / 2 - (d[1] + 300)) < 2), 'suburb: a building\'s footprint follows it');
   const ex = ED.exportOf(T, V); ok(ex.DECOR.length > 10 && ex.PATHS && ex.TREES, 'EXPORT gives the layout'); T.lay.suburb = {}; ED.apply(T, V); } }
+// 11. critic fixes: paths keep the unbent base, the mask follows the home, tractors mirror, ADD finds a free spot, no editor in a fight
+{ const S = fresh(); S.rot = { home: 0 }; SIM.step(S, {}); const P0 = JSON.stringify(SIM.PATHS0);
+  tap(S, SIM.EDIT_BTN.x, SIM.EDIT_BTN.y); press(S, 't_path'); look(S, 3000, 2600); tap(S, 400, 500); tap(S, 700, 560); press(S, 'finish'); SIM.step(S, {});
+  const E = S.lay.farm; ok(JSON.stringify(E.paths.slice(0, -1)) === P0, 'a drawn path keeps the base paths unbent (no old door bends baked in)');
+  const k1 = F.pathsKey; S.rot.home = 135; SIM.step(S, {}); SIM.step(S, {}); ok(F.pathsKey !== k1, 'turning the home redraws the path mask');
+  press(S, 'undo'); press(S, 'undo'); SIM.step(S, {});
+  // the mask is not rebaked mid-drag
+  press(S, 't_move'); const [tx, ty] = F.TRUCK; look(S, tx, ty); const [x, y] = scr(S, tx, ty - 60), k2 = F.pathsKey; let same = true;
+  SIM.step(S, { click: 1, cx: x, cy: y, press: 1, px: x, py: y }); for (let k = 1; k <= 5; k++) { SIM.step(S, { press: 1, px: x + k * 12, py: y + k * 4 }); same = same && F.pathsKey === k2; }
+  ok(same, 'dragging the truck keeps the path mask until the drop'); SIM.step(S, { press: 0 }); SIM.step(S, {}); ok(F.pathsKey !== k2 || Math.hypot(F.TRUCK[0] - tx, F.TRUCK[1] - ty) < 1, 'the drop redraws it');
+  // tractor TURN mirrors it
+  if (F.TRACTOR.length) { const [qx, qy] = F.TRACTOR[0]; look(S, qx, qy); tap(S, ...scr(S, qx, qy - 90)); ok(S.edit.sel === 'tractor:0', 'the tractor is picked');
+    press(S, 'turn'); SIM.step(S, {}); ok(F.TRACTOR[0][2] === 1, 'TURN mirrors the tractor'); press(S, 'turn'); SIM.step(S, {}); ok(!F.TRACTOR[0][2], 'and back'); }
+  // ADD right on top of Willy's home lands next to it, never on it
+  const hg = F.BLDS.find((g) => g.home), m = [(hg.L[0] + hg.R[0]) / 2, (hg.F[1] + hg.B[1]) / 2]; look(S, m[0], m[1]); press(S, 't_add'); press(S, 'a_crate');
+  const key = S.edit.sel; ok(!key || !ED.clash(S, F, key), 'ADD on a building moves the new thing to a free spot');
+  press(S, 'done');
+  // no editor while a zombie comes for Willy
+  const z = S.z[0] || { deadT: -1 }; Object.assign(z, { x: S.x + 300, y: S.y, m: 'chase', deadT: -1 }); if (!S.z.length) S.z.push(z); ok(!SIM.editOn(S), 'no EDIT while a zombie chases Willy'); }
 console.log(`${pass} pass, ${fail} fail`); if (fail) process.exitCode = 1;
