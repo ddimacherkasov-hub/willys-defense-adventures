@@ -1072,7 +1072,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (SIM.editOn && SIM.editOn(ST)) { const b = SIM.EDIT_BTN; btn(b, true, [0.6, 0.85, 1]); L.label('ed_btn', 'EDIT', b.x, b.y, { size: 26, al: 0.5 }); }
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
-        L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); }
+        L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); 
+        if (SIM.buildGoal(ST)) { const k = 0.5 + 0.5 * Math.sin(ST.t * 6); L.ring(b.x, b.y, b.r + 14 + 8 * k, b.r + 4 + 8 * k, [1, 0.85, 0.3], 0.6 + 0.4 * k, 0.1);   // the build quest points at BUILD (willy.md §13ud)
+          L.label('bgoal', T('g_build') + '  ◀', b.x + b.r + 30 + 10 * k, b.y, { size: 30, al: 0, col: '#ffe27a', out: '#3a2418' }); } }
       if (ST.place) { const pb = SIM.PLACE_BTN, cb = SIM.CANCEL_BTN, ok = ST.place.ok && !(ST.buildT || []).length;
         btn(pb, ok, ok ? [0.5, 1, 0.45] : null); L.label('plc', T('place'), pb.x, pb.y, { size: 30, al: 0.5, a: ok ? 1 : 0.55 });
         btn(cb, true); L.label('cnl', T('cancel'), cb.x, cb.y, { size: 26, al: 0.5 });
@@ -1323,10 +1325,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (ST.menu === 'build') { L.label('bmt', T('build_menu'), W / 2, 130, { size: 70, al: 0.5, col: '#ffe27a' });
         const busy = (ST.buildT || []).length > 0, cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
         for (const b of SIM.BUILD_ROWS(ST)) { const can = !busy && Object.keys(b.p.cost).every((k) => (ST.store[k] || 0) >= b.p.cost[k]);
+          if (b.id === SIM.buildGoal(ST)) { const k = 0.5 + 0.5 * Math.sin(ST.t * 6); L.rrect(b.x - b.w / 2 - 10 - 5 * k, b.y - b.h / 2 - 10 - 5 * k, b.w + 20 + 10 * k, b.h + 20 + 10 * k, 34, [1, 0.85, 0.3], [1, 0.65, 0.15], 0.55 + 0.4 * k); }   // the quest's building glows (willy.md §13ud)
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, can ? [1, 0.95, 0.82] : [0.45, 0.38, 0.3], can ? [0.88, 0.78, 0.58] : [0.32, 0.27, 0.22], can ? 0.95 : 0.7);
           const A = ASSETS[b.id], ih = 92, iw = Math.min(150, ih * A.w / A.h); L.sprite(b.id, b.x - b.w / 2 + 30, b.y - ih / 2, { w: iw, h: iw * A.h / A.w > ih ? ih : iw * A.h / A.w });
           L.label('bmn' + b.id, T('n_' + b.id), b.x - b.w / 2 + 210, b.y - 16, { size: 40, al: 0, col: can ? '#3a2418' : '#d8c8a8', out: can ? '#fff4d8' : undefined });
-          L.label('bmc' + b.id, busy ? T('onebuild') : cost(b.p.cost), b.x - b.w / 2 + 210, b.y + 28, { size: 26, al: 0, col: can ? '#6a4a2a' : '#ff9a7a' }); }
+          L.label('bmc' + b.id, busy ? T('onebuild') : cost(b.p.cost), b.x - b.w / 2 + 210, b.y + 28, { size: 26, al: 0, col: can ? '#6a4a2a' : '#ff9a7a' });
+          if (b.id === SIM.buildGoal(ST)) { const k = 0.5 + 0.5 * Math.sin(ST.t * 6);
+            L.label('bmg' + b.id, '▶ ' + T('g_this'), b.x - b.w / 2 - 30 - 10 * k, b.y, { size: 30, al: 1, col: '#ffe27a', out: '#3a2418' }); } }
         rb(SIM.BUILD_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'pause') { L.label('ptitle', T('paused'), W / 2, H / 2 - 340, { size: 80, al: 0.5, col: '#ffe27a' });
         for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : b.id === 'sound' || b.id === 'music' ? T(b.id) + ': ' + T(ST[b.id] === 0 ? 'off' : 'on') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }

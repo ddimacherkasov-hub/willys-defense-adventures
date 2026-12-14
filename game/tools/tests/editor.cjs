@@ -92,3 +92,10 @@ for (const id of Object.keys(SIM.LOCS)) { if (id === 'farm' || id === 'lab') con
   S.x = c[0] + 500; S.y = c[1] + 250; look(S, c[0] + 250, c[1]); const [x, y] = scr(S, hg ? (hg.L[0] + hg.R[0]) / 2 : c[0], (hg ? (hg.F[1] + hg.B[1]) / 2 : c[1]) - 120); drag(S, x, y, x + 500, y + 250); SIM.step(S, {});
   press(S, 'done'); ok(SIM.inBld(S.x, S.y) < 0, 'after DONE Willy is not inside a house put over him'); }
 console.log(`${pass} pass, ${fail} fail`); if (fail) process.exitCode = 1;
+// 13. build hints (willy.md §13ud): the build quest names its building until it stands; the ghost follows a finger
+{ const S = fresh(); S.qdone = { clear: 1, meet: 1, stock: 1 }; S.qseen = {}; SIM.step(S, {}); const g = SIM.buildGoal(S);
+  if (g === 'workshop') { pass++; console.log('PASS the workshop quest points at the workshop'); } else { fail++; console.log('FAIL the workshop quest points at the workshop: ' + g); }
+  S.place = { id: 'workshop', x: S.x + 200, y: S.y }; const x0 = S.place.x; SIM.step(S, { press: 1, px: 900, py: 500 }); SIM.step(S, { press: 1, px: 1000, py: 540 });
+  if (S.place && Math.abs(S.place.x - x0 - 100) < 2) { pass++; } else { fail++; console.log('FAIL dragging moves the ghost: ' + (S.place && S.place.x - x0)); }
+  S.built.workshop = 1; if (!SIM.buildGoal(S)) pass++; else { fail++; console.log('FAIL the hint goes once it is built'); }
+  console.log(`hints: ${pass} pass, ${fail} fail`); if (fail) process.exitCode = 1; }

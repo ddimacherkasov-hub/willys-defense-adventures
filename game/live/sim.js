@@ -756,6 +756,9 @@
   const BUILD_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H - 100, w: 360, h: 86 };
   const buildList = (S) => LOCS.farm.PLOTS.filter((p) => (p.lv || 1) <= (S.baseLv || 1) && !(S.built || {})[p.id]);
   const BUILD_ROWS = (S) => buildList(S).map((p, i) => ({ id: p.id, p, x: VIEW.W / 2, y: 250 + i * 128, w: 940, h: 112 }));
+  /* the build quest's building (willy.md §13ud): the BUILD button and its card are pointed out until it stands */
+  const GOAL = { ws: 'workshop', hosp: 'hospital', garden: 'garden', house: 'house' };
+  const buildGoal = (S) => { const q = S.loc === 'farm' && activeQ(S)[0], id = q && GOAL[q.id]; return id && !(S.built || {})[id] && !(S.buildT || []).some((b) => b.id === id) ? id : null; };
   const buildOn = (S) => S.loc === 'farm' && S.clearT >= 0 && !S.place && buildList(S).length > 0;
   /* does a building fit here? not on another building, a plot, a solid, the fence, a path, nor on the hero; inside the farm */
   /* where buildings may stand (willy.md §13u): inside the base fence, the whole footprint; S.zoneLv will grow it later by K.BASE.zoneStep */
@@ -958,7 +961,9 @@
     let jl = Math.hypot(jx, jy); if (jl > 1) { jx /= jl; jy /= jl; jl = 1; } if (jl < 0.15 || down) { jx = jy = 0; jl = 0; }
     if (S.place) { const pl = S.place, p = LOCS.farm.PLOTS.find((q) => q.id === pl.id);   // placing a building: the stick moves its ghost, the hero waits
       if (S.loc !== 'farm' || down || !p || S.built[pl.id]) S.place = null;
-      else { pl.x += jx * 760 * DT; pl.y += jy * 760 * DT; const dx = pl.x - S.x, dy = pl.y - S.y, d = Math.hypot(dx, dy), M = 700;
+      else { pl.x += jx * 760 * DT; pl.y += jy * 760 * DT;
+        if (inp.press && inp.px != null) { if (!pl.dr) pl.dr = [inp.px, inp.py, pl.x, pl.y]; pl.x = pl.dr[2] + inp.px - pl.dr[0]; pl.y = pl.dr[3] + inp.py - pl.dr[1]; } else pl.dr = null;   // or drag it with a finger
+        const dx = pl.x - S.x, dy = pl.y - S.y, d = Math.hypot(dx, dy), M = 700;
         if (d > M) { pl.x = S.x + dx / d * M; pl.y = S.y + dy / d * M; } jx = jy = 0; jl = 0; pl.ok = placeOk(S, pl.id, pl.x, pl.y);
         if (tapped(inp, CANCEL_BTN) || inp.menuKey) S.place = null;
         else if ((tapped(inp, PLACE_BTN) || inp.slot === 5) && pl.ok && canPay(S.store, p.cost) && !(S.buildT || []).length) {
@@ -1330,6 +1335,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, buildGoal, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
