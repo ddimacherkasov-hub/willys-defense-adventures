@@ -97,6 +97,7 @@
   // raid loot (willy.md §13j): containers, drop tables, location focus — data and pure functions in live/loot.js
   const LOOT = root.LOOT || (typeof require === 'function' ? (() => { try { return require('./loot.js'); } catch (e) { return null; } })() : null);
   // zombie types (willy.md §6, §13j step 6a): numbers per type, strength per tier, the type mix of a location — data in live/zombies.js
+  const GEAR = root.GEAR || (typeof require === 'function' ? (() => { try { return require('./gear.js'); } catch (e) { return null; } })() : null);   // equipment (willy.md §13w)
   const ZT = root.ZTYPES || (typeof require === 'function' ? (() => { try { return require('./zombies.js'); } catch (e) { return null; } })() : null);
   const ztT = (t) => (ZT && ZT.T[t || 'shambler']) || K.Z, zmul = () => (ZT ? ZT.mul(LV.tier) : { hp: 1, dmg: 1 });
   const mkLevel = (d) => { const V = Object.assign({ name: String(d.id || '').toUpperCase(), BARN: null, BALES: [], TRACTOR: [], ROCKS: [], TREES: [], GAS: [], ZONES: [], DIRT: [],
@@ -369,7 +370,7 @@
     const V = LOCS[loc] || FARM, START = V.START; LV = V;
     return { loc: V.id, menu: null, blood: 'red', sound: 1, music: 1, intro: 0, introT: 0, introF: null, baseLv: 1, fT: 30, day: 1, garden: { n: 0, t: 0 }, bag: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, store: { plank: 0, scrap: 0, nail: 0, cloth: 0 }, built: {}, fence: [], clean: {}, xp: 0, lvl: 1, pts: 0, stats: {}, statsV: K.HERO.ver, clr: {}, qdone: {}, qseen: {}, qc: { stored: 0, cont: 0 }, toasts: [], blv: {}, hospMed: { n: 0, t: 0 }, fixJob: null, healJob: null, buildT: [], mapOpen: 0, travel: null, away: {}, ctx: null,
       t: 0, steps: 0, wt0: 0, x: START[0], y: START[1], vx: 0, vy: 0, faceX: 1, aim: 0, dist: 0,
-      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, band: K.START_BAND, bleed: 0, medLv: 0, wup: { gun: 0, sg: 0, bat: 0 }, food: K.START_FOOD,
+      hp: K.HP, hurtT: -9, fireCD: 0, firing: 0, shotT: -9, ammo: K.GUN.mag, relT: 0, relDur: K.GUN.reload, cond: 1, batCond: 1, gear: { weapon: null, head: null, body: null, shoes: null, amulet: null }, pocket: [], stash: [], cond0: 1, gsel: null, shots: 0, jamT: -9, batCD: 0, swingT: -9, swHit: 1, swAim: 0, swZ: -1, wpn: 'gun', hasSg: 0, sgItem: 1, sgAmmo: 0, shells: 0, sgCond: 1, sgGift: 0, makeT: 0, emptyT: -9, relW: 'gun', clearT: -1, npc: [], talk: [], lines: [], med: K.START_MED, band: K.START_BAND, bleed: 0, medLv: 0, wup: { gun: 0, sg: 0, bat: 0 }, food: K.START_FOOD,
       mob: K.MOB, buffT: -9, healT: -9, bank: 0, coins: 0, freeze: 0, kills: 0, downT: -9,
       ev: [], cam: [START[0] - VIEW.W / 2, START[1] - VIEW.H / 2], camV: [0, 0],
       z: V.ZS.map(mkZ),
@@ -382,7 +383,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -397,10 +398,10 @@
   function nearestZ(S, x, y, R) { let best = null, bd = R; for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15); if (d < bd && !wallBetween(S, x, y + 50, z.x, z.y)) { bd = d; best = z; } } return best; }
   /* worn guns reload slower, hit softer, spread wider and jam (willy.md §8a); they never break */
   const FA = (S) => S.wpn === 'sg' ? 'sg' : 'gun';                       // the firearm in hand (or the pistol with the bat out)
-  const GK = (w) => w === 'sg' ? K.SG : K.GUN;
+  const GK = (w, S) => w === 'sg' ? K.SG : GEAR && S && S.gear ? GEAR.weapon(S.gear.weapon, K.GUN) : K.GUN;   // the pistol, or the weapon item in the slot (willy.md §13w)
   const condOf = (S, w) => w === 'sg' ? S.sgCond : S.cond;
-  const relTime = (S, w) => GK(w).reload * (1 + 0.6 * (1 - condOf(S, w)));
-  const canReload = (S, w) => w === 'sg' ? S.sgAmmo < K.SG.mag && S.shells > 0 : S.ammo < K.GUN.mag;
+  const relTime = (S, w) => GK(w, S).reload * (1 + 0.6 * (1 - condOf(S, w)));
+  const canReload = (S, w) => w === 'sg' ? S.sgAmmo < K.SG.mag && S.shells > 0 : S.ammo < GK('gun', S).mag;
   const startReload = (S, t, w) => { S.relT = S.relDur = relTime(S, w); S.relW = w; S.ev.push({ k: 'reload', t, x: S.x, y: S.y - 80 }); };
   const INTRO = [[0, 'doc1'], [0, 'doc2'], [1, 'mec1'], [1, 'int_base'], [1, 'int_store', 'store'], [1, 'int_ws', 'workshop'], [0, 'int_hosp', 'hospital'], [0, 'int_garden', 'garden'], [1, 'int_free'], [1, 'sg?']], INTRO_GAP = 3.6;
   /* where to go next on the farm after clearing it (willy.md §13l): the arrow's target, or null */
@@ -478,7 +479,7 @@
       for (let j = 0; j < n; j++) { const a = h1(z.i + j * 9.3) * 6.283; S.loot.push(landOut({ id: S.lid++, k: 'coin', x: z.x, y: z.y, x1: z.x + Math.cos(a) * 70, y1: z.y + Math.sin(a) * 40, t0: t, got: -1, by: 0 })); }
       showRule(S, 'rule3', t, S.x, S.y + 200); }   // under the hero's feet, never across him
   }
-  const take = (S, l) => { const n = l.n || 1; if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
+  const take = (S, l) => { const n = l.n || 1; if (l.k === 'gear') { (S.pocket = S.pocket || []).push(l.item); return; } if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'shells') S.shells += n;
     else if (MATS.includes(l.k)) S.bag[l.k] += Math.min(n, bagRoom(S, l.k)); else { S.coins += n; if (h1(l.id * 1.37 + 0.3) < K.HERO.per.luck * stat(S, 'luck') * n) S.coins++; } };   // Luck: sometimes a coin more
   /* containers (willy.md §13j): hit by bullets / the bat until they break, cars are searched; the loot pops out in arcs */
   /* raid loot never lands inside a building or a prop (willy.md §13j плейтест): pushed out like the hero, kept on the map */
@@ -491,6 +492,7 @@
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT.K.MAXPIECES);
       for (let j = 0; j < pieces; j++, p++) { const fu = CT(type).furn, a = fu ? Math.atan2(S.y - y, S.x - x) + (h1(ci * 3.3 + p * 1.7 + S.trip) - 0.5) * 1.6 : h1(ci * 3.3 + p * 1.7 + S.trip) * 6.283, d = R + 30 + 50 * h1(ci + p * 2.9);   // furniture: spills towards the hero, not through a wall
         S.loot.push(landOut({ id: S.lid++, k, n: k === 'shells' ? n : 1, x, y: y - 20, x1: x + Math.cos(a) * d, y1: y + Math.sin(a) * d * 0.6, t0: t, got: -1, by: 0 })); } }
+    if (GEAR && !CT(type).furn && h1(ci * 5.17 + S.trip * 2.3 + 0.91) < (GEAR.CHANCE[type] || 0)) dropGear(S, x, y, t, ci * 31.7 + S.trip * 7.9 + 3.3, 0);   // sometimes gear (willy.md §13w)
     S.ev.push({ k: 'cbreak', t, x, y, type, n: p });
     if (CT(type).hp) noise(S, x, y, NOISE && NOISE.cont, t);   // smashing is loud, a car search is quiet
   }
@@ -600,7 +602,7 @@
     if (RS.st === 'wait') { RS.face = Math.sign(S.x - RS.x) || RS.face;
       if (!down && dh < RES.call && t - RS.callT > 3.5) { RS.callT = t; S.ev.push({ k: 'help', t, x: RS.x, y: RS.y, role: RS.role }); }
       const near = S.z.some((z) => alive(z) && !hidden(z) && Math.hypot(z.x - RS.x, (z.y - RS.y) * 1.15) < RES.clear);
-      if (!down && !near && dh < RES.join) { RS.st = 'follow'; S.ev.push({ k: 'joined', t, x: RS.x, y: RS.y, role: RS.role }); } }
+      if (!down && !near && dh < RES.join) { RS.st = 'follow'; S.ev.push({ k: 'joined', t, x: RS.x, y: RS.y, role: RS.role }); dropGear(S, RS.x, RS.y, t, S.trip * 13.7 + RS.x * 0.01, 1); } }   // a thank-you: Uncommon or better
     else if (RS.st === 'follow' && !down) { const tx = S.x - (S.faceX || 1) * 110, ty = S.y + 30, dx = tx - RS.x, dy = ty - RS.y, d = Math.hypot(dx, dy);   // follows like the dog
       if (d > 40) { const sp = Math.min(K.RUN * 1.05, d * 3); RS.x += dx / d * sp * DT; RS.y += dy / d * sp * DT; RS.dist += sp * DT; RS.face = Math.sign(dx) || RS.face; RS.mv = 1; } else RS.mv = 0;
       collide(RS, 22, true); clampW(RS); } }
@@ -608,7 +610,7 @@
   function rescueLeave(S) { const RS = S.resc; S.resc = null; if (!RS || RS.loc !== S.loc || RS.st !== 'follow' || Math.hypot(RS.x - S.x, RS.y - S.y) > RES.keep) return;
     (S.rescued = S.rescued || []).push({ id: S.rescued.length, role: RS.role, loc: RS.loc, trip: RS.trip }); gainXP(S, RES.xp, S.t);
     S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); }
-  function bossDown(S, z, t) { (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null;
+  function bossDown(S, z, t) { (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null; dropGear(S, z.x, z.y, t, (LV.tier || 1) * 97.3 + S.trip * 3.1, 2);   // a boss always drops Rare or better
     S.ev.push({ k: 'bossdown', t, x: z.x, y: z.y - 160, ty: z.t });
     const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1, full: 1 }))) : [];
     items.push({ k: 'coin', n: BOSSR.coins * Math.max(1, LV.tier || 1) }); let p = 0;
@@ -675,6 +677,32 @@
     if (V.FENCE.some((f) => segDist(f, x, y) < R)) return false;
     if (V.PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < R * 0.7))) return false;
     return (V.BLDS || []).every((g) => Math.hypot((g.L[0] + g.R[0]) / 2 - x, (g.F[1] + g.B[1]) / 2 - y) > R + 260); };
+  /* ---- equipment (willy.md §13w): worn slots, a pocket of 3, a chest of 12 at the base ---- */
+  const GEAR_BTN = { x: VIEW.W - 285, y: 380, r: 52, hit: 70 };
+  const GEAR_UI = (() => { const W2 = VIEW.W / 2, worn = {}, pocket = [], stash = [];
+    (GEAR ? GEAR.SLOTS : []).forEach((sl, i) => { worn[sl] = { w: 'worn', s: sl, x: W2 - 640, y: 225 + i * 124, w: 300, h: 108 }; });
+    for (let j = 0; j < 3; j++) pocket.push({ w: 'pocket', i: j, x: W2 - 200 + j * 190, y: 290, w: 170, h: 150 });
+    for (let i = 0; i < 12; i++) stash.push({ w: 'stash', i, x: W2 - 255 + (i % 4) * 160, y: 520 + Math.floor(i / 4) * 140, w: 146, h: 126 });
+    const by = VIEW.H - 110, btn = (id, x) => ({ id, x, y: by, w: 330, h: 84 });
+    return { worn, pocket, stash, detail: { x: VIEW.W - 300, y: 470, w: 470, h: 600 }, wear: btn('wear', W2 - 560), move: btn('move', W2 - 200), scrap: btn('scrap', W2 + 160), close: btn('close', W2 + 560) }; })();
+  const gearAt = (S, sel) => !sel ? null : sel.w === 'worn' ? S.gear[sel.s] : sel.w === 'pocket' ? S.pocket[sel.i] : S.stash[sel.i];
+  const atBase = (S) => S.loc === 'farm';
+  const wearItem = (S, it) => { if (it.slot === 'weapon') { const old = S.gear.weapon; if (old) old.cond = S.cond; else S.cond0 = S.cond;
+      S.cond = it.cond ?? 1; } const prev = S.gear[it.slot]; S.gear[it.slot] = it; if (it.slot === 'weapon') { S.ammo = GK('gun', S).mag; S.relT = 0; } return prev; };
+  const takeOff = (S, slot) => { const it = S.gear[slot]; if (!it) return null; if (slot === 'weapon') { it.cond = S.cond; S.cond = S.cond0 ?? 1; } S.gear[slot] = null;
+    if (slot === 'weapon') { S.ammo = GK('gun', S).mag; S.relT = 0; } return it; };
+  const gearDo = (S, b, t) => { const it = gearAt(S, S.gsel), sel = S.gsel, ev = (k, o) => S.ev.push(Object.assign({ k, t, x: S.x, y: S.y - 170 }, o || {}));
+    if (!it) return;
+    if (b.id === 'wear') { if (sel.w === 'worn') { const room = S.pocket.length < GEAR.POCKET ? 'pocket' : atBase(S) && S.stash.length < GEAR.STASH ? 'stash' : null;   // take it off
+          if (!room) { ev('pocketfull'); return; } S[room].push(takeOff(S, sel.s)); S.gsel = { w: room, i: S[room].length - 1 }; ev('gearoff'); }
+      else { const list = S[sel.w]; list.splice(sel.i, 1); const prev = wearItem(S, it); if (prev) list.splice(sel.i, 0, prev); S.gsel = { w: 'worn', s: it.slot }; ev('gearon', { item: it.kind, rar: it.rar }); } }
+    else if (b.id === 'move' && atBase(S) && sel.w !== 'worn') { const to = sel.w === 'pocket' ? 'stash' : 'pocket', cap = to === 'stash' ? GEAR.STASH : GEAR.POCKET;   // chest ↔ pocket
+      if (S[to].length >= cap) { ev(to === 'pocket' ? 'pocketfull' : 'chestfull'); return; } S[sel.w].splice(sel.i, 1); S[to].push(it); S.gsel = { w: to, i: S[to].length - 1 }; }
+    else if (b.id === 'scrap' && atBase(S) && sel.w !== 'worn') { const m = GEAR.dismantle(it); for (const k in m) S.store[k] = (S.store[k] || 0) + m[k];   // Mac takes it apart
+      S[sel.w].splice(sel.i, 1); S.gsel = null; ev('scrapped', { m }); } };
+  /* a piece of gear on the ground: from a container, a boss or a rescued survivor (willy.md §13w) */
+  const dropGear = (S, x, y, t, seed, minRar) => { if (!GEAR) return; const it = GEAR.roll(seed, { tier: LV.tier || 0, heroLv: S.lvl || 1, minRar });
+    const a = h1(seed * 0.7) * 6.283; S.loot.push(landOut({ id: S.lid++, k: 'gear', item: it, x, y: y - 20, x1: x + Math.cos(a) * 80, y1: y + Math.sin(a) * 48, t0: t, got: -1, by: 0 })); };
   const BAG_UP = { id: 'bagup', x: VIEW.W / 2 + 620, y: VIEW.H - 120, w: 400, h: 86 };   // a bigger bag (at the base only; willy.md §13j)
   const BAG_DROP = { id: 'drop', x: VIEW.W / 2 - 200, y: VIEW.H - 120, w: 320, h: 86 }, BAG_CLOSE = { id: 'close', x: VIEW.W / 2 + 200, y: VIEW.H - 120, w: 320, h: 86 };
   /* tasks (willy.md §13n): a chain; the first two not done are active; progress comes from the state (prog → [have, need]) */
@@ -708,7 +736,8 @@
       if (!S.qseen[q.id]) { S.qseen[q.id] = 1; if (!silent) toast(S, 'new', q.id, t); }
       if (h >= n && !S.qready[q.id]) { S.qready[q.id] = 1; if (!silent) { toast(S, 'ready', q.id, t); S.ev.push({ k: 'qready', t, x: S.x, y: S.y }); } } } }
   const xpNeed = (L) => Math.floor(K.HERO.base * Math.pow(L, K.HERO.pow));
-  const stat = (S, k) => (S.stats && S.stats[k]) || 0;
+  const gearPts = (S) => GEAR && S.gear ? GEAR.sum(S.gear) : {};
+  const stat = (S, k) => { const v = ((S.stats && S.stats[k]) || 0) + (gearPts(S)[k] || 0); return GEAR && GEAR.CAP[k] ? Math.min(GEAR.CAP[k], v) : v; };   // skills + worn gear (willy.md §13w)
   const maxHP = (S) => K.HP + K.HERO.per.health * stat(S, 'health');
   const leadK = (S) => 1 + K.HERO.per.lead * stat(S, 'leadership');
   const gainXP = (S, n, t) => { if (!S.lvl) S.lvl = 1; S.xp = (S.xp || 0) + n; S.ev.push({ k: 'xp', t, x: S.x, y: S.y - 200, n: Math.round(n) });
@@ -780,6 +809,12 @@
         for (const b of HERO_ROWS(S)) if (b.vis && inRect(inp, b) && (S.pts || 0) > 0 && stat(S, b.id) < K.HERO.cap) {
           S.stats = S.stats || {}; S.stats[b.id] = stat(S, b.id) + 1; S.pts--; if (b.id === 'health') S.hp += K.HERO.per.health; S.ev.push({ k: 'statup', t, x: S.x, y: S.y, id: b.id }); }
         if (inRect(inp, HERO_CLOSE) || inp.menuKey || inp.heroKey) S.menu = null; }
+      else if (S.menu === 'gear') { const U = GEAR_UI;   // the equipment window (willy.md §13w)
+        for (const sl in U.worn) if (inRect(inp, U.worn[sl])) S.gsel = S.gear[sl] ? { w: 'worn', s: sl } : null;
+        U.pocket.forEach((r, i) => { if (inRect(inp, r)) S.gsel = S.pocket[i] ? { w: 'pocket', i } : null; });
+        if (atBase(S)) U.stash.forEach((r, i) => { if (inRect(inp, r)) S.gsel = S.stash[i] ? { w: 'stash', i } : null; });
+        for (const b of [U.wear, U.move, U.scrap]) if (inRect(inp, b)) gearDo(S, b, t);
+        if (inRect(inp, U.close) || inp.menuKey || inp.gearKey) { S.menu = null; S.gsel = null; } }
       else if (S.menu === 'bag') { const list = bagList(S);
         { const n = bagCap(S).slots; for (let i = 0; i < n; i++) if (inRect(inp, BAG_SLOT(i, n))) S.bagSel = list[i] ? i : -1; }
         const sel = list[S.bagSel];
@@ -798,6 +833,7 @@
     if (!S.mapOpen && !S.travel && (tapped(inp, PAUSE_BTN) || inp.menuKey)) { S.menu = 'pause'; return S; }
     if (!S.mapOpen && !S.travel && (tapped(inp, LV_BTN) || inp.heroKey)) { S.menu = 'hero'; S.heroScroll = 0; return S; }
     if (!S.mapOpen && !S.travel && (tapped(inp, BAG_BTN) || inp.bagKey)) { S.menu = 'bag'; S.bagSel = -1; return S; }
+    if (GEAR && !S.mapOpen && !S.travel && (tapped(inp, GEAR_BTN) || inp.gearKey)) { S.menu = 'gear'; S.gsel = null; S.pocket = S.pocket || []; S.stash = S.stash || []; S.gear = S.gear || {}; return S; }
     if (!S.mapOpen && !S.travel && buildOn(S) && (tapped(inp, BUILD_BTN) || inp.buildKey)) { S.menu = 'build'; return S; }
     if (!S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { if (!(inp.click && claimQ(S, t))) S.menu = 'quests'; return S; }   // a finished task: the tap claims it
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
@@ -840,7 +876,7 @@
       S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff; S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: K.FOOD.heal }); }
     if (!down && (tapped(inp, BTN.reload) || inp.slot === 3) && S.relT <= 0 && S.wpn !== 'bat' && canReload(S, FA(S))) startReload(S, t, FA(S));
     if (S.relT > 0) { S.relT -= DT; if (S.relT <= 0) { S.relT = 0;
-      if (S.relW === 'sg') { const n = Math.min(K.SG.mag - S.sgAmmo, S.shells); S.sgAmmo += n; S.shells -= n; } else S.ammo = K.GUN.mag;
+      if (S.relW === 'sg') { const n = Math.min(K.SG.mag - S.sgAmmo, S.shells); S.sgAmmo += n; S.shells -= n; } else S.ammo = GK('gun', S).mag;
       S.ev.push({ k: 'reloaded', t, x: S.x, y: S.y - 80 }); } }
     const sp = K.RUN * (1 + K.HERO.per.agility * stat(S, 'agility')) * (fire ? K.FIRE_SLOW : 1) * (t < S.buffT ? K.FOOD.run : 1), tx = jx * sp, ty = jy * sp;
     const app = (v, tgt) => { const a = (Math.abs(tgt) > Math.abs(v) ? K.ACC : K.DEC) * DT; return v < tgt ? Math.min(tgt, v + a) : Math.max(tgt, v - a); };
@@ -854,7 +890,7 @@
     const batMode = S.wpn === 'bat';
     // ---- shooting: only while FIRE is held; auto-aim the nearest zombie in range ----
     S.fireCD = Math.max(0, S.fireCD - DT);
-    const fw = FA(S), G = GK(fw), fc = condOf(S, fw), am = fw === 'sg' ? S.sgAmmo : S.ammo;
+    const fw = FA(S), G = GK(fw, S), fc = condOf(S, fw), am = fw === 'sg' ? S.sgAmmo : S.ammo;
     const tgt = fire && !batMode ? nearestZ(S, S.x, S.y - 50, G.range) : null;
     /* no zombie in range: FIRE aims at the nearest intact container instead (willy.md §13j: break it with a shot) */
     const ctg = fire && !batMode && !tgt && LV.CONT.length ? nearestC(S, S.x, S.y, G.range * 0.7) : -1;
@@ -882,7 +918,7 @@
     if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0 && h1(S.shots * 7.7 + 0.3) < 0.25 * (1 - fc) ** 2) {
       S.shots++; S.jamT = t; S.fireCD = 0.6; S.ev.push({ k: 'jam', t, x: S.x, y: S.y - 150 }); }   // jammed: lose a beat, keep the bullet
     else if (fire && !batMode && !swinging && S.fireCD <= 0 && S.relT <= 0 && am > 0) {
-      const w = 1 - fc, a0 = tgt || ctg >= 0 ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + 0.3 * w), n = G.pellets || 1;
+      const w = 1 - fc, a0 = tgt || ctg >= 0 ? S.aim : (S.faceX > 0 ? 0 : Math.PI), a1 = a0 + (h1(S.shots * 1.3) - 0.5) * 2 * (0.03 + (G.rifle ? GEAR.RIFLE.spread : 0) + 0.3 * w), n = G.pellets || 1;
       S.aim = a0; S.fireCD = 1 / G.rate; S.shotT = t; S.shots++;
       if (fw === 'sg') { S.sgCond = Math.max(0, S.sgCond - 1 / G.wear); S.sgAmmo--; } else { S.cond = Math.max(0, S.cond - 1 / G.wear); S.ammo--; }
       if ((fw === 'sg' ? S.sgAmmo : S.ammo) <= 0 && canReload(S, fw)) startReload(S, t, fw);   // empty: reloads by itself
@@ -1082,14 +1118,15 @@
     const D = S.dog;
     for (const l of S.loot) { if (l.got >= 0 || t - l.t0 < 0.45) continue;
       const dl = Math.hypot(l.x1 - S.x, l.y1 - S.y); if (l.hold) { if (dl > 140) l.hold = 0; continue; }   // a dropped stack waits until the hero walks away
+      if (dl < 70 && l.k === 'gear' && (S.pocket || []).length >= (GEAR ? GEAR.POCKET : 3)) { if (t - (S.fullT || -9) > 1.5) { S.fullT = t; S.ev.push({ k: 'pocketfull', t, x: S.x, y: S.y - 190 }); } continue; }
       if (dl < 70) { const m = MATS.includes(l.k), room = m ? bagRoom(S, l.k) : 1e9, n = l.n || 1;
         if (m && room <= 0) { if (t - (S.fullT || -9) > 1.5) { S.fullT = t; S.ev.push({ k: 'bagfull', t, x: S.x, y: S.y - 190 }); } continue; }
         if (m && room < n) { l.n = n - room; S.bag[l.k] += room; S.ev.push({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k, n: room }); continue; }   // part of a stack: the rest stays
-        l.got = t; l.by = 0; take(S, l); S.ev.push({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k, n }); } }
+        l.got = t; l.by = 0; take(S, l); S.ev.push(Object.assign({ k: 'collect', t, x: l.x1, y: l.y1 - 20, item: l.k, n }, l.item ? { gear: l.item } : {})); } }
     // ---- dog: follows on a spring, fetches loot near the hero, barks at close zombies ----
     { let gx, gy, spd = K.DOG.run;
       if (D.m === 'follow') { const back = S.faceX > 0 ? -1 : 1; gx = S.x + back * K.DOG.follow; gy = S.y + 40;
-        const cand = S.loot.find((l) => l.got < 0 && !l.hold && t - l.t0 > 0.45 && (!MATS.includes(l.k) || bagRoom(S, l.k) > 0) && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
+        const cand = S.loot.find((l) => l.got < 0 && !l.hold && t - l.t0 > 0.45 && (!MATS.includes(l.k) || bagRoom(S, l.k) > 0) && (l.k !== 'gear' || (S.pocket || []).length < 3) && Math.hypot(l.x1 - S.x, l.y1 - S.y) < K.DOG.fetchR * (S.built && S.built.doghouse ? K.BASE.dogFetch : 1));
         if (cand && !down) { D.m = 'fetch'; D.tgt = cand.id; } }
       if (D.m === 'fetch') { const l = S.loot.find((q) => q.id === D.tgt);
         if (!l || l.got >= 0) D.m = 'follow'; else { gx = l.x1; gy = l.y1; if (Math.hypot(D.x - gx, D.y - gy) < 30) { l.got = -2; D.m = 'carry'; D.t0 = t; S.ev.push({ k: 'grab', t, x: gx, y: gy }); } } }
@@ -1134,6 +1171,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
