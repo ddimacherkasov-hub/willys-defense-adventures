@@ -63,15 +63,23 @@
         add('home', c[0], c[1], m[0], m[1] - 120, 260, { fr: 300, fx: m[0], fy: m[1], frr: 300, turn: F.turns('home' + Math.max(1, F.homeLv(S))) && F.homeLv(S) > 0 ? 'view' : null });
         const T = F.STOREH, d = [(T.L[0] + T.R[0]) / 2, (T.F[1] + T.B[1]) / 2]; add('store', d[0], d[1], d[0], d[1] - 80, 150, { fr: 140 });
         add('tower', F.WATER_TOWER[0], F.WATER_TOWER[1], F.WATER_TOWER[0], F.WATER_TOWER[1] - 250, 200, { fr: 180 });
-        for (const p of V.PLOTS) if ((p.lv || 1) <= (S.baseLv || 1)) add('plot:' + p.id, p.x, p.y, p.x, p.y - 80, 150, { fr: p.flat ? 130 : p.r || 120 });
+        for (const p of V.PLOTS) if ((p.lv || 1) <= (S.baseLv || 1) && (S.built[p.id] || (S.buildT || []).some((b) => b.id === p.id))) {   // an unbuilt plot is just grass (willy.md §13uf)
+          const g2 = F.BGEO.find((q) => q.dyn && q.plot === p.id), m = g2 && [(g2.L[0] + g2.R[0]) / 2, (g2.F[1] + g2.B[1]) / 2];
+          add('plot:' + p.id, p.x, p.y, g2 ? m[0] : p.x, (g2 ? m[1] : p.y) - 80, g2 ? 220 : 150, g2 ? { fr: 120, fx: m[0], fy: m[1], frr: 230, poly: [g2.L, g2.F, g2.R, g2.B] } : { fr: p.flat ? 130 : p.r || 120 }); }
         add('spawn', 730, 1000, 730, 1000, 0, { fr: 50 }); add('dogspot', 640, 1040, 640, 1040, 0, { fr: 40 });   // where Willy and the dog wake up after a death: kept free
         F.BLDS.forEach((b, i) => { const g = F.BGEO.find((q) => !q.dyn && q.id === b.id); if (!g) return; const m = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2]; add('bld:' + i, b.x, b.y, m[0], m[1] - 120, 220, { fr: 0, fx: m[0], fy: m[1], frr: 230 }); }); }
       return out; };
     /* two things may not stand on each other: footprints (fr, around the ground point; a building around its middle) must not overlap */
     const clash = (S, V, key) => { const L = things(S, V), o = L.find((q) => q.key === key); if (!o) return null; const R = (q) => q.frr || q.fr, P = (q) => q.frr ? [q.fx, q.fy] : [q.x, q.y];
-      if (!R(o)) return null; const [ox, oy] = P(o); return L.find((q) => q !== o && R(q) && Math.hypot(P(q)[0] - ox, (P(q)[1] - oy) * 1.25) < (R(q) + R(o)) * 0.9) || null; };
+      if (!R(o)) return null; const [ox, oy] = P(o);
+      const inQ = (Q, x, y, m) => { let pos = 0, neg = 0; for (let i = 0; i < Q.length; i++) { const a = Q[i], c = Q[(i + 1) % Q.length], cr = (c[0] - a[0]) * (y - a[1]) - (c[1] - a[1]) * (x - a[0]); if (cr > 0) pos++; else if (cr < 0) neg++; }
+        return !pos || !neg || Q.some((a, i) => I.segDist({ a, b: Q[(i + 1) % Q.length] }, x, y) < m); };
+      const hit = (q, a) => q.poly ? inQ(q.poly, a.frr ? a.fx : a.x, a.frr ? a.fy : a.y, (a.poly ? 0 : a.fr) * 0.8) || (a.poly && a.poly.some(([x, y]) => inQ(q.poly, x, y, 0))) : false;   // a level-2 walk-in: its real floor, not a circle
+      return L.find((q) => q !== o && R(q) && (Math.hypot(P(q)[0] - ox, (P(q)[1] - oy) * 1.25) < (R(q) + R(o)) * 0.9 || hit(q, o) || hit(o, q))) || null; };
     const BASEK = /^(home|store|truck|plot:.*)$/;
     const fits = (S, V, key, was) => { const c = clash(S, V, key); if (c && (!was || c.key !== was)) return false;
+      if (isFarm(V) && /^(add|decor):/.test(key)) { const o = things(S, V).find((q) => q.key === key);   // a prop in a fence gap would be a free wall that zombies never break (willy.md §13uf)
+        if (o && !o.zone && !o.tiny && (V.FENCE || []).some((f) => I.segDist(f, o.x, o.y) < 90)) return false; }
       if (isFarm(V) && I.inBase && BASEK.test(key)) { const o = things(S, V).find((q) => q.key === key); if (!o) return true;
         const hg = key === 'home' && F.BGEO.find((q) => q.home), Q = hg ? [hg.L, hg.F, hg.R, hg.B] : null;
         const pts = Q ? Q.concat(Q.map((p, i) => [(p[0] + Q[(i + 1) % 4][0]) / 2, (p[1] + Q[(i + 1) % 4][1]) / 2]), [[o.fx, o.fy]]) : [[o.frr ? o.fx : o.x, o.frr ? o.fy : o.y]];
@@ -128,7 +136,7 @@
       F.rebuildStatic(); };
 
     // ---------- input (the world is frozen while editing) ----------
-    const enter = (S) => { S.edit = { tool: 'move', sel: null, cam: S.cam.slice(), u: [], path: null, psel: null, inB: I.inBld ? I.inBld(S.x, S.y) : -1 }; S.cam = S.edit.cam; };
+    const enter = (S) => { S.edit = { tool: 'move', sel: null, cam: S.cam.slice(), u: [], path: null, psel: null, inB: I.inBld ? I.inBld(S.x, S.y) : -1 }; { const g0 = S.edit.inB >= 0 && F.BGEO[S.edit.inB]; S.edit.inQ = g0 ? JSON.stringify([g0.L, g0.F, g0.R, g0.B]) : null; } S.cam = S.edit.cam; };
     const snapU = (S) => JSON.stringify({ lay: S.lay || {}, plotPos: S.plotPos || {}, rot: S.rot || {} });
     const pushU = (S) => { const e = S.edit; e.u.push(snapU(S)); if (e.u.length > 40) e.u.shift(); };
     const E0 = (S) => lay(S, LOCS[S.loc] || F.FARM);
@@ -163,7 +171,7 @@
           if (id.startsWith('t_')) { e.tool = id.slice(2); e.sel = null; e.path = null; e.psel = null; }
           else if (id === 'done') { S.edit = null; if ((S.floor || 1) > 1 || S.climb) { S.floor = 1; S.lift = 0; S.climb = null; }   // never left upstairs in a moved home (willy.md §13ac)
             const bi = I.inBld ? I.inBld(S.x, S.y) : -1, g = bi >= 0 && F.BGEO[bi];
-            if (g && g.out && (bi !== e.inB || e.moved)) { S.x = g.out[0]; S.y = g.out[1]; if (S.dog) { S.dog.x = g.out[0] + 60; S.dog.y = g.out[1] + 30; } }   // a building put over Willy: out by its door
+            if (g && g.out && JSON.stringify([g.L, g.F, g.R, g.B]) !== e.inQ) { S.x = g.out[0]; S.y = g.out[1]; if (S.dog) { S.dog.x = g.out[0] + 60; S.dog.y = g.out[1] + 30; } }   // a building put over Willy: out by its door
             I.unstick(S); return; }
           else if (id === 'undo') { const u = e.u.pop(); if (u) { const o = JSON.parse(u); S.lay = o.lay; S.plotPos = o.plotPos; S.rot = o.rot; e.sel = null; e.psel = null; } }
           else if (id === 'export') e.out = JSON.stringify(exportOf(S, V), null, 1);

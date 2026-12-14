@@ -267,6 +267,16 @@
   BGEO.forEach((g) => geoSolids(g));
   /* level-2 base buildings stand where their plot is (S.plotPos) and appear when the upgrade is done: built into BGEO / SOLIDS on the fly */
   let DYNKEY = '';
+  const homeAt = (hl, rot) => { const id = 'home' + hl, A = BLD_ART[id], g0 = mkGeo({ id, x: HOME.F[0] + (A.F[0] - A.low[0]) * A.s, y: HOME.F[1] + (A.F[1] - A.low[1]) * A.s }), v = viewOf(id, rot);
+    let g = g0; if (v.rot) { const c = (Q) => [0, 1].map((k) => (Q.L[k] + Q.F[k] + Q.R[k] + Q.B[k]) / 4), c0 = c(g0), cv = c(v.A);   // turned: the same middle on the ground
+      g = mkGeo({ id, A: v.A, x: c0[0] + (v.A.F[0] - cv[0]) * v.A.s, y: c0[1] + (v.A.F[1] - cv[1]) * v.A.s }); }
+    g.art = v.art; g.mir = v.mir; g.rot = v.rot; return g; };
+  /* what a base building may grow into (willy.md §13uf): every level and view of Willy's home (walls + the porch in front of its door), and a plot's
+     level-2 walk-in footprint, so a building placed now still fits after its upgrade and never blocks the home's door */
+  let HOMEFEET = null;
+  const homeFeet = () => HOMEFEET || (HOMEFEET = [1, 2, 3].flatMap((hl) => VIEWS.map((r) => { const g = homeAt(hl, r); geoWay(g); return { P: [g.L, g.F, g.R, g.B], out: g.out }; })));
+  const foot2 = (id, x, y) => { const A = BLD_ART[id + '2']; if (!A) return null; const mx = (A.L[0] + A.R[0]) / 2, my = (A.L[1] + A.R[1]) / 2, gx = x + (A.F[0] - mx) * A.s, gy = y + 20 + (A.F[1] - my) * A.s;
+    const w = ([px, py]) => [gx + (px - A.F[0]) * A.s, gy + (py - A.F[1]) * A.s]; return [w(A.L), w(A.F), w(A.R), w(A.B)]; };
   const syncDyn = (S, plots) => { const want = S.loc === 'farm' ? plots.filter((p) => S.built[p.id] && ((S.blv || {})[p.id] || 1) >= 2 && BLD_ART[p.id + '2'] && !(S.buildT || []).some((b) => b.id === p.id && b.up)) : [];
     const hl = S.loc === 'farm' ? homeLv(S) : -1, key = want.map((p) => p.id + p.x + ',' + p.y).join('|') + '|home' + hl + '|r' + homeRot(S); if (key === DYNKEY) return; DYNKEY = key;
     for (let i = BGEO.length - 1; i >= 0; i--) if (BGEO[i].dyn) BGEO.splice(i, 1);
@@ -274,10 +284,7 @@
     for (const p of want) { const A = BLD_ART[p.id + '2'], mx = (A.L[0] + A.R[0]) / 2, my = (A.L[1] + A.R[1]) / 2;   // the footprint's middle on the plot
       const g = mkGeo({ id: p.id + '2', x: p.x + (A.F[0] - mx) * A.s, y: p.y + 20 + (A.F[1] - my) * A.s }); g.dyn = 1; g.plot = p.id; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
     if (hl === 0) SO.push({ poly: HOME.poly, dyn: 1 });   // the abandoned house: boarded up, no way in
-    else if (hl > 0) { const id = 'home' + hl, A = BLD_ART[id], g0 = mkGeo({ id, x: HOME.F[0] + (A.F[0] - A.low[0]) * A.s, y: HOME.F[1] + (A.F[1] - A.low[1]) * A.s }), v = viewOf(id, homeRot(S));
-      let g = g0; if (v.rot) { const c = (Q) => [0, 1].map((k) => (Q.L[k] + Q.F[k] + Q.R[k] + Q.B[k]) / 4), c0 = c(g0), cv = c(v.A);   // turned: the same middle on the ground
-        g = mkGeo({ id, A: v.A, x: c0[0] + (v.A.F[0] - cv[0]) * v.A.s, y: c0[1] + (v.A.F[1] - cv[1]) * v.A.s }); }
-      g.art = v.art; g.mir = v.mir; g.rot = v.rot; g.dyn = 1; g.home = hl; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
+    else if (hl > 0) { const g = homeAt(hl, homeRot(S)); g.dyn = 1; g.home = hl; geoWay(g); BGEO.push(g); geoSolids(g, 1, SO); }
     /* paths follow: the path that ended at the old site now bends to the new building's door (willy.md §13p) */
     PATHS.length = 0; PATHS0.forEach((P) => PATHS.push(P.map((q) => q.slice())));
     for (const g of BGEO) if (g.dyn) { const e = [g.F[0] - g.L[0], g.F[1] - g.L[1]], d = Math.hypot(e[0], e[1]), c = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2]; let n = [e[1] / d, -e[0] / d];
@@ -799,16 +806,30 @@
   const ghostAt = (S, p) => { const P = (S.plotPos || {})[p.id], x0 = P ? P[0] : p.x, y0 = P ? P[1] : p.y;
     for (let r = 0; r <= 600; r += 40) for (let k = 0; k < (r ? 16 : 1); k++) { const a = k / 16 * 2 * Math.PI, x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r * 0.8; if (placeOk(S, p.id, x, y)) return { x, y }; }
     const a = Math.atan2(S.y - 1300, S.x - 900), d = 330; return { x: S.x - Math.cos(a) * d, y: S.y - Math.sin(a) * d * 0.8 }; };
-  const placeOk = (S, id, x, y) => { const V = LOCS.farm, W = V.WORLD, me = V.PLOTS.find((q) => q.id === id), R = me.flat ? 110 : me.r ? 80 : 125;
+  const placeOk = (S, id, x, y) => { const V = LOCS.farm, W = V.WORLD, me = V.PLOTS.find((q) => q.id === id), RR = (q) => q.flat ? 110 : q.r ? 80 : 125, R = RR(me);
     if (x < W.x0 + 250 || x > W.x1 - 250 || y < W.y0 + 350 || y > W.y1 - 150) return false;
     if (!buildZone(S, x, y, R)) return false;   // only inside the base fence (willy.md §13u)
     const pd = (P, px, py) => { let ins = true, d = 1e9; for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; d = Math.min(d, segDist({ a, b: c }, px, py)); } let pos = 0, neg = 0;
       for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], cr = (c[0] - a[0]) * (py - a[1]) - (c[1] - a[1]) * (px - a[0]); if (cr > 0) pos++; else if (cr < 0) neg++; } ins = !pos || !neg; return ins ? -d : d; };
-    for (const P of [HOME.poly, STOREH.poly, ...BGEO.filter((g) => g.x < 2200 && g.y < 1700).map((g) => [g.L, g.F, g.R, g.B])]) if (pd(P, x, y) < R * 0.75) return false;   // not on Willy's home, the storehouse or a walk-in building
+    const edge = (P) => { const o = []; for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], n = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 40);
+      for (let k = 0; k < n; k++) o.push([a[0] + (c[0] - a[0]) * k / n, a[1] + (c[1] - a[1]) * k / n]); } return o; };
+    const near = (A, B, m) => edge(A).some(([px, py]) => pd(B, px, py) < m) || edge(B).some(([px, py]) => pd(A, px, py) < m);   // two footprints closer than m
+    for (const P of [HOME.poly, STOREH.poly, ...BGEO.filter((g) => g.x < 2200 && g.y < 1700 && !(g.dyn && g.plot === id)).map((g) => [g.L, g.F, g.R, g.B])]) if (pd(P, x, y) < R * 0.75) return false;   // not on Willy's home, the storehouse or a walk-in building
     if (Math.hypot(S.x - x, (S.y - y) * 1.2) < R + 50) return false;
-    for (const q of V.PLOTS) if (q.id !== id && (S.built[q.id] || (S.buildT || []).some((bb) => bb.id === q.id)) && Math.hypot(q.x - x, (q.y - y) * 1.3) < R + (q.flat ? 110 : q.r ? 80 : 125) + 20) return false;
+    if (Math.hypot(730 - x, (1000 - y) * 1.2) < R + 60) return false;   // where Willy wakes up after a death stays free (editor 'spawn')
+    for (const q of V.PLOTS) if (q.id !== id && (S.built[q.id] || (S.buildT || []).some((bb) => bb.id === q.id)) && Math.hypot(q.x - x, (q.y - y) * 1.3) < R + RR(q) + 20) return false;
     const o = { x, y }; collide(o, R); if (Math.hypot(o.x - x, o.y - y) > 1) return false;
     if (V.FENCE.some((f) => segDist(f, x, y) < R)) return false;
+    const HF = homeFeet(); if (HF.some((h) => Math.hypot(h.out[0] - x, (h.out[1] - y) * 1.2) < R + 230)) return false;   // the porch of any home level / view stays free: UPGRADE and TURN live there
+    const P2 = foot2(id, x, y);
+    if (P2) {   // the level-2 walk-in: inside the base, off the fence, off the home (every level and view), the storehouse, the other buildings and the porch
+      if (P2.some(([px, py]) => !buildZone(S, px, py, 30))) return false;
+      if (V.FENCE.some((f) => edge(P2).some(([px, py]) => segDist(f, px, py) < 40) || pd(P2, f.a[0], f.a[1]) < 40 || pd(P2, f.b[0], f.b[1]) < 40)) return false;
+      if (HF.some((h) => near(P2, h.P, 40) || pd(P2, h.out[0], h.out[1]) < 160) || near(P2, STOREH.poly, 40)) return false;
+      if (pd(P2, 730, 1000) < 80 || pd(P2, S.x, S.y) < 60) return false;
+      for (const q of V.PLOTS) if (q.id !== id && (S.built[q.id] || (S.buildT || []).some((bb) => bb.id === q.id))) { const Q2 = foot2(q.id, q.x, q.y);
+        if (Q2 ? near(P2, Q2, 50) : pd(P2, q.x, q.y) < RR(q) + 30) return false; } }
+    for (const q of V.PLOTS) if (q.id !== id && (S.built[q.id] || (S.buildT || []).some((bb) => bb.id === q.id))) { const Q2 = foot2(q.id, q.x, q.y); if (Q2 && pd(Q2, x, y) < R + 30) return false; }   // a neighbour's level-2 room
     return (V.BLDS || []).every((g) => Math.hypot((g.L[0] + g.R[0]) / 2 - x, (g.F[1] + g.B[1]) / 2 - y) > R + 260); };
   /* ---- equipment (willy.md §13w): worn slots, a pocket of 3, a chest of 12 at the base ---- */
   const GEAR_BTN = { x: VIEW.W - 285, y: 380, r: 52, hit: 70 };
@@ -1013,10 +1034,12 @@
     let jx = inp.jx, jy = inp.jy;
     if (jx === undefined) { jx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); jy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0); }
     let jl = Math.hypot(jx, jy); if (jl > 1) { jx /= jl; jy /= jl; jl = 1; } if (jl < 0.15 || down) { jx = jy = 0; jl = 0; }
+    const placing = !!S.place;   // placing a building takes the whole input: no hidden context buttons, no fire, no slots (willy.md §13uf)
     if (S.place) { const pl = S.place, p = LOCS.farm.PLOTS.find((q) => q.id === pl.id);   // placing a building: the stick moves its ghost, the hero waits
       if (S.loc !== 'farm' || down || !p || S.built[pl.id]) S.place = null;
       else { pl.x += jx * 760 * DT; pl.y += jy * 760 * DT;
-        if (inp.press && inp.px != null) { if (!pl.dr) pl.dr = [inp.px, inp.py, pl.x, pl.y]; pl.x = pl.dr[2] + inp.px - pl.dr[0]; pl.y = pl.dr[3] + inp.py - pl.dr[1]; } else pl.dr = null;   // or drag it with a finger
+        if (inp.press && inp.px != null) { if (!pl.dr) pl.dr = [pl.x - (S.cam[0] + inp.px), pl.y - (S.cam[1] + inp.py)]; pl.x = S.cam[0] + inp.px + pl.dr[0]; pl.y = S.cam[1] + inp.py + pl.dr[1];
+          pl.ex = [inp.px < 140 ? -1 : inp.px > VIEW.W - 140 ? 1 : 0, inp.py < 140 ? -1 : inp.py > VIEW.H - 140 ? 1 : 0]; } else pl.dr = null;   // or drag it with a finger: it stays under the finger while the camera moves
         if (pl.M == null) pl.M = Math.max(700, Math.hypot(pl.x - S.x, pl.y - S.y) + 400);   // the leash reaches past its plot
         const dx = pl.x - S.x, dy = pl.y - S.y, d = Math.hypot(dx, dy), M = pl.M;
         if (d > M) { pl.x = S.x + dx / d * M; pl.y = S.y + dy / d * M; } jx = jy = 0; jl = 0; pl.ok = placeOk(S, pl.id, pl.x, pl.y);
@@ -1024,6 +1047,7 @@
         else if ((tapped(inp, PLACE_BTN) || inp.slot === 5) && pl.ok && canPay(baseHave(S), p.cost) && !(S.buildT || []).length) {
           payBase(S, p.cost); S.plotPos = Object.assign({}, S.plotPos, { [p.id]: [Math.round(pl.x), Math.round(pl.y)] }); p.x = Math.round(pl.x); p.y = Math.round(pl.y);
           S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); S.place = null; } } }
+    if (placing) inp = { jx: 0, jy: 0 };
     const fire = !down && !((S.floor || 1) > 1 || S.climb) && firePressed(inp); S.firing = fire ? 1 : 0;
     // quick slots and reload: a tap on the button, or keys 1 medkit, 2 food, 3 reload
     if (!down && (tapped(inp, BTN.med) || inp.slot === 1) && S.med > 0 && S.hp < maxHP(S)) { S.med--; const mh = medHeal(S); S.hp = Math.min(maxHP(S), S.hp + mh); S.healT = t;
@@ -1377,8 +1401,10 @@
     const fx = S.place ? (S.x + S.place.x * 2) / 3 : S.x, fy = S.place ? (S.y + S.place.y * 2) / 3 - 80 : S.y - (S.lift || 0);   // placing: look at the ghost
     const WW = LV.WORLD, tgx = Math.max(WW.x0, Math.min(WW.x1 - VIEW.W, fx - VIEW.W / 2 + S.vx * 0.35));
     const tgy = Math.max(WW.y0 - (S.lift || 0), Math.min(WW.y1 - VIEW.H, fy - VIEW.H / 2 + S.vy * 0.3));
-    S.camV[0] += (30 * (tgx - S.cam[0]) - 11 * S.camV[0]) * DT; S.cam[0] += S.camV[0] * DT;
-    S.camV[1] += (30 * (tgy - S.cam[1]) - 11 * S.camV[1]) * DT; S.cam[1] += S.camV[1] * DT;
+    if (S.place && S.place.dr) { const ex = S.place.ex || [0, 0];   // dragging the ghost: the camera holds still (the ghost stays under the finger); a finger at the screen edge pans it
+      S.camV[0] = S.camV[1] = 0; if (ex[0]) S.cam[0] = Math.max(WW.x0, Math.min(WW.x1 - VIEW.W, S.cam[0] + ex[0] * 700 * DT)); if (ex[1]) S.cam[1] = Math.max(WW.y0, Math.min(WW.y1 - VIEW.H, S.cam[1] + ex[1] * 700 * DT)); }
+    else { S.camV[0] += (30 * (tgx - S.cam[0]) - 11 * S.camV[0]) * DT; S.cam[0] += S.camV[0] * DT;
+      S.camV[1] += (30 * (tgy - S.cam[1]) - 11 * S.camV[1]) * DT; S.cam[1] += S.camV[1] * DT; }
     if (S.loot.length > 120) S.loot = S.loot.filter((l) => l.got < 0 || t - l.got < 1);
     if (S.ev.length > 96) S.ev.splice(0, S.ev.length - 96);
     S.t = t; S.steps++; return S;
