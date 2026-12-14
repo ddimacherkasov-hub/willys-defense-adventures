@@ -31,9 +31,11 @@
     suburb: { plank: 1.8, scrap: 1.01, nail: 0.96, cloth: 1.75, food: 1.23, med: 0.82, shells: 0.37, coin: 0.86, empty: 0.4 },
     gas: { plank: 0.93, scrap: 1.33, nail: 0.75, cloth: 1.06, food: 0.97, med: 0.81, shells: 0.96, coin: 1.34, empty: 0.41 },
     industrial: { plank: 1.4, scrap: 1.49, nail: 1.37, cloth: 0.93, food: 0.86, med: 0.69, shells: 0.65, coin: 0.98, empty: 0.39 },
+    supermarket: { plank: 0.8, scrap: 0.9, nail: 0.8, cloth: 1.3, food: 1.9, med: 1.3, shells: 0.7, coin: 1.2, empty: 0.4 },   // food and medicine (willy.md §13x)
+    school: { plank: 1.2, scrap: 1.0, nail: 1.1, cloth: 1.3, food: 1.0, med: 1.1, shells: 0.8, coin: 1.0, empty: 0.38 },
     park: { plank: 0.84, scrap: 0.82, nail: 0.89, cloth: 1.27, food: 0.95, med: 0.83, shells: 0.97, coin: 1.7, empty: 0.27 } };
   // raid order on the map; the next one opens when the previous is cleared to UNLOCK
-  const ORDER = ['suburb', 'gas', 'industrial', 'park'];
+  const ORDER = ['suburb', 'gas', 'supermarket', 'industrial', 'school', 'park'];   // willy.md §13x: the supermarket after the gas station, the school after the industrial zone
   const K = { BAT: 1.5, RESTOCK: 0.35, RESTOCK_MUL: 0.6, UNLOCK: 0.6, NIGHT: 1.5, MAXPIECES: 8 };
   // zombie drops (willy.md §13h numbers; the farm keeps exactly its old results)
   const ZMAT = { plank: 35, scrap: 30, nail: 20, cloth: 15 }, ZMED = 0.08, ZFOOD = 0.14, ZMATP = 0.5;

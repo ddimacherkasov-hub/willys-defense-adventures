@@ -114,7 +114,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       else a = (o.arm || 0) * fwd - 0.22 * Math.sin(2 * Math.PI * ph) * run + lean;
       part('arm' + as, sh0, a, shP);
       if (o.gun) { const hand = [shP[0] + rot2(sub(hd0, sh0), a)[0], shP[1] + rot2(sub(hd0, sh0), a)[1]], hp = P(hand), G = ASSETS[o.gun];
-        const bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle', gw = R.h * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
+        const bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer', gw = R.h * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
         L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) { L.joint(o.id, 'grip', hp); } }
       if (L.TRACE) L.joint(o.id, 'sh' + as, P(shP)); }
@@ -250,6 +250,11 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a || sy(y) < -rh || sy(y) > H + rh) continue;
       L.sprite(n, sx(a), sy(y) - rh / 2, { w: b - a, h: rh, src: [(a - x0) / tw, 0, (b - x0) / tw, 1] }); }
     /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
+    /* parking lots (willy.md §13x): asphalt laid in strips from the road texture's middle band, faded bay lines, a crumbling edge */
+    if (ASSETS.road_h) for (const [x0, y0, x1, y1] of V.LOTS || []) { if (sx(x1) < -50 || sx(x0) > W + 50 || sy(y1) < -50 || sy(y0) > H + 50) continue; const RA = ASSETS.road_h, sh = 96, tw = sh / 0.18 * RA.w / RA.h;
+      for (let y = y0; y < y1; y += sh - 2) { const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a) continue; L.sprite('road_h', sx(a), sy(y), { w: b - a, h: Math.min(sh, y1 - y + 2), src: [(a - x0 + y * 0.37) / tw, 0.24, (b - x0 + y * 0.37) / tw, 0.42] }); }
+      for (let bx = x0 + 160; bx < x1 - 60; bx += 230) for (const by of [y0 + 40, (y0 + y1) / 2 + 40]) if (rnd(bx, by) > 0.18) L.solid(sx(bx) + (rnd(bx, 3) - 0.5) * 6, sy(by), 140, 7, [0.95, 0.93, 0.85], Math.PI / 2, 0, 3.5, 0.35 + 0.25 * rnd(bx, by + 1));   // bay lines
+      for (let ex = x0; ex < x1; ex += 70) for (const ey of [y0, y1]) L.puff(sx(ex + rnd(ex, ey) * 40), sy(ey), 22 + 16 * rnd(ex, ey + 2), [0.34, 0.33, 0.33], 0.55, ex + ey); }   // ragged edge
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
     if (!FARM && (V.ROADP || V.PATHS)) { const gm = groundMask(V), r = (V.ROADP || [])[0], RA = ASSETS.road_h, GT2 = V.GROUND2 || {};   /* raid locations: paths + curved roads (willy.md §13j) */
       G.full(L.P.ground, { u_dirt: G.tex(ASSETS[GT2.tex] ? GT2.tex : 'dirt_tex'), u_road: G.tex('road_h'), u_mask: gm.t, u_cam: [cx, cy], u_wo: gm.o, u_wsz: gm.sz, u_ts: GT2.ts || 640, u_hw: 56,
@@ -370,10 +375,11 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
-    const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
-      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo' };   /* two looks per type (willy.md §13j 6g) */
+    const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], shooter: 'z_guard', crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
+      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo', manager: 'z_manager', janitor: 'z_janitor' };   /* two looks per type (willy.md §13j 6g) */
     const LOCALS = { suburb: ['z_mailman', 'z_housewife', 'z_jogger', 'z_pizza'], gas: ['z_mechanic', 'z_clerk', 'z_biker', 'z_carwash'],
-      industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'] };   /* 3–4 locals per location, plus the farm's five now and then */
+      industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'],
+      supermarket: ['z_cashier', 'z_stocker', 'z_housewife', 'z_clerk'], school: ['z_football', 'z_cheer', 'z_nerd', 'z_coach', 'z_lineman', 'z_band'] };   /* the high school team (Denis, willy.md §13x) */   /* 3–4 locals per location, plus the farm's five now and then */
     const pickR = (a, i) => Array.isArray(a) ? a[i % a.length] : a;
     const ownRig = (n, ty) => [].concat(ZRIG[ty] || []).includes(n) || n.startsWith('z_') && !ZN.includes(n);   // drawn from its own art: no placeholder tint
     const zRig = (z) => { const r = pickR(ZRIG[z.t], z.i); if (r && RIGS[r]) return r; const lc = LOCALS[ST.loc]; if (lc) { const k = z.i % (lc.length + 1); if (k < lc.length && RIGS[lc[k]]) return lc[k]; } return ZN[z.kind]; };
@@ -399,8 +405,14 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch + dash, fall: dead ? z.face * -1.35 * fall : crawl,
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
           u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: 1 - sink }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
+        if (z.burnT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 3 + j / 3 + z.i * 0.17) % 1, fx = x + (rnd(z.i, j) - 0.5) * 50, fy = y - 40 - ph * 90 * look;   /* burning (willy.md §13x) */
+          L.glow(fx, fy, 30, [1, 0.5, 0.15], 0.5 * (1 - ph), 2.2); L.puff(fx, fy, 14 + 10 * (1 - ph), [1, 0.7 - 0.4 * ph, 0.2], 0.85 * (1 - ph), z.i * 7 + j); }
+        if (ty === 'shooter' && !dead) { const gw = 0.5 * H0, A = ASSETS.g_rifle, an = z.m === 'windup' && z.aim != null ? z.aim : (z.face > 0 ? 0.25 : Math.PI - 0.25), gx = x + z.face * 18, gy = y - 0.5 * H0;   /* his rifle, and the laser while he aims */
+          if (A) L.sprite('g_rifle', 0, 0, { m: M.of(M.t(gx, gy), M.r(an), M.s(1, Math.cos(an) < 0 ? -1 : 1)), w: gw, h: gw * A.h / A.w, pivot: [gw * 0.3, gw * A.h / A.w * 0.55] });
+          if (z.m === 'windup' && wind > 0) { const lock = GT - z.t0 > SIM.ztOf(z).windup - SIM.ztOf(z).shoot.lock, len = 950;
+            L.solid(gx, gy - 2, len, lock ? 4 : 2, [1, 0.15, 0.1], an, 0, lock ? 2 : 1, lock ? 0.9 : 0.35 + 0.3 * wind); L.glow(gx + Math.cos(an) * gw * 0.7, gy + Math.sin(an) * gw * 0.7, 26 + 20 * wind, [1, 0.3, 0.2], 0.7 * wind, 2.5); } }
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
-        if (wind > 0 && ty !== 'spitter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
+        if (wind > 0 && ty !== 'spitter' && ty !== 'shooter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
         if (z.boss && !dead && walk > 0 && bossStepPh(z) < 0.15) { const q = bossStepPh(z) / 0.15; for (let j = 0; j < 3; j++) L.puff(x + (j - 1) * 34, y - 6 - 10 * q, 22 + 20 * q, DUST, 0.55 * (1 - q), Math.floor(z.dist / 75) + j); }   // heavy steps
         if (z.boss && !dead && (z.m === 'idle' || z.m === 'home')) { const cy = y - H0 - 46 + 6 * Math.sin(GT * 3 + z.i);   /* a red crown over a boss that hasn't seen you yet */
           L.glow(x, cy, 46, [1, 0.3, 0.2], 0.5, 2.5); L.rrect(x - 26, cy - 4, 52, 16, 5, [0.95, 0.25, 0.18], [0.7, 0.1, 0.08], 1);
@@ -411,6 +423,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       }); }
     // spitter globs: a green ball in the air with its shadow on the ground (visible, dodgeable)
     for (const g of ST.spit || []) { if (!on(g.x, g.y)) continue; Y.push([g.y, () => { const x = sx(g.x), y = sy(g.y), a = GT - g.t0;
+      if (g.kind === 'bullet') { const an = Math.atan2(g.vy, g.vx); L.solid(x - Math.cos(an) * 40, y - 60 - Math.sin(an) * 40, 46, 6, [1, 0.85, 0.5], an, 0, 3); L.glow(x, y - 60, 30, [1, 0.6, 0.3], 0.6, 3); return; }   // the shooter's bullet: a streak at chest height
+      if (g.kind === 'can') { L.shadow(x, y, 16, 6, 0.4); L.solid(x, y - 64, 24, 30, [0.72, 0.74, 0.78], a * 9, 12, 15); L.solid(x, y - 64, 24, 10, [0.85, 0.25, 0.2], a * 9, 12, 5); return; }   // the Store Manager's cans
       if (g.kind === 'brick') { L.shadow(x, y, 20, 8, 0.45); L.solid(x, y - 64, 40, 20, [0.7, 0.3, 0.2], a * 11, 20, 10); L.solid(x, y - 64, 40, 6, [0.5, 0.2, 0.13], a * 11, 20, -4); return; }   // the Foreman's brick
       const gc = g.kind === 'goo' ? [1, 0.45, 0.85] : [0.55, 1, 0.3];   // Bongo's goo is pink
       if (g.kind === 'goo') { L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, gc, 0.6, 2.5); L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.95, 0.35, 0.75], 0.95, g.t0 * 10); return; }
@@ -603,7 +617,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const swA = sw >= 0 ? Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))) + (-1.7 + 2.6 * Math.min(1, sw / 0.45) ** 2) : 0;
       const ra = sw >= 0 ? (ST.faceX > 0 ? swA : Math.PI - swA) : aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
-        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind === 'rifle' && ASSETS.g_rifle ? 'g_rifle' : 'pistol',
+        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
@@ -654,16 +668,23 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.glow(ex - 6, ey, st ? 16 : 11, col, am, 2); L.glow(ex + 6, ey, st ? 16 : 11, col, am, 2); } } }
     // ===== bullets and event FX =====
     for (const b of ST.b) { const x = sx(b.x), y = sy(b.y), a = Math.atan2(b.vy, b.vx);
+      if (b.bolt) { L.solid(x - Math.cos(a) * 40, y - Math.sin(a) * 40, 56, 4, [0.55, 0.4, 0.25], a, 0, 2); L.solid(x + Math.cos(a) * 10, y + Math.sin(a) * 10, 12, 8, [0.8, 0.82, 0.85], a, 0, 4); continue; }   // a crossbow bolt
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
     /* popups over the hero never sit on each other (willy.md §13j playtest fixes): each live one moves up by one line per newer
        popup near it; while the hero is down only the big «bitten» line shows */
-    const POPK = { pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
+    const POPK = { overheat: 1.2, pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
     { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
       for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
         for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
         placed.push([x, y]); POPDY.set(e, y - y0); } }
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue; if (POPK[e.k] && ST.hp <= 0) continue; const ex = sx(e.x), ey = sy(e.y) + (POPDY.get(e) || 0);
       if (e.k === 'step' && a < 0.4) { const q = a / 0.4; L.puff(ex, ey - 4 - 10 * q, 6 + 9 * q, DUST, 0.35 * (1 - q), e.t * 10); }
+      if (e.k === 'flame' && a < 0.35) { const q = a / 0.35, F = SIM.GEAR.FLAMER;   /* the flamethrower's tongue of fire (willy.md §13x) */
+        for (let j = 0; j < 5; j++) { const r = rnd(e.t * 13, j), d = (0.15 + 0.85 * q) * F.range * (0.55 + 0.45 * r), sp = (r - 0.5) * 2 * F.flame.cone * 0.8;
+          const px = ex + Math.cos(e.a + sp) * d, py = ey + Math.sin(e.a + sp) * d * 0.6, s2 = 16 + 46 * q;
+          L.glow(px, py, s2 * 1.8, [1, 0.55, 0.15], 0.45 * (1 - q), 2.2); L.puff(px, py, s2, q < 0.4 ? [1, 0.85, 0.35] : [0.95, 0.4, 0.12], 0.8 * (1 - q), e.t * 31 + j); } }
+      if (e.k === 'overheat' && a < 1.2) L.label('ohot', T('overheat'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ff8a4a' });
+      if (e.k === 'zshot' && a < 0.09) { L.glow(ex, ey, 70, [1, 0.6, 0.3], 0.9 * (1 - a / 0.09), 3); L.star(ex, ey, 34, [1, 0.9, 0.6], 1 - a / 0.09); }   // the shooter fires
       if (e.k === 'shot' && a < 0.07) { L.glow(ex, ey, 60, [1, 0.85, 0.45], 0.9 * (1 - a / 0.07), 3); L.star(ex, ey, 30, [1, 0.95, 0.7], 1 - a / 0.07); }
       if (e.k === 'hit' && a < 0.3) { const q = a / 0.3; for (let j = 0; j < 5; j++) { const s = rnd(e.t * 7, j), an = Math.atan2(e.dy, e.dx) + (s - 0.5) * 1.6, d = 20 + 70 * q * (0.5 + s);
         L.puff(ex + Math.cos(an) * d, ey + Math.sin(an) * d * 0.7 + 60 * q * q, 7 * (1 - q) + 3, BL, 0.9 * (1 - q), e.t + j); } }
@@ -873,10 +894,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     L.label('fire', T(ST.wpn === 'bat' ? 'hit' : 'fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
     const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
       L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
-    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : SIM.gunOf(ST).mag, gunIc = SIM.gunOf(ST).rifle && ASSETS.g_rifle ? 'g_rifle' : 'pistol', am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
+    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : SIM.gunOf(ST).mag, gunIc = SIM.gunOf(ST).kind && SIM.gunOf(ST).kind !== 'pistol' && ASSETS['g_' + SIM.gunOf(ST).kind] ? 'g_' + SIM.gunOf(ST).kind : 'pistol', am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
     { const b = B.reload, low = (fw === 'sg' ? am + ST.shells <= 2 : am <= 3) && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
       if (rel) { const q = 1 - ST.relT / (ST.relDur || SIM.gunOf(ST).reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
+      else if (fw === 'gun' && SIM.gunOf(ST).flame) { const F = SIM.gunOf(ST).flame, hot = GT < (ST.ohT || -9), q = hot ? (ST.ohT - GT) / F.cool : (ST.heat || 0) / F.heat;   /* the flamethrower: a heat bar, not rounds */
+        L.label('rel_t', T(hot ? 'overheat' : 'heat'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85, col: hot ? '#ff8a4a' : '#fff4d8' }); L.rrect(b.x - 54, b.y + 6, 108, 20, 10, dim, dim, 0.8);
+        L.rrect(b.x - 51, b.y + 9, 102 * Math.min(1, q), 14, 7, hot ? [1, 0.35, 0.15] : [1, 0.75, 0.25], hot ? [0.8, 0.2, 0.1] : [0.9, 0.5, 0.15], 1); }
       else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', am + ' / ' + (fw === 'sg' ? ST.shells : '∞'), b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
     /* weapon condition under RELOAD: pistol and bat wear bars (willy.md §8a) */
     { const b = B.reload, bar = (y, c, lab) => { const col = c > 0.5 ? [0.5, 0.9, 0.4] : c > 0.25 ? [1, 0.8, 0.3] : [1, 0.35, 0.25];
@@ -951,6 +975,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (L.qaReset) L.qaReset();                                           // the map covers the HUD: qa.mjs checks only what is visible from here
       L.rrect(0, 0, W, H, 0, [0.07, 0.05, 0.04], [0.04, 0.03, 0.02], 0.9);
       if (ASSETS[SIM.RAID.MAP]) L.sprite(SIM.RAID.MAP, R.x, R.y, { w: R.w, h: R.h }); else L.rrect(R.x, R.y, R.w, R.h, 20, PAPER, [0.85, 0.78, 0.6], 1);
+      for (const id in SIM.RAID.PINS) { const P = SIM.RAID.PINS[id], A = P.art && ASSETS[P.art]; if (!A) continue; const w = P.aw * R.w, h = w * A.h / A.w;   /* places painted after the map (willy.md §13x): their own little picture on it */
+        L.shadow(R.x + P.u * R.w + w * 0.08, R.y + P.v * R.h + h * 0.08, w * 0.5, h * 0.16, 0.35); L.sprite(P.art, R.x + P.u * R.w - w / 2, R.y + P.v * R.h - h * 0.72, { w, h }); }
       const plate = (id, s, x, y, size, col) => { const w = L.labelW(id, s, { size }) + 34; L.rrect(x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.6, [1, 0.97, 0.88], [0.9, 0.82, 0.62], 0.92); L.label(id, s, x, y, { size, al: 0.5, col, out: '#fff4d8' }); };
       plate('maptitle', T('map_title'), R.x + R.w * 0.2, R.y + R.h * 0.075, 52, INKC);
       for (const c of SIM.mapCards()) { const here = c.id === ST.loc, info = SIM.raidInfo(ST, c.id), home = SIM.LOCS[c.id].home, lock = info.locked;

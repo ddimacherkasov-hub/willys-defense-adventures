@@ -67,7 +67,7 @@
       ground: has('ground_industrial') ? 'ground_industrial' : 'ground_tex', patch: 'concrete_patch',   // yard floors
       WORLD: { x0: 0, y0: 0, x1: 5400, y1: 3200 },
       START: [520, 1620], TRUCK: [300, 1460],
-      MIX: { shambler: 40, crawler: 10, runner: 25, fatty: 25 },   // zombie types in % (zombies.js; willy.md §13j step 6)
+      MIX: { shambler: 30, crawler: 10, runner: 22, fatty: 23, shooter: 15 },   // zombie types in % (zombies.js; willy.md §13j step 6)
       BOSS: { t: 'foreman', x: 4600, y: 1650 },   // the mini-boss (zombies.js; willy.md §13j 6d): the Foreman guards the two stashes in the far yard
       ZONES: [[1600, 1150, 280, 7], [3000, 1150, 300, 8], [1600, 1950, 280, 8], [3000, 1950, 300, 8], [4600, 1650, 360, 9]],
       ROCKS: [[700, 700, 1.0], [5100, 600, 1.1], [600, 2800, 0.9], [5150, 2900, 1.0]],
