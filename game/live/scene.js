@@ -253,16 +253,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.sprite(n, sx(a), sy(y) - rh / 2, { w: b - a, h: rh, src: [(a - x0) / tw, 0, (b - x0) / tw, 1] }); }
     /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
     /* parking lots (willy.md §13x): asphalt laid in strips from the road texture's middle band, faded bay lines, a crumbling edge */
-    if (ASSETS.road_h) for (const [x0, y0, x1, y1] of V.LOTS || []) { if (sx(x1) < -50 || sx(x0) > W + 50 || sy(y1) < -50 || sy(y0) > H + 50) continue; const RA = ASSETS.road_h, sh = 96, tw = sh / 0.18 * RA.w / RA.h;
-      for (let y = y0; y < y1; y += sh - 2) { const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a) continue; L.sprite('road_h', sx(a), sy(y), { w: b - a, h: Math.min(sh, y1 - y + 2), src: [(a - x0 + y * 0.37) / tw, 0.24, (b - x0 + y * 0.37) / tw, 0.42] }); }
-      for (let bx = x0 + 160; bx < x1 - 60; bx += 230) for (const by of [y0 + 40, (y0 + y1) / 2 + 40]) if (rnd(bx, by) > 0.18) L.solid(sx(bx) + (rnd(bx, 3) - 0.5) * 6, sy(by), 140, 7, [0.95, 0.93, 0.85], Math.PI / 2, 0, 3.5, 0.35 + 0.25 * rnd(bx, by + 1));   // bay lines
-      for (let ex = x0; ex < x1; ex += 70) for (const ey of [y0, y1]) L.puff(sx(ex + rnd(ex, ey) * 40), sy(ey), 22 + 16 * rnd(ex, ey + 2), [0.34, 0.33, 0.33], 0.55, ex + ey); }   // ragged edge
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
     if (!FARM && (V.ROADP || V.PATHS)) { const gm = groundMask(V), r = (V.ROADP || [])[0], RA = ASSETS.road_h, GT2 = V.GROUND2 || {};   /* raid locations: paths + curved roads (willy.md §13j) */
       G.full(L.P.ground, { u_dirt: G.tex(ASSETS[GT2.tex] ? GT2.tex : 'dirt_tex'), u_road: G.tex('road_h'), u_mask: gm.t, u_cam: [cx, cy], u_wo: gm.o, u_wsz: gm.sz, u_ts: GT2.ts || 640, u_hw: 56,
         u_rh: r ? r.rh : 300, u_rtw: r ? r.rh * RA.w / RA.h : 600, u_hasr: r ? 1 : 0, u_rim: GT2.rim || [0.35, 0.24, 0.12], u_tint: GT2.tint || [1, 1, 1], u_sat: GT2.sat || 1 }); }
     else if (V.PATHS && V.PATHS.length) { const pm = pathMask(V);   /* dirt paths (willy.md §13p): one shader pass over the screen, no strips, no seams */
       G.full(L.P.paths, { u_dirt: G.tex('dirt_tex'), u_mask: pm.t, u_cam: [cx, cy], u_wo: pm.o, u_wsz: pm.sz, u_ts: 640, u_hw: 56 }); }
+    /* parking lots (after the paths: a path stops at the asphalt, never painted over it) */
+    if (ASSETS.road_h) for (const [x0, y0, x1, y1] of V.LOTS || []) { if (sx(x1) < -50 || sx(x0) > W + 50 || sy(y1) < -50 || sy(y0) > H + 50) continue; const RA = ASSETS.road_h, sh = 96, tw = sh / 0.18 * RA.w / RA.h;
+      for (let y = y0; y < y1; y += sh - 2) { const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a) continue; const fl = Math.round((y - y0) / (sh - 2)) % 2;   /* every other strip mirrored: neighbouring rows meet on the same texels, no seams (willy.md §13aa) */
+        L.sprite('road_h', sx(a), sy(y), { w: b - a, h: Math.min(sh, y1 - y + 2), src: [(a - x0 + y * 0.37) / tw, fl ? 0.42 : 0.24, (b - x0 + y * 0.37) / tw, fl ? 0.24 : 0.42] }); }
+      for (let bx = x0 + 160; bx < x1 - 60; bx += 230) for (const by of [y0 + 40, (y0 + y1) / 2 + 40]) if (rnd(bx, by) > 0.18) L.solid(sx(bx) + (rnd(bx, 3) - 0.5) * 6, sy(by), 140, 7, [0.95, 0.93, 0.85], Math.PI / 2, 0, 3.5, 0.35 + 0.25 * rnd(bx, by + 1));   // bay lines
+      for (let ex = x0; ex < x1; ex += 70) for (const ey of [y0, y1]) L.puff(sx(ex + rnd(ex, ey) * 40), sy(ey), 22 + 16 * rnd(ex, ey + 2), [0.34, 0.33, 0.33], 0.55, ex + ey); }   // ragged edge
     for (const [x, y, r, a] of V.STAINS || []) if (on(x, y, r + 60)) {   /* oil and soot on the ground: three soft blots, never a perfect oval */
       L.shadow(sx(x), sy(y), r, r * 0.42, a); L.shadow(sx(x) + r * 0.38, sy(y) + r * 0.1, r * 0.55, r * 0.24, a * 0.8); L.shadow(sx(x) - r * 0.42, sy(y) - r * 0.06, r * 0.42, r * 0.2, a * 0.7); }
     L.beginComp();
@@ -373,7 +375,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (SIM.CT(type).furn) { const h = SIM.CT(type).h, ins = SIM.inBld(ST.x, ST.y) >= 0 && SIM.inBld(ST.x, ST.y) === SIM.inBld(x, y);   /* furniture is part of the building art (willy.md §13p) */
         if (c.brokeT >= 0 || !ins) return;
         if (Math.sin(t * 1.6 + i * 2.1) > 0.9) Y.push([ST.y + 2, () => L.star(sx(x) + 20, sy(y) - h * 0.8, 20, [1, 0.95, 0.7], (Math.sin(t * 1.6 + i * 2.1) - 0.9) * 10)]);   // a glint: something to find
-        if (c.srch > 0) Y.push([ST.y + 3, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
+        if (c.srch > 0) Y.push([1e9, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by = sy(y) - h - 30;
           L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * Math.min(1, q), 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
           L.label('srch', T('searching'), sx(x), by - 24, { size: 26, al: 0.5 }); }]); return; }
       const A = CART[type] || CART.crate, alt = type === 'car' && i % 2 && ASSETS.car2 ? 'car2' : A[0], own = !!ASSETS[alt], n = own ? alt : A[1], h = (alt === 'car2' ? 235 : DH[type]) || 100;   // odd cars: the van
@@ -386,7 +388,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       else prop(n, x + sh, y, h, h * 0.4, { flip: !!f, u: { tint, alpha: done ? 0.8 : 1 } });
       if (!done && type === 'stash') Y.push([y + 1, () => L.glow(sx(x), sy(y) - h * 0.5, 110, [1, 0.8, 0.3], 0.25 + 0.1 * Math.sin(t * 3 + i), 3)]);
       else if (!done && Math.sin(t * 1.3 + i * 2.1) > 0.97) Y.push([y + 1, () => L.star(sx(x) + h * 0.25, sy(y) - h * 0.85, 18, [1, 0.95, 0.7], (Math.sin(t * 1.3 + i * 2.1) - 0.97) * 33)]);   // a glint: there is loot inside
-      if (!done && c.srch > 0) Y.push([y + 2, () => { const q = c.srch / SIM.CT(type).search, bx = sx(x) - 80, by0 = sy(y) - h - 30, by = by0 < 190 ? sy(y) + 40 : by0;   /* never under the HUD band at the top (the clock): then below the car */
+      if (!done && c.srch > 0) Y.push([1e9, () => { const q = c.srch / SIM.CT(type).search,   /* last in the sort: never under the hero's head */ bx = sx(x) - 80, by0 = sy(y) - h - 30, by = by0 < 190 ? sy(y) + 40 : by0;   /* never under the HUD band at the top (the clock): then below the car */
         L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * Math.min(1, q), 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('srch', T('searching'), sx(x), by - 24, { size: 26, al: 0.5 }); }]); });
     // loot: arcs out of the zombie, bobs, sparkles; carried by the dog until delivered
@@ -707,9 +709,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         const a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : mv ? Math.atan2(ST.vy, ST.vx) : (ST.faceX > 0 ? 0 : Math.PI);   // aim, else where he walks, else where he faces
         G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: BEAM.len, u_tan: FARM ? Math.tan(0.5) : BEAM.tan, u_w0: FARM ? 34 : BEAM.w0, u_dark: 0.72 * dark, u_pool: BEAM.pool,
           u_col: [0.025, 0.04, 0.11], u_warm: [1, 0.86, 0.6] });   // the night veil with the flashlight beam cut out (NIGHTFS)
-        V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
-          const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);
-          L.glow(sx(x), sy(y) - lh * 0.9, 60, [1, 0.85, 0.5], 0.8 * dark * fl, 2); L.glow(sx(x), sy(y) - 20, 230, [1, 0.78, 0.45], 0.42 * dark * fl, 2.2); });
+        V.DECOR.forEach(([n, x, y, k, f], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
+          const lh = ASSETS.lamp_post.h * k, lw = ASSETS.lamp_post.w * k, gx = sx(x) + (f ? 1 : -1) * 0.077 * lw, gy = sy(y) - lh * 0.71, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);   /* on the lantern glass (willy.md §13aa) */
+          L.glow(gx, gy, 46, [1, 0.9, 0.6], 0.95 * dark * fl, 2); L.glow(gx, gy, 110, [1, 0.8, 0.45], 0.35 * dark * fl, 2.4); L.glow(gx, sy(y) - 10, 230, [1, 0.78, 0.45], 0.42 * dark * fl, 2.2); });
         if (FNF > 0) for (const g of BG || []) { if (!on(g.door[0], g.door[1], 500)) continue;   // Home at night: warm light from the doors and windows
           const fl = 0.92 + 0.08 * Math.sin(GT * 2.3 + g.door[0]);
           L.glow(sx(g.door[0]), sy(g.door[1]) - 60, 210, [1, 0.75, 0.4], 0.5 * dark * fl, 2.2); L.glow(sx(g.F[0]), sy(g.F[1]) - 150, 150, [1, 0.8, 0.45], 0.3 * dark * fl, 2.4); }
@@ -726,6 +728,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
       for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
         for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
+        if (sy(y) < 250) y += 250 - sy(y);   // never up under the HUD's top band (the clock, the task; willy.md §13aa)
         placed.push([x, y]); POPDY.set(e, y - y0); } }
     for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue; if (POPK[e.k] && ST.hp <= 0) continue; const ex = sx(e.x), ey = sy(e.y) + (POPDY.get(e) || 0);
       if (e.k === 'step' && a < 0.4) { const q = a / 0.4; L.puff(ex, ey - 4 - 10 * q, 6 + 9 * q, DUST, 0.35 * (1 - q), e.t * 10); }
@@ -906,8 +909,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       let sig = 0; for (let i = 0; i < F.length; i++) sig = (sig * 31 + (F[i] | 0)) | 0; const C = FOGC[loc];
       if (C && (C.sig === sig || GT - C.t < 0.4 && GT >= C.t)) return C;
       const s4 = 4, cv = C ? C.cv : document.createElement('canvas'), tmp = C ? C.tmp : document.createElement('canvas'); cv.width = tmp.width = cols * s4; cv.height = tmp.height = rows * s4;
-      const g = tmp.getContext('2d'); g.clearRect(0, 0, tmp.width, tmp.height); g.fillStyle = 'rgba(24,21,19,0.96)'; g.fillRect(0, 0, tmp.width, tmp.height);
-      g.fillStyle = 'rgba(70,62,54,0.35)'; for (let i = 0; i < cols * rows / 3; i++) { const u = rnd(i, 1.7), v = rnd(i, 4.3); g.fillRect(u * tmp.width, v * tmp.height, 3 + 5 * rnd(i, 9), 2 + 4 * rnd(i, 11)); }   /* a cloudy texture */
+      const g = tmp.getContext('2d'); g.clearRect(0, 0, tmp.width, tmp.height); g.fillStyle = 'rgba(78,66,52,0.86)'; g.fillRect(0, 0, tmp.width, tmp.height);   /* unexplored: old paper in shadow, not a black hole (willy.md §13aa) */
+      g.fillStyle = 'rgba(150,130,100,0.28)'; for (let i = 0; i < cols * rows / 2; i++) { const u = rnd(i, 1.7), v = rnd(i, 4.3); g.fillRect(u * tmp.width, v * tmp.height, 4 + 7 * rnd(i, 9), 2 + 4 * rnd(i, 11)); }   /* clouds */
+      g.strokeStyle = 'rgba(40,32,24,0.22)'; g.lineWidth = 1; for (let k = -tmp.height; k < tmp.width; k += 7) { g.beginPath(); g.moveTo(k, tmp.height); g.lineTo(k + tmp.height, 0); g.stroke(); }   /* a pencil hatch */
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (F[j * wpr + (i >> 5)] & (1 << (i & 31))) g.clearRect(i * s4 - 1, j * s4 - 1, s4 + 2, s4 + 2);
       const g2 = cv.getContext('2d'); g2.clearRect(0, 0, cv.width, cv.height); g2.filter = 'blur(3px)'; g2.drawImage(tmp, 0, 0); g2.filter = 'none';
       G.canvasTex('fog_' + loc, cv); return (FOGC[loc] = { cv, tmp, sig, t: GT, w: cols * SIM.FOG.cell, h: rows * SIM.FOG.cell }); };
@@ -918,7 +922,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95);
       L.sprite('bg_mm_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / ww, (vw.y0 - Wd.y0) / wh, (vw.x1 - Wd.x0) / ww, (vw.y1 - Wd.y0) / wh] });
       const FT = fogTex(ST.loc); if (FT) L.sprite('fog_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / FT.w, (vw.y0 - Wd.y0) / FT.h, (vw.x1 - Wd.x0) / FT.w, (vw.y1 - Wd.y0) / FT.h] });
-      if (k < 1.5) { const cxw = ST.cam[0] + W / 2, cyw = ST.cam[1] + H / 2, rx = W / 2 / vx * MW, ry = H / 2 / vy * MH; L.ring(px(cxw), py(cyw), rx, ry, [1, 1, 1], 0.35, 0.04); }
+      if (k < 1.5) { const x0 = Math.max(mx, px(ST.cam[0])), x1 = Math.min(mx + MW, px(ST.cam[0] + W)), y0 = Math.max(my, py(ST.cam[1])), y1 = Math.min(my + MH, py(ST.cam[1] + H)), C = [1, 1, 1];   /* the screen: a frame inside the map */
+        if (x1 > x0 && y1 > y0) { L.rrect(x0, y0, x1 - x0, 2, 0, C, C, 0.5); L.rrect(x0, y1 - 2, x1 - x0, 2, 0, C, C, 0.5); L.rrect(x0, y0, 2, y1 - y0, 0, C, C, 0.5); L.rrect(x1 - 2, y0, 2, y1 - y0, 0, C, C, 0.5); } }
       const NFm = SIM.nightF ? SIM.nightF(ST, GT) : 0;
       for (const z of ST.z) if (z.deadT < 0 && z.m !== 'under' && seen(z.x, z.y) && (NFm < 0.5 || (ZVIS.get(z) || 0) > 0.3)) dot(z.x, z.y, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1]);   /* at night: only the ones you can see */
       for (const l of ST.loot) if (l.got < 0 && seen(l.x1, l.y1)) dot(l.x1, l.y1, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2]);
@@ -1001,9 +1006,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (rel) { const q = 1 - ST.relT / (ST.relDur || SIM.gunOf(ST).reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
       else if (fw === 'gun' && SIM.gunOf(ST).flame) { const F = SIM.gunOf(ST).flame, hot = GT < (ST.ohT || -9), q = hot ? (ST.ohT - GT) / F.cool : (ST.heat || 0) / F.heat;   /* the flamethrower: a heat bar, not rounds */
-        L.label('rel_t', T(hot ? 'overheat' : 'heat'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85, col: hot ? '#ff8a4a' : '#fff4d8' }); L.rrect(b.x - 54, b.y + 6, 108, 20, 10, dim, dim, 0.8);
+        L.label('rel_t', T(hot ? 'overheat' : 'heat'), b.x, b.y - 26, { size: 28, al: 0.5, a: 0.85, col: hot ? '#ff8a4a' : '#fff4d8' }); L.rrect(b.x - 54, b.y + 6, 108, 20, 10, dim, dim, 0.8);
         L.rrect(b.x - 51, b.y + 9, 102 * Math.min(1, q), 14, 7, hot ? [1, 0.35, 0.15] : [1, 0.75, 0.25], hot ? [0.8, 0.2, 0.1] : [0.9, 0.5, 0.15], 1); }
-      else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', am + ' / ' + (fw === 'sg' ? ST.shells : '∞'), b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
+      else { L.label('rel_t', T('reload'), b.x, b.y - 28, { size: 28, al: 0.5, a: 0.85 }); L.label('ammo', am + ' / ' + (fw === 'sg' ? ST.shells : '∞'), b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
     /* weapon condition under RELOAD: pistol and bat wear bars (willy.md §8a) */
     { const b = B.reload, bar = (y, c, lab) => { const col = c > 0.5 ? [0.5, 0.9, 0.4] : c > 0.25 ? [1, 0.8, 0.3] : [1, 0.35, 0.25];
         const ic = lab === 'GUN' ? gunIc : lab === 'SG' ? 'shotgun' : 'bat', A = ASSETS[ic], iw = ic === 'pistol' ? 40 : 64;
@@ -1014,17 +1019,17 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     { const b = B.swap, nx = ST.wpn === 'gun' ? (ST.hasSg ? 'shotgun' : 'bat') : ST.wpn === 'sg' ? 'bat' : gunIc, A = ASSETS[nx], iw = nx === 'pistol' ? 86 : 120;
       btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
       L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
-      L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
+      L.label('swap', T('swap'), b.x, b.y + 42, { size: 28, al: 0.5, a: 0.9 }); }
     /* THROW (willy.md §13y): the chosen throwable and how many; the arrow picks the next kind; hidden while the belt is empty */
     if (SIM.THR && !ST.menu && !ST.mapOpen) { const th = ST.thr || {}, ks = SIM.THR.KINDS, tot = ks.reduce((m, k) => m + (th[k] || 0), 0);
       if (tot > 0) { const b = B.throw, k = (th[ST.thrSel] || 0) > 0 ? ST.thrSel : ks.find((q) => (th[q] || 0) > 0), A = ASSETS['th_' + k], cd = GT - (ST.thrT || -9) < 0.35;
         const fresh = ST.ev.some((e) => e.k === 'collect' && e.item === 'thr' && GT - e.t < 0.6);
         btn(b, !cd, k === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2]);
         if (A) { const ih = 84 * (fresh ? 1.12 : 1), iw = ih * A.w / A.h; L.sprite('th_' + k, b.x - iw / 2, b.y - 12 - ih / 2, { w: iw, h: ih, u: { alpha: cd ? 0.5 : 1 } }); }
-        L.rrect(b.x + 22, b.y + 22, 54, 42, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(th[k] || 0), b.x + 49, b.y + 43, 36, 0.5);
-        L.label('thr', T('throw'), b.x - 18, b.y + 48, { size: 22, al: 0.5, a: 0.9 });
+        L.rrect(b.x + 30, b.y - 70, 54, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(th[k] || 0), b.x + 57, b.y - 48, 38, 0.5);   /* the count top right, the label inside: never on each other */
+        L.label('thr', T('throw'), b.x, b.y + 44, { size: 28, al: 0.5, a: 0.95 });
         if (ks.filter((q) => (th[q] || 0) > 0).length > 1) { const n2 = B.tnext; btn(n2, true);
-          L.label('tnx', '›', n2.x + 2, n2.y - 4, { size: 54, al: 0.5, col: '#fff4d8' }); } } }
+          L.label('tnx', '›', n2.x + 2, n2.y - 5, { size: 64, al: 0.5, col: '#fff4d8' }); } } }
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food); slot(B.band, 'bandage', ST.band || 0);
@@ -1042,10 +1047,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       btn(b, true, full ? [1, 0.4, 0.25] : best >= 2 ? SIM.GEAR.RAR[best].col : null);
       if (A) { const ih = 74 * (got ? 1.15 : 1), iw = ih * A.w / A.h; L.sprite('g_armyhelm', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); }
       L.rrect(b.x - 36, b.y + 26, 72, 32, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
-      L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
+      L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 28, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
-        L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); }
+        L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 28, al: 0.5 }); }
       if (ST.place) { const pb = SIM.PLACE_BTN, cb = SIM.CANCEL_BTN, ok = ST.place.ok && !(ST.buildT || []).length;
         btn(pb, ok, ok ? [0.5, 1, 0.45] : null); L.label('plc', T('place'), pb.x, pb.y, { size: 30, al: 0.5, a: ok ? 1 : 0.55 });
         btn(cb, true); L.label('cnl', T('cancel'), cb.x, cb.y, { size: 26, al: 0.5 });
@@ -1208,12 +1213,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         const ms = SIM.heroMaxScroll(), sc = ST.heroScroll || 0;
         if (ms > 0) { const y0 = 256, y1 = H - 150, th = (y1 - y0) * (y1 - y0) / (y1 - y0 + ms), tx = W / 2 + 470;   /* the scrollbar */
           L.rrect(tx, y0, 10, y1 - y0, 5, [0.3, 0.25, 0.2], [0.3, 0.25, 0.2], 0.6); L.rrect(tx, y0 + (y1 - y0 - th) * sc / ms, 10, th, 5, [1, 0.85, 0.5], [0.9, 0.7, 0.35], 0.95); }
-        for (const b of R) { if (!b.vis) continue; const v = SIM.stat(ST, b.id), can = ST.pts > 0 && v < K.HERO.cap, flash = ST.ev.some((e) => e.k === 'statup' && e.id === b.id && GT - e.t < 0.4);
+        for (const b of R) { if (!b.vis) continue; const v = (ST.stats || {})[b.id] || 0, gv = SIM.stat(ST, b.id) - v, can = ST.pts > 0 && v < K.HERO.cap,   /* own points; the gear's bonus beside them */ flash = ST.ev.some((e) => e.k === 'statup' && e.id === b.id && GT - e.t < 0.4);
           L.rrect(x0, b.y - 40, 1060, 80, 20, flash ? [1, 0.9, 0.6] : [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.93);
           L.label('hn' + b.id, T('s_' + b.id), x0 + 30, b.y - 10, { size: 34, al: 0, col: '#3a2418', out: '#fff4d8' });
-          L.label('he' + b.id, T('per_pt') + ': ' + eff[b.id], x0 + 30, b.y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' });
-          L.rrect(x0 + 520, b.y - 9, 220, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 522, b.y - 7, 216 * v / K.HERO.cap, 14, 7, [0.95, 0.7, 0.25], [0.8, 0.5, 0.15], 1);
-          L.label('hv' + b.id, v + '/' + K.HERO.cap, x0 + 815, b.y, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+          L.label('he' + b.id, T('per_pt') + ': ' + eff[b.id], x0 + 30, b.y + 22, { size: 27, al: 0, col: '#6a4a30', out: '#fff4d8' });
+          L.rrect(x0 + 520, b.y - 22, 220, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 522, b.y - 20, 216 * v / K.HERO.cap, 14, 7, [0.95, 0.7, 0.25], [0.8, 0.5, 0.15], 1);
+          L.label('hv' + b.id, v + '/' + K.HERO.cap, x0 + 815, b.y - 13, { size: 30, al: 0.5, col: '#3a2418', out: '#fff4d8' });
+          if (gv) L.label('hg' + b.id, (gv > 0 ? '+' : '') + gv + ' ' + T('from_gear'), x0 + 815, b.y + 20, { size: 24, al: 0.5, col: '#2a7a20', out: '#fff4d8' });
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, can ? [0.45, 0.8, 0.35] : [0.62, 0.6, 0.56], can ? [0.25, 0.58, 0.2] : [0.5, 0.48, 0.45], 1);
           L.label('hb' + b.id, '+', b.x, b.y - 2, { size: 56, al: 0.5, a: can ? 1 : 0.5 }); }
         rb(SIM.HERO_CLOSE, T('m_resume'), true); }
@@ -1226,7 +1232,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.rrect(x0, y - 53, 1100, 106, 24, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
           const A = ASSETS[icons[i]]; if (A) { const ih = 76, iw = Math.min(110, ih * A.w / A.h), ih2 = iw * A.h / A.w; L.sprite(icons[i], x0 + 70 - iw / 2, y - ih2 / 2, { w: iw, h: ih2 }); }
           L.label('shn' + i, id === 'bup' ? T('sh_bup', { b: T('n_' + bid).toLowerCase() }) + '  ' + T('lv_s') + ' ' + bl.lv + (bl.max ? '' : ' → ' + (bl.lv + 1)) : T('sh_' + id), x0 + 140, y - 18, { size: 36, al: 0, col: '#3a2418', out: '#fff4d8' });
-          L.label('shd' + i, id === 'bup' ? (bl.max ? T('shd_bupmax') : T('up_' + bid)) : T('shd_' + id, { n: SIM.medHeal(ST), b: SIM.bandHeal(ST) }), x0 + 140, y + 22, { size: 22, al: 0, col: '#6a4a30', out: '#fff4d8' }); });
+          L.label('shd' + i, id === 'bup' ? (bl.max ? T('shd_bupmax') : T('up_' + bid)) : T('shd_' + id, { n: SIM.medHeal(ST), b: SIM.bandHeal(ST) }), x0 + 140, y + 22, { size: 26, al: 0, col: '#6a4a30', out: '#fff4d8' }); });
         for (const b of rows) { const on = !!b.ok;
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 22, on ? [0.55, 0.9, 0.4] : [0.75, 0.68, 0.58], on ? [0.3, 0.65, 0.22] : [0.6, 0.52, 0.42], 1);
           let lab, sub = '';
@@ -1234,7 +1240,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           else if (b.max) lab = T('max'); else if (b.owned) lab = T('owned'); else if (b.info === 'busy') lab = '...'; else if (b.info === 'other') { lab = T('busy_b'); sub = T('onebuild'); } else if (b.info === 'mint') lab = T('all_good'); else if (b.info === 'full') lab = T('full_hp');
           else if (b.coins) { lab = b.coins + ' ' + T('coins_s'); } else if (b.cost) { lab = T(b.id === 'medup' || b.id === 'bup' ? 'upgrade' : b.id === 'repair' ? 'repair' : 'craft'); sub = cost(b.cost) + (b.info && b.info !== 'busy' ? ' · ' + b.info : ''); } else lab = T(b.id === 'heal' ? 'heal' : 'craft');
           L.label('shb' + b.id, lab, b.x, b.y - (sub && b.id.startsWith('up_') ? 14 : 0), { size: b.id.startsWith('up_') ? 26 : 30, al: 0.5, col: on ? '#fffbe8' : '#4a3a2a', out: on ? '#24501a' : '#f0e4cc' });
-          if (sub) L.label('shs' + b.id, sub, b.id.startsWith('up_') ? b.x : b.x - b.w / 2 - 16, b.id.startsWith('up_') ? b.y + 22 : b.y + 34, { size: 20, al: b.id.startsWith('up_') ? 0.5 : 1, col: b.id.startsWith('up_') ? (on ? '#fffbe8' : '#4a3a2a') : '#a0521a', out: '#f0e4cc' }); }
+          if (sub) L.label('shs' + b.id, sub, b.id.startsWith('up_') ? b.x : b.x - b.w / 2 - 16, b.id.startsWith('up_') ? b.y + 22 : b.y + 34, { size: 24, al: b.id.startsWith('up_') ? 0.5 : 1, col: b.id.startsWith('up_') ? (on ? '#fffbe8' : '#4a3a2a') : '#a0521a', out: '#f0e4cc' }); }
         rb(SIM.SHOP_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'bag') { const list = SIM.bagList(ST), sel = ST.bagSel ?? -1;
         L.label('btitle', T('backpack'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
@@ -1255,22 +1261,26 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           else if (!home) L.label('bupb', T('bag_up_base'), U.x, U.y, { size: 24, al: 0.5, a: 0.7 });
           else { L.rrect(U.x - U.w / 2, U.y - U.h / 2, U.w, U.h, 26, can ? [0.55, 0.9, 0.4] : [0.75, 0.68, 0.58], can ? [0.3, 0.65, 0.22] : [0.6, 0.52, 0.42], 1);
             L.label('bupt', T('bag_up') + '  ' + BN.slots + '×' + BN.stack, U.x, U.y - 14, { size: 28, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' });
-            L.label('bupc', Object.keys(BN.cost).map((k) => BN.cost[k] + ' ' + T('m_' + k)).join(' · '), U.x, U.y + 22, { size: 20, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' }); } }
+            L.label('bupc', Object.keys(BN.cost).map((k) => BN.cost[k] + ' ' + T('m_' + k)).join(' · '), U.x, U.y + 22, { size: 24, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' }); } }
         rb(SIM.BAG_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'gear' && SIM.GEAR) { const GR = SIM.GEAR, U = SIM.GEAR_UI, base = FARM, sel = ST.gsel, cur = SIM.gearAt(ST, sel), gear = ST.gear || {};   /* the equipment window (willy.md §13w) */
         L.label('gtitle', T('gear_title'), W / 2, 86, { size: 66, al: 0.5, col: '#ffe27a' });
         const isSel = (r) => sel && sel.w === r.w && (r.w === 'worn' ? sel.s === r.s : sel.i === r.i);
         const card = (r, it, key) => { const on = isSel(r), wide = r.w > 200;
-          L.rrect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 22, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.55);
+          L.rrect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 22, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.36, 0.3, 0.24], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.27, 0.22, 0.17], 0.97);   /* an empty slot is an opaque dark card (willy.md §13aa) */
           if (on) L.ring(r.x, r.y, r.w / 2 + 8, r.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
           if (!it) return; const c = GR.RAR[it.rar].col, ic = gIcon(it), A = ASSETS[ic], ih = r.h * (wide ? 0.72 : 0.58), iw = Math.min(r.w * (wide ? 0.34 : 0.7), ih * A.w / A.h), ih2 = iw * A.h / A.w;
           L.rrect(r.x - r.w / 2 + 10, r.y + r.h / 2 - 14, r.w - 20, 8, 4, c, c.map((v) => v * 0.7), 1);   // the rarity stripe
           const ix = wide ? r.x - r.w / 2 + 18 + iw / 2 : r.x; L.sprite(ic, ix - iw / 2, r.y - (wide ? 4 : 14) - ih2 / 2, { w: iw, h: ih2 });
           if (wide) { L.label('gn' + key, T('gk_' + it.kind), r.x - r.w / 2 + 40 + iw, r.y - 18, { size: 26, al: 0, col: rgb(c.map((v) => v * 0.75)), out: '#fff4d8' });
-            L.label('gr' + key, T('r_' + GR.RAR[it.rar].id) + ' · ' + T('lv_short') + ' ' + it.lv, r.x - r.w / 2 + 40 + iw, r.y + 14, { size: 20, al: 0, col: '#6a4a30', out: '#fff4d8' }); }
-          else L.label('gr' + key, T('lv_short') + ' ' + it.lv, r.x, r.y + r.h / 2 - 32, { size: 20, al: 0.5, col: '#3a2418', out: '#fff4d8' }); };
-        GR.SLOTS.forEach((sl) => { const r = U.worn[sl]; L.label('gsl' + sl, T('sl_' + sl), r.x - r.w / 2 - 14, r.y, { size: 22, al: 1, col: '#d8c8a8' });
-          card(r, gear[sl], 'w' + sl); if (!gear[sl]) L.label('gse' + sl, sl === 'weapon' ? T('gk_pistol') : T('empty'), r.x, r.y, { size: 24, al: 0.5, a: 0.6 }); });
+            L.label('gr' + key, T('r_' + GR.RAR[it.rar].id) + ' · ' + T('lv_short') + ' ' + it.lv, r.x - r.w / 2 + 40 + iw, r.y + 14, { size: 24, al: 0, col: '#6a4a30', out: '#fff4d8' }); }
+          else L.label('gr' + key, T('lv_short') + ' ' + it.lv, r.x, r.y + r.h / 2 - 32, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); };
+        GR.SLOTS.forEach((sl) => { const r = U.worn[sl]; L.label('gsl' + sl, T('sl_' + sl), r.x - r.w / 2 - 14, r.y, { size: 26, al: 1, col: '#d8c8a8' });
+          card(r, gear[sl], 'w' + sl);
+          if (!gear[sl]) { const SIL = { weapon: 'pistol', head: 'g_cap', body: 'g_hoodie', shoes: 'g_sneakers', amulet: 'g_dogtag' }, n = SIL[sl], A = ASSETS[n];   /* what goes here: a faint silhouette; the weapon slot shows the old pistol in hand */
+            if (A) { const ih = r.h * 0.62, iw = Math.min(r.w * 0.34, ih * A.w / A.h), ih2 = iw * A.h / A.w, ix = r.x - r.w / 2 + 18 + iw / 2;
+              L.sprite(n, ix - iw / 2, r.y - ih2 / 2, { w: iw, h: ih2, u: sl === 'weapon' ? {} : { alpha: 0.45, tint: [0.16, 0.12, 0.08, 0.85] } }); }
+            L.label('gse' + sl, sl === 'weapon' ? T('gk_pistol') : T('empty'), r.x + 30, r.y, { size: 26, al: 0.5, a: sl === 'weapon' ? 0.95 : 0.55, col: sl === 'weapon' ? '#fff4d8' : '#d8c8a8' }); } });
         L.label('gpk', T('pocket') + '  ' + (ST.pocket || []).length + '/' + GR.POCKET, U.pocket[1].x, U.pocket[0].y - 102, { size: 28, al: 0.5, col: '#d8c8a8' });
         U.pocket.forEach((r, i) => card(r, (ST.pocket || [])[i], 'p' + i));
         if (base) { L.label('gch', T('chest') + '  ' + (ST.stash || []).length + '/' + GR.STASH, U.stash[1].x + 80, U.stash[0].y - 90, { size: 28, al: 0.5, col: '#d8c8a8' }); U.stash.forEach((r, i) => card(r, (ST.stash || [])[i], 's' + i)); }
@@ -1280,13 +1290,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           else { const c = GR.RAR[cur.rar].col, ic = gIcon(cur), A = ASSETS[ic], ih = 130, iw = Math.min(260, ih * A.w / A.h), ih2 = iw * A.h / A.w, y0 = D.y - D.h / 2;
             L.glow(D.x, y0 + 100, 130, c, 0.35, 2.6); L.sprite(ic, D.x - iw / 2, y0 + 100 - ih2 / 2, { w: iw, h: ih2 });
             L.label('gdn', T('gk_' + cur.kind), D.x, y0 + 200, { size: 34, al: 0.5, col: rgb(c), out: '#1a1008' });
-            L.label('gdr', T('r_' + GR.RAR[cur.rar].id) + ' · ' + T('sl_' + cur.slot) + ' · ' + T('lv_short') + ' ' + cur.lv, D.x, y0 + 242, { size: 22, al: 0.5, col: '#d8c8a8' });
+            L.label('gdr', T('r_' + GR.RAR[cur.rar].id) + ' · ' + T('sl_' + cur.slot) + ' · ' + T('lv_short') + ' ' + cur.lv, D.x, y0 + 242, { size: 26, al: 0.5, col: '#d8c8a8' });
             const p = GR.pts(cur), worn = sel.w !== 'worn' && gear[cur.slot] ? GR.pts(gear[cur.slot]) : null, keys = Object.keys(p).concat(worn ? Object.keys(worn).filter((k) => !(k in p)) : []);
             keys.forEach((k, j) => { const v = p[k] || 0, pc = k === 'dmg' || k === 'dur', y = y0 + 296 + j * 40, nm = T(k === 'dmg' ? 'st_dmg' : k === 'dur' ? 'st_dur' : 's_' + k);
               L.label('gdk' + j, nm, D.x - D.w / 2 + 30, y, { size: 24, al: 0, col: '#d8c8a8' }); L.label('gdv' + j, '+' + v + (pc ? ' %' : ''), D.x + 70, y, { size: 26, al: 0, col: '#fff4d8' });
               if (worn) { const d = v - (worn[k] || 0); if (d) L.label('gdd' + j, (d > 0 ? '▲' : '▼') + Math.abs(d), D.x + 160, y, { size: 24, al: 0, col: d > 0 ? '#8dff8a' : '#ff7a6a' }); } });
-            if (cur.slot === 'weapon' && cur.kind === 'rifle') L.label('gdw', '30 / ∞ · 7/s', D.x, y0 + D.h - 40, { size: 22, al: 0.5, a: 0.7 });
-            if (sel.w === 'worn') L.label('gdx', T('worn_now'), D.x, y0 + D.h - 40, { size: 22, al: 0.5, col: '#ffe27a', a: 0.8 }); } }
+            if (cur.slot === 'weapon' && cur.kind === 'rifle') L.label('gdw', '30 / ∞ · 7/s', D.x, y0 + D.h - 40, { size: 26, al: 0.5, a: 0.7 });
+            if (sel.w === 'worn') L.label('gdx', T('worn_now'), D.x, y0 + D.h - 40, { size: 26, al: 0.5, col: '#ffe27a', a: 0.8 }); } }
         const gb = (b, label, on, warn) => { if (!on) { L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, [0.45, 0.4, 0.35], [0.35, 0.3, 0.26], 0.6); L.label('mb_' + b.id, label, b.x, b.y, { size: 34, al: 0.5, a: 0.5 }); } else rb(b, label, true, warn); };
         gb(U.wear, cur && sel.w === 'worn' ? T('b_off') : T('b_wear'), !!cur);
         gb(U.move, sel && sel.w === 'stash' ? T('b_topocket') : T('b_tochest'), !!cur && base && sel.w !== 'worn');

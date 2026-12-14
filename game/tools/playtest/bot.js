@@ -11,7 +11,8 @@
     return false; };
   const GRIDS = new Map(); let CUR = null;   // CUR: the state whose unbroken containers block the way
   const contBlocked = (V, x, y, r) => { if (!CUR || !V.CONT) return false; for (let i = 0; i < V.CONT.length; i++) { const c = CUR.cont[i]; if (!c || c.brokeT >= 0) continue; const [t, cx, cy] = V.CONT[i], cr = (SIM.CT(t).r || 30);
-      if (Math.hypot(x - cx, (y - cy) * 1.3) < cr + r) return true; } return false; };
+      if (Math.hypot(x - cx, (y - cy) * 1.3) < cr + r) return true;
+      if (t === 'car') for (const [dx, dy, br] of SIM.CAR_BODY || []) if (Math.hypot(x - cx - dx, y - cy - dy) < br + r) return true; } return false; };   // a car's whole body (willy.md §13aa)
   const grid = (V) => { const key = V.id + ':' + (CUR ? CUR.cont.map((c) => c && c.brokeT >= 0 ? 1 : 0).join('') : ''); if (GRIDS.has(key)) return GRIDS.get(key); if (GRIDS.size > 40) GRIDS.clear(); const W = V.WORLD, w = Math.ceil((W.x1 - W.x0) / CELL), h = Math.ceil((W.y1 - W.y0) / CELL), B = new Uint8Array(w * h);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) B[j * w + i] = blockedAt(V, W.x0 + (i + 0.5) * CELL, W.y0 + (j + 0.5) * CELL, R) || contBlocked(V, W.x0 + (i + 0.5) * CELL, W.y0 + (j + 0.5) * CELL, R) ? 1 : 0;
     const g = { w, h, B, W }; GRIDS.set(key, g); return g; };
@@ -53,7 +54,8 @@
       const boss = Z.find((z) => z.boss);
       // choose a goal: loot on the ground → nearest zombie in range → unbroken container → remaining zombies → done
       let tgt = null, kind = '';
-      const loot = S.loot.filter((l) => l.got < 0 && !skip.has('l' + l.id) && !(SIM.MATS.includes(l.k) && SIM.bagRoom(S, l.k) <= 0));   // a full bag: leave materials if (loot.length) { loot.sort((a, b) => Math.hypot(a.x1 - S.x, a.y1 - S.y) - Math.hypot(b.x1 - S.x, b.y1 - S.y)); const l = loot[0]; if (Math.hypot(l.x1 - S.x, l.y1 - S.y) < 700) { tgt = [l.x1, l.y1]; kind = 'l' + l.id; } }
+      const loot = S.loot.filter((l) => l.got < 0 && !skip.has('l' + l.id) && !(SIM.MATS.includes(l.k) && SIM.bagRoom(S, l.k) <= 0) && !l.hold && !(l.k === 'gear' && (S.pocket || []).length >= 3) && !(l.k === 'thr' && SIM.thrRoom(S, l.tk) <= 0));   // a full bag: leave materials
+      if (loot.length) { loot.sort((a, b) => Math.hypot(a.x1 - S.x, a.y1 - S.y) - Math.hypot(b.x1 - S.x, b.y1 - S.y)); const l = loot[0]; if (Math.hypot(l.x1 - S.x, l.y1 - S.y) < 700) { tgt = [l.x1, l.y1]; kind = 'l' + l.id; } }
       if (!tgt) { const cs = V.CONT.map((c, i) => [c, i]).filter(([c, i]) => S.cont[i] && S.cont[i].brokeT < 0 && !skip.has('c' + i));
         cs.sort((a, b) => Math.hypot(a[0][1] - S.x, a[0][2] - S.y) - Math.hypot(b[0][1] - S.x, b[0][2] - S.y));
         if (cs.length && (!near || nd > 520)) { const [c, i] = cs[0], rr = c[0] === 'car' ? 118 : 105;   // stand next to it, on a free side
@@ -80,12 +82,12 @@
         if (kind !== goalKey || !path || !path.length || (kind === 'z' && S.t - (log._plan || 0) > 1)) { goalKey = kind; log._plan = S.t; path = astar(V, S.x, S.y, tgt[0], tgt[1]); if (!path) { log.unreach.push(kind + '@' + tgt.map(Math.round)); skip.add(kind); continue; } }
         while (path.length && Math.hypot(path[0][0] - S.x, path[0][1] - S.y) < 30) path.shift();
         const isCont = kind[0] === 'c', ci = isCont ? +kind.slice(1) : -1, at = Math.hypot(tgt[0] - S.x, tgt[1] - S.y);
-        if (isCont && at < (V.CONT[ci][0] === 'car' ? 22 : 60)) { const c = V.CONT[ci];   // at the container: break it, or stand still to search a car
+        if (isCont && at < (V.CONT[ci][0] === 'car' ? 22 : 24)) { const c = V.CONT[ci];   // at the container: break it, or stand still to search a car
           if (c[0] === 'car') { carT += DT; if (carT > 5) { log.notes.push('car ' + ci + ' not searched after 5 s (srch ' + S.cont[ci].srch.toFixed(2) + ', fire ' + (fire ? 1 : 0) + ', v ' + Math.round(Math.hypot(S.vx, S.vy)) + ', d ' + Math.round(Math.hypot(S.x - c[1], (S.y - c[2]) * 1.2)) + ')'); skip.add(kind); carT = 0; } }
           else { if (brk[0] !== kind) brk = [kind, S.t]; const wantBat = !near || nd > 420; if ((S.wpn === 'bat') !== wantBat && S.t - (log._sw || -9) > 0.3) { log._sw = S.t; SIM.step(S, { slot: 4 }); continue; }   // smash boxes with the bat: save the gun
             SIM.step(S, { fire: 1 }); last = [S.x, S.y, S.t]; if (S.t - brk[1] > 14) { log.notes.push('container ' + ci + ' (' + c[0] + ') not broken after 14 s, gun cond ' + S.cond.toFixed(2)); skip.add(kind); } continue; } }
         else if (path.length) { const [px, py] = path[0], d = Math.hypot(px - S.x, py - S.y); jx = (px - S.x) / d; jy = (py - S.y) / d; carT = 0; }
-        else if (at >= (isCont && V.CONT[ci][0] === 'car' ? 22 : 60)) { const d = at; if (at < 160) { jx = (tgt[0] - S.x) / d; jy = (tgt[1] - S.y) / d; } else { log.unreach.push(kind + ' path ends ' + Math.round(at) + ' px short' + (kind === 'z' && near ? ' (zombie ' + near.t + ' ' + near.m + ' @' + Math.round(near.x) + ',' + Math.round(near.y) + (blockedAt(V, near.x, near.y, 10) ? ' INSIDE A SOLID' : '') + ')' : '')); if (kind === 'z' && near) { log.zskip = (log.zskip || 0) + 1; near.__skip = S.t; } skip.add(kind); } }
+        else if (at >= (isCont && V.CONT[ci][0] === 'car' ? 22 : 24)) { const d = at; if (at < 160) { jx = (tgt[0] - S.x) / d; jy = (tgt[1] - S.y) / d; } else { log.unreach.push(kind + ' path ends ' + Math.round(at) + ' px short' + (kind === 'z' && near ? ' (zombie ' + near.t + ' ' + near.m + ' @' + Math.round(near.x) + ',' + Math.round(near.y) + (blockedAt(V, near.x, near.y, 10) ? ' INSIDE A SOLID' : '') + ')' : '')); if (kind === 'z' && near) { log.zskip = (log.zskip || 0) + 1; near.__skip = S.t; } skip.add(kind); } }
         else if (!isCont && at < 40 && kind[0] === 'l') { skip.add(kind); log.notes.push('loot ' + kind + ' at ' + tgt.map(Math.round) + ' not picked up'); }
       }
       if (o.gear && SIM.GEAR && S.pocket && S.pocket.length) { const G = SIM.GEAR, score = (it) => !it ? -1 : Object.values(G.pts(it)).reduce((a, v) => a + v, 0) + it.rar * 4 + (it.kind === 'flamer' ? -30 : 0);   // wear what is better (the bot can't use a flamethrower well)

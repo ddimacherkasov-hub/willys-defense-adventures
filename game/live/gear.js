@@ -23,7 +23,7 @@
   const CHANCE = { stash: 0.35, car: 0.10, cabinet: 0.06, toolbox: 0.06, crate: 0.05, arcade: 0.04, box: 0.02, trash: 0.01 };
   const RIFLE = { dmg: 7, rate: 7, range: 560, speed: 1900, kb: 90, mag: 30, reload: 2.0, wear: 900, spread: 0.06 };
   // willy.md §13x: the crossbow pierces up to 3 zombies; the flamethrower burns a cone and overheats after 4 s of fire
-  const CROSSBOW = { dmg: 32, rate: 1.25, range: 760, speed: 1500, kb: 260, mag: 1, reload: 0.55, wear: 500, pierce: 3, quiet: 0.3 };
+  const CROSSBOW = { dmg: 32, rate: 1.25, range: 680, speed: 1500, kb: 260, mag: 1, reload: 0.55, wear: 500, pierce: 3, quiet: 0.3 };
   const FLAMER = { dmg: 3, rate: 10, range: 260, speed: 0, kb: 30, mag: 99, reload: 0.5, wear: 1600, quiet: 0.5, flame: { cone: 0.35, burn: 2, burnDur: 3, heat: 4, cool: 2.5 } };
   const BASE = { rifle: RIFLE, crossbow: CROSSBOW, flamer: FLAMER };
   const hh = (a) => { const v = Math.sin(a * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
