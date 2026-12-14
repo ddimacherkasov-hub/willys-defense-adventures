@@ -49,8 +49,9 @@ ok(N.gear.head && N.gear.shoes && N.stash.length === 1, 'gear, chest and pocket 
 ok(G.SLOTS.length === 7 && G.SLOTS.includes('gloves') && G.SLOTS.includes('pants'), '7 slots: gloves and pants added');
 const gl = G.roll(21, { tier: 2, slot: 'gloves' }), pa = G.roll(22, { tier: 2, slot: 'pants' });
 ok(G.pts(gl).accuracy > 0 && G.pts(pa).health > 0 && G.KINDS.gloves.some((k) => k.id === gl.kind) && G.KINDS.pants.some((k) => k.id === pa.kind), 'gloves give Accuracy, pants give Health');
-ok(G.SETS.length === 4 && G.SETS.every((q) => q.kinds.length === 6 && new Set(q.kinds.map(G.slotOfKind)).size === 6), '4 sets, 6 pieces each, one per slot');
-ok(Object.keys(G.KINDS).filter((sl) => sl !== 'weapon').every((sl) => G.KINDS[sl].every((k) => G.SETS.filter((q) => q.kinds.includes(k.id)).length === 1)), 'every non-weapon kind is in exactly one set');
+ok(G.SETS.length === 8 && G.SETS.every((q) => q.kinds.length === 6 && new Set(q.kinds.map(G.slotOfKind)).size === 6), '8 sets, 6 pieces each, one per slot');
+ok(G.SETS.every((q) => q.kinds.every((k) => G.SETS.filter((o) => o.kinds.includes(k)).length === 1)), 'every set piece is in exactly one set');
+ok(G.SLOTS.filter((sl) => sl !== 'weapon').every((sl) => G.KINDS[sl].filter((k) => !G.setOf(k.id)).length === 6 && G.KINDS[sl].length === 14), 'every clothing slot: 8 set pieces + 6 plain items (willy.md §13ah)');
 { let w = 0; for (let i = 0; i < 800; i++) if (G.roll(i * 1.3 + 5, { tier: 2 }).slot === 'weapon') w++; ok(w > 800 * 0.18 && w < 800 * 0.32, 'drops: weapons stay about 1 in 4 (' + w + '/800)'); }
 const piece = (kind, seed) => { const it = G.roll(seed, { tier: 3, slot: G.slotOfKind(kind) }); it.kind = kind; return it; };
 const H = SIM.spawn(0); H.gear = { weapon: null, head: null, body: null, shoes: null, amulet: null };   // an old save: no gloves or pants keys
@@ -67,4 +68,18 @@ ok(G.setFx(Wk.gear).buildK === 1.25 && SIM.stat(Wk, 'leadership') >= 15, 'Worker
 const Bk = SIM.spawn(0); for (const k of G.SETS.find((q) => q.id === 'biker').kinds) Bk.gear[G.slotOfKind(k)] = piece(k, k.length + 3);
 { const fx = G.setFx(Bk.gear); ok(fx.batDmg === 1.3 && fx.batKb === 1.5 && fx.batHeal === 2, 'Biker 6/6: bat damage, knockback, heal'); }
 { let n = 0; for (let i = 0; i < 300; i++) if (G.SETS[1].kinds.includes(G.roll(i * 2.1 + 3, { tier: 2, minRar: 2, set: 'biker' }).kind)) n++; ok(n > 300 * 0.45 && n < 300 * 0.75, 'a Trucker drop is a Biker piece about half the time+ (' + n + '/300)'); }
-ok(G.BOSS_SET.trucker === 'biker' && G.BOSS_SET.bongo === 'soldier' && Object.keys(G.BOSS_SET).length === 6, 'all 6 bosses have a set');
+ok(Object.keys(G.BOSS_SET).length === 6 && Object.values(G.BOSS_SET).every((a) => a.length && a.every(G.setById)) && G.BOSS_SET.trucker.includes('biker'), 'all 6 bosses have their sets');
+// more sets, plain items and the new drops (willy.md §13ah)
+{ const ids = new Set(); let bad = 0; for (const sl of G.SLOTS) for (const k of G.KINDS[sl]) { if (ids.has(k.id)) bad++; ids.add(k.id); } ok(!bad, 'no kind id twice'); }
+const share = (o, f) => { let n = 0, m = 0; for (let i = 0; i < 3000; i++) { const it = G.roll(i * 1.37 + 11, o); if (it.slot === 'weapon') continue; n++; if (f(it)) m++; } return m / n; };
+{ const sh = share({ tier: 2, loc: 'gas' }, (it) => G.setOf(it.kind)); ok(sh > 0.25 && sh < 0.35, 'clothing drops: ~30% set pieces (' + sh.toFixed(2) + ')'); }
+{ const sh = share({ tier: 4, loc: 'park' }, (it) => G.setOf(it.kind) && !['clown', 'biker', 'soldier'].includes(G.setOf(it.kind).id)); ok(sh === 0, 'the funfair drops only its own sets (clown, biker, soldier)'); }
+{ const sh = share({ tier: 1, loc: 'suburb' }, (it) => it.rar < 3 && (G.kindOf(it).minTier || 0) > 1); ok(sh === 0, 'tier 1: nothing above its tier below Epic'); }
+{ const sh = share({ tier: 0, loc: 'farm' }, (it) => G.setOf(it.kind) && G.setOf(it.kind).id === 'farmer'); ok(sh > 0.05, 'the farm drops Farmer pieces (' + sh.toFixed(2) + ')'); }
+{ let n = 0; for (let i = 0; i < 300; i++) { const it = G.roll(i * 2.3 + 1, { tier: 4, minRar: 2, set: G.BOSS_SET.bongo }); if (['clown', 'soldier'].includes((G.setOf(it.kind) || {}).id)) n++; } ok(n > 300 * 0.45, 'Bongo drops Clown or Soldier pieces about half the time+ (' + n + '/300)'); }
+const fill = (id) => { const P = SIM.spawn(0); P.clearT = 0; P.z.forEach((z) => { z.deadT = 0; }); SIM.step(P, {}); for (const k of G.setById(id).kinds) P.gear[G.slotOfKind(k)] = piece(k, k.length + 5); return P; };
+{ const P = fill('farmer'), Q = SIM.spawn(0); for (const X of [P, Q]) { X.clearT = 0; X.z.forEach((z) => { z.deadT = 0; }); SIM.step(X, {}); X.hp = 20; X.food = 1; X.menu = null; SIM.step(X, { slot: 2 }); }
+  ok(P.hp - 20 >= 2 * (Q.hp - 20) - 0.01 && P.buffT > Q.buffT, 'Farmer 6/6: food heals ' + Math.round(P.hp - 20) + ' instead of ' + Math.round(Q.hp - 20) + ', longer buff'); }
+{ const P = fill('medic'), Q = SIM.spawn(0); ok(Math.abs(SIM.medHeal(P) - 1.5 * SIM.medHeal(Q)) < 0.01 && SIM.stat(P, 'regen') >= 10, 'Medic 6/6: medkits heal ' + SIM.medHeal(P) + ' (×1.5), Regen +10'); }
+{ const P = fill('firefighter'), fx = G.setFx(P.gear); ok(fx.blastK === 0.5 && fx.throwK === 1.3, 'Firefighter: blasts ×0.5 on you, thrown weapons ×1.3'); }
+{ const P = fill('clown'); ok(SIM.stat(P, 'headshot') >= 10 && SIM.stat(P, 'luck') >= 18, 'Clown 6/6: Headshot +10, Luck +18 with the 2-piece bonus'); }
