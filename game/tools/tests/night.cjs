@@ -27,10 +27,14 @@ ok(N && N.day === 180 && N.dusk === 60, 'night settings from raid.js: day ' + N.
   for (let i = 0; i < 120 * 120; i++) { SIM.step(S, {}); S.hp = 100; S.x = hx; S.y = hy; S.z.forEach((z) => { if (z.night && z.deadT < 0 && Math.hypot(z.x - hx, z.y - hy) < 300) z.deadT = S.t; }); }
   const types = {}; S.z.slice(z0).forEach((z) => { types[z.t] = (types[z.t] || 0) + 1; });
   ok(types.stalker > 0 && !types.crawler, 'over 2 min: ' + JSON.stringify(types) + ' (stalkers come, crawlers do not)'); }
-// the cap: no more than NIGHT.cap alive
+// the cap: no more than NIGHT.cap night zombies alive (the location's own don't count, willy.md §13aa)
 { const S = at('park'); night(S); S.z.forEach((z) => { z.deadT = -1; z.m = 'idle'; }); const W = SIM.LOCS.park.WORLD; Object.assign(S, { x: (W.x0 + W.x1) / 2, y: 200 });
-  while (S.z.filter((z) => z.deadT < 0).length < N.cap) S.z.push(Object.assign({}, S.z[0], { i: S.z.length, deadT: -1, m: 'idle' }));
-  const n0 = S.z.length; run(S, 13, () => { S.hp = 100; return {}; }); ok(S.z.length === n0, 'at ' + N.cap + ' alive no one else comes'); }
+  while (S.z.filter((z) => z.deadT < 0 && z.night).length < N.cap) S.z.push(Object.assign({}, S.z[0], { i: S.z.length, deadT: -1, m: 'idle', night: 1 }));
+  const n0 = S.z.length; run(S, 13, () => { S.hp = 100; return {}; }); ok(S.z.length === n0, 'at ' + N.cap + ' night zombies alive no one else comes'); }
+// night reinforcements walk all the way to the hero (they don't give up at the edge, willy.md §13aa)
+{ const S = at('suburb'); night(S); S.z.forEach((z) => { z.deadT = 0; }); const W = SIM.LOCS.suburb.WORLD; Object.assign(S, { x: (W.x0 + W.x1) / 2, y: (W.y0 + W.y1) / 2 });
+  let near = 0; run(S, 60, (S) => { S.hp = 1e6; if (S.z.some((z) => z.night && z.deadT < 0 && Math.hypot(z.x - S.x, z.y - S.y) < 300)) near = 1; return {}; });
+  ok(near, 'within a minute a night zombie reached the hero in the middle of the map'); }
 // leaving drops them
 { const S = at('suburb'); night(S); run(S, 13, () => { S.hp = 100; return {}; }); const extra = S.z.filter((z) => z.night).length;
   S.travel = { to: 'farm', t0: S.t }; run(S, 2.6); ok(extra > 0 && S.away.suburb.z.every((z) => !z.night), extra + ' night zombies left behind are gone, not saved');

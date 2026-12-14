@@ -43,7 +43,7 @@ ok(R && R.chance === 0.25, 'chance per raid: 25 %');
 // leaving without them: lost
 { const S = withEvent(SIM.spawn(0), 'suburb'); go(S, 'farm'); ok(!S.resc && !(S.rescued || []).length, 'left without them: the event is lost, nobody rescued'); }
 { const S = withEvent(SIM.spawn(0), 'suburb'), RS = S.resc; clearGuards(S); Object.assign(S, { x: RS.x - 100, y: RS.y }); run(S, 0.3); Object.assign(S, { x: RS.x - 1500, y: RS.y }); go(S, 'farm');
-  ok(!(S.rescued || []).length, 'they followed but stayed too far behind (1500): not rescued'); }
+  ok((S.rescued || []).length === 1, 'they followed, even 1500 behind: they still come along (willy.md §13aa)'); }
 // all five roles before any repeats
 { const S = SIM.spawn(0), ids = ['gas', 'suburb', 'industrial', 'park', 'suburb'];
   for (const id of ids) { withEvent(S, id); const RS = S.resc; clearGuards(S); Object.assign(S, { x: RS.x - 100, y: RS.y, hp: 100 }); run(S, 0.3); go(S, 'farm'); }

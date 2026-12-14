@@ -9,15 +9,16 @@
     cloth: { q: [1, 2], wt: 0.5 }, food: { q: [1, 1], wt: 0.5 }, med: { q: [1, 1], wt: 1 }, shells: { q: [4, 4], wt: 0.4 } };
   // containers: hp (break with bat / bullets), search (seconds standing next to it; cars), rolls, r = collision radius,
   // h = hit height (world px above the ground point). t = drop table, chances in % (each column sums to 100)
+  // hp a little under a whole number of hits, so a slightly worn bat or gun still needs the same count (willy.md §13aa)
   const C = {
     box:     { hp: 10,  rolls: 1, r: 26, h: 60,  t: { coin: 20, nail: 10, cloth: 25, food: 25, med: 5, shells: 5, none: 10 } },
-    trash:   { hp: 24,  rolls: 1, r: 28, h: 95,  t: { coin: 15, scrap: 30, nail: 5, cloth: 20, food: 15, none: 15 } },
-    crate:   { hp: 36,  rolls: 2, r: 40, h: 120, t: { coin: 10, plank: 35, scrap: 15, nail: 15, food: 10, med: 5, shells: 10 } },
-    cabinet: { hp: 48,  rolls: 2, r: 44, h: 150, t: { coin: 20, nail: 10, cloth: 25, food: 20, med: 15, shells: 10 } },
-    toolbox: { hp: 60,  rolls: 2, r: 32, h: 70,  t: { coin: 10, scrap: 35, nail: 40, shells: 15 } },
-    arcade:  { hp: 72,  rolls: 2, r: 40, h: 190, t: { coin: 85, scrap: 15 } },
+    trash:   { hp: 22,  rolls: 1, r: 28, h: 95,  t: { coin: 15, scrap: 30, nail: 5, cloth: 20, food: 15, none: 15 } },
+    crate:   { hp: 34,  rolls: 2, r: 40, h: 120, t: { coin: 10, plank: 35, scrap: 15, nail: 15, food: 10, med: 5, shells: 10 } },
+    cabinet: { hp: 44,  rolls: 2, r: 44, h: 150, t: { coin: 20, nail: 10, cloth: 25, food: 20, med: 15, shells: 10 } },
+    toolbox: { hp: 56,  rolls: 2, r: 32, h: 70,  t: { coin: 10, scrap: 35, nail: 40, shells: 15 } },
+    arcade:  { hp: 66,  rolls: 2, r: 40, h: 190, t: { coin: 85, scrap: 15 } },
     car:     { search: 2, rolls: 3, r: 95, h: 150, t: { coin: 20, scrap: 30, cloth: 15, food: 10, med: 10, shells: 15 } },
-    stash:   { hp: 120, rolls: 4, r: 40, h: 100, t: { coin: 15, plank: 15, scrap: 15, nail: 20, cloth: 10, med: 15, shells: 10 } },
+    stash:   { hp: 110, rolls: 4, r: 40, h: 100, t: { coin: 15, plank: 15, scrap: 15, nail: 20, cloth: 10, med: 15, shells: 10 } },
     // furniture inside walk-in buildings (willy.md §13p): drawn as part of the building art, searched by standing next to it
     f_table:    { furn: 1, search: 1.2, rolls: 1, r: 40, h: 90,  t: { food: 55, coin: 15, med: 5, none: 25 } },
     f_cupboard: { furn: 1, search: 1.6, rolls: 2, r: 34, h: 170, t: { food: 40, med: 15, cloth: 10, coin: 10, none: 25 } },

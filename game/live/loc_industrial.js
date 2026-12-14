@@ -64,7 +64,7 @@
     for (let i = 0; i < 170; i++) DECOR.push([JUNK[Math.floor(h1(i * 13 + 0.4) * JUNK.length)], 200 + h1(i * 13 + 1) * 5000, 500 + h1(i * 13 + 2) * 2500, 0.16 + 0.09 * h1(i * 13 + 3), h1(i * 13 + 4) > 0.5 ? 1 : 0, 1]);
     return {
       name: 'INDUSTRIAL ZONE', tier: 3, mood: 'dusk',
-      ground: has('ground_industrial') ? 'ground_industrial' : 'ground_tex', patch: 'concrete_patch',   // yard floors
+      ground: has('ground_industrial') ? 'ground_industrial' : 'ground_tex', patch: has('concrete_patch_ind') ? 'concrete_patch_ind' : 'concrete_patch',   // yard floors: a gravel rim on grey ground, not a lawn (willy.md §13aa)
       WORLD: { x0: 0, y0: 0, x1: 5400, y1: 3200 },
       START: [520, 1620], TRUCK: [300, 1460],
       MIX: { shambler: 30, crawler: 10, runner: 22, fatty: 23, shooter: 15 },   // zombie types in % (zombies.js; willy.md §13j step 6)
