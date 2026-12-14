@@ -53,6 +53,9 @@
   "walk": {
    "ground": 0.6,
    "ledge*": 0.45
-  }
+  },
+  "palette": [
+   "bg_mm_*"
+  ]
  }
 }
