@@ -520,7 +520,7 @@
     return { d, cost, dur: d > 0.005 ? Math.max(2, Math.round(d * (W2 ? K.WORK.fixSec2 : K.WORK.fixSec))) : 0 }; };
   const blvOf = (S, id) => S.built[id] ? ((S.blv || {})[id] || 1) : 0;
   /* Mac's and Doc's windows (willy.md §13v): rows of actions; SHOP_ROWS gives each its rect, cost and whether it can be done now */
-  const medHeal = (S) => K.MED.heal + K.MED.perLv * (S.medLv || 0), bandHeal = (S) => K.BAND.heal + K.BAND.perLv * (S.medLv || 0),   // Doc's upgrade: medkit +2.5, bandage +1 per level
+  const medHeal = (S) => (K.MED.heal + K.MED.perLv * (S.medLv || 0)) * (SFX(S).medK || 1), bandHeal = (S) => (K.BAND.heal + K.BAND.perLv * (S.medLv || 0)) * (SFX(S).medK || 1),   // Doc's upgrade: medkit +2.5, bandage +1 per level; the Medic set ×1.5 (willy.md §13ah)
     wK = (S, w) => 1 + K.SHOP.wUpK * ((S.wup || {})[w] || 0);
   const wUpCost = (lv) => ({ scrap: 3 + 3 * lv, nail: 2 + lv });
   const SHOP_PANEL = { x: VIEW.W / 2, y: VIEW.H / 2 + 20, w: 1180, h: 840 }, SHOP_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H / 2 + 375, w: 360, h: 76 };
@@ -637,15 +637,15 @@
     const clear = (x, y) => !wallBetween(S, gx, gy, x, y, 1);   // a wall shields from the blast (willy.md §13ac)
     for (const z of S.z) { const d = Math.hypot(z.x - gx, z.y - gy); if (d < K.GAS.r && (z.fl || 1) === 1 && clear(z.x, z.y)) hurtZ(S, z, K.GAS.dmg, z.x - gx, z.y - gy, K.GAS.kb * (1 - d / K.GAS.r), t); }
     LV.GAS.forEach(([x, y], j) => { if (j !== gi && S.gas[j] < 0 && Math.hypot(x - gx, y - gy) < K.GAS.r) S.ev.push({ k: 'chain', t: t + 0.18, j }); });
-    if (Math.hypot(S.x - gx, S.y - gy) < K.GAS.r * 0.6 && (S.fl || 1) === 1 && clear(S.x, S.y)) hurtHero(S, 10, t, gx, gy);
+    if (Math.hypot(S.x - gx, S.y - gy) < K.GAS.r * 0.6 && (S.fl || 1) === 1 && clear(S.x, S.y)) hurtHero(S, 10 * (SFX(S).blastK || 1), t, gx, gy);   // the Firefighter set halves blasts
   }
   /* a grenade / dynamite goes off (willy.md §13y): zombies, containers, gas cans and the hero (if too close) in the circle */
   function blastThr(S, k, x, y, t, down, fl) { const TT = THR.T[k], R = TT.r; fl = fl || 1; const clear = (px, py, f) => (f || 1) === fl && !wallBetween(S, x, y, px, py, fl);   // walls and floors shield (willy.md §13ac)
     S.ev.push({ k: 'tboom', t, x, y, tk: k, r: R }); S.freeze = Math.max(S.freeze, k === 'dynamite' ? 0.1 : 0.06); noise(S, x, y, NOISE && NOISE[TT.noise] * TT.nk, t);
-    for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15), f = THR.falloff(d, R); if (f > 0 && clear(z.x, z.y, z.fl)) hurtZ(S, z, TT.dmg * f, z.x - x, z.y - y, TT.kb * f, t, 0); }
+    for (const z of S.z) { if (!alive(z) || hidden(z)) continue; const d = Math.hypot(z.x - x, (z.y - y) * 1.15), f = THR.falloff(d, R); if (f > 0 && clear(z.x, z.y, z.fl)) hurtZ(S, z, TT.dmg * f * (SFX(S).throwK || 1), z.x - x, z.y - y, TT.kb * f, t, 0); }
     LV.CONT.forEach(([ty, cx, cy, , o], ci) => { if (CT(ty).hp && Math.hypot(cx - x, (cy - y) * 1.15) < R && clear(cx, cy - 8, o && o.fl)) hitCont(S, ci, TT.cont, t); });
     LV.GAS.forEach(([gx, gy], g) => { if (S.gas[g] < 0 && Math.hypot(gx - x, gy - y) < R && clear(gx, gy, 1)) S.ev.push({ k: 'chain', t: t + 0.12, j: g }); });
-    if (!down && Math.hypot(S.x - x, (S.y - y) * 1.15) < R * 0.5 && clear(S.x, S.y, S.fl)) hurtHero(S, TT.self, t, x, y); }
+    if (!down && Math.hypot(S.x - x, (S.y - y) * 1.15) < R * 0.5 && clear(S.x, S.y, S.fl)) hurtHero(S, TT.self * (SFX(S).blastK || 1), t, x, y); }
   const accK = (S, j) => 1 + K.HERO.per.accuracy * stat(S, 'accuracy');
   const critOf = (S, j) => h1(S.shots * 7.3 + j * 1.9 + S.steps * 0.013) < K.HERO.per.headshot * stat(S, 'headshot') ? 1 : 0;
   function hurtHero(S, dmg, t, fx, fy, cut) {
@@ -874,7 +874,7 @@
       S[sel.w].splice(sel.i, 1); S.gsel = null; ev('scrapped', { m }); }
     S.ammo = Math.min(S.ammo, GK('gun', S).mag); };
   /* a piece of gear on the ground: from a container, a boss or a rescued survivor (willy.md §13w) */
-  const dropGear = (S, x, y, t, seed, minRar, set) => { if (!GEAR) return; const it = GEAR.roll(seed, { tier: LV.tier || 0, heroLv: S.lvl || 1, minRar, set });
+  const dropGear = (S, x, y, t, seed, minRar, set) => { if (!GEAR) return; const it = GEAR.roll(seed, { tier: LV.tier || 0, heroLv: S.lvl || 1, minRar, set, loc: S.loc || 'farm' });   // the location's sets (willy.md §13ah)
     const a = h1(seed * 0.7) * 6.283; S.loot.push(landOut({ id: S.lid++, k: 'gear', item: it, x, y: y - 20, x1: x + Math.cos(a) * 80, y1: y + Math.sin(a) * 48, t0: t, got: -1, by: 0 })); };
   const BAG_UP = { id: 'bagup', x: VIEW.W / 2 + 620, y: VIEW.H - 120, w: 400, h: 86 };   // a bigger bag (at the base only; willy.md §13j)
   const BAG_DROP = { id: 'drop', x: VIEW.W / 2 - 200, y: VIEW.H - 120, w: 320, h: 86 }, BAG_CLOSE = { id: 'close', x: VIEW.W / 2 + 200, y: VIEW.H - 120, w: 320, h: 86 };
@@ -1073,8 +1073,8 @@
     if (!down && (tapped(inp, BTN.band) || inp.slot === 8) && (S.band || 0) > 0 && (S.hp < maxHP(S) || S.bleed > t)) { S.band--; S.hp = Math.min(maxHP(S), S.hp + bandHeal(S)); S.bleed = 0; S.healT = t;   // a bandage: +10 and the bleeding stops (willy.md §13v)
       S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: bandHeal(S), band: 1 }); }
     if (S.bleed > t && S.hp > 1 && !down) { S.hp = Math.max(1, S.hp - K.BLEED.dps * DT); if (Math.floor(t * 2.5) !== Math.floor((t - DT) * 2.5)) S.ev.push({ k: 'drip', t, x: S.x + (h1(t * 7.7) - 0.5) * 30, y: S.y - 50 }); }   // bleeding: never below 1 HP
-    if (!down && (tapped(inp, BTN.food) || inp.slot === 2) && S.food > 0) { S.food--; S.hp = Math.min(maxHP(S), S.hp + K.FOOD.heal);
-      S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff; S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: K.FOOD.heal }); }
+    if (!down && (tapped(inp, BTN.food) || inp.slot === 2) && S.food > 0) { S.food--; const fx = SFX(S), fh = K.FOOD.heal * (fx.foodK || 1); S.hp = Math.min(maxHP(S), S.hp + fh);   // the Farmer set: food heals double, the buff lasts longer
+      S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff * (fx.buffK || 1); S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: fh }); }
     if (!down && (tapped(inp, BTN.reload) || inp.slot === 3) && S.relT <= 0 && S.wpn !== 'bat' && canReload(S, FA(S))) startReload(S, t, FA(S));
     if (S.relT > 0) { S.relT -= DT; if (S.relT <= 0) { S.relT = 0;
       if (S.relW === 'sg') { const n = Math.min(K.SG.mag - S.sgAmmo, S.shells); S.sgAmmo += n; S.shells -= n; } else S.ammo = GK('gun', S).mag;
@@ -1367,7 +1367,7 @@
     if (THR && S.pools && S.pools.length) S.pools = S.pools.filter((p) => { const TT = THR.T[p.k]; if (t - p.t0 > TT.life) return false;
       const R = TT.r * Math.min(1, (t - p.t0) / 0.25), inR = (x, y, f) => Math.hypot(x - p.x, (y - p.y) * 1.15) < R && (f || 1) === (p.fl || 1) && !wallBetween(S, p.x, p.y, x, y, p.fl || 1);   // not through walls or floors (willy.md §13ac)
       if (t - p.lt >= 0.25) { p.lt = t;
-        for (const z of S.z) { if (!alive(z) || hidden(z) || !inR(z.x, z.y, z.fl)) continue; hurtZ(S, z, TT.dps * 0.25, 0, 0, 0, t, 0);
+        for (const z of S.z) { if (!alive(z) || hidden(z) || !inR(z.x, z.y, z.fl)) continue; hurtZ(S, z, TT.dps * 0.25 * (SFX(S).throwK || 1), 0, 0, 0, t, 0);
           if (p.k === 'molotov') z.burnT = Math.max(z.burnT || 0, t + TT.burn); else { z.meltT = t + TT.meltDur; z.slowT = t + 0.35; } }
         if (TT.cont) LV.CONT.forEach(([ty, cx, cy], ci) => { if (CT(ty).hp && inR(cx, cy)) hitCont(S, ci, TT.cont * 0.25, t); });
         if (p.k === 'molotov') LV.GAS.forEach(([gx, gy], g) => { if (S.gas[g] < 0 && inR(gx, gy)) explode(S, g, t); }); }

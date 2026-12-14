@@ -1523,7 +1523,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
             L.label('gsn' + key, T('set_' + q.id) + '  ' + n + '/' + q.kinds.length, x0, y, { size: 26, al: 0, col: rgb(q.col), out: '#1a1008' });
             if (up) L.label('gsu' + key, T('set_up'), D.x + D.w / 2 - 30, y, { size: 24, al: 1, col: '#8dff8a', out: '#1a1008' });
             q.tiers.forEach((tr, j) => { const on = n >= tr.n; L.label('gst' + key + j, tr.n + ' · ' + tierTxt(tr), x0 + 10, y + 34 + j * 30, { size: 20, al: 0, col: on ? '#fff4d8' : '#8a7a62', a: on ? 1 : 0.8 }); }); };
-          if (!cur) { const worn = GR.SETS.filter((q) => cnt[q.id]);   /* nothing picked: the sets you wear */
+          if (!cur) { const worn = GR.SETS.filter((q) => cnt[q.id]).sort((a, b) => cnt[b.id] - cnt[a.id]);   /* nothing picked: the sets you wear, the fullest first */
             L.label('gdh', T('sets_worn'), D.x, D.y - D.h / 2 + 50, { size: 30, al: 0.5, col: '#ffe27a' });
             if (!worn.length) L.label('gdt', T('no_sets'), D.x, D.y - D.h / 2 + 110, { size: 24, al: 0.5, a: 0.6 });
             worn.slice(0, 4).forEach((q, i) => setBlock(q, cnt[q.id], D.y - D.h / 2 + 110 + i * 140, 'w' + i, 0));

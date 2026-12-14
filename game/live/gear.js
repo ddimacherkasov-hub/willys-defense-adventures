@@ -8,15 +8,17 @@
     { id: 'common', col: [0.72, 0.72, 0.7], k: 1.0, n: 0 }, { id: 'uncommon', col: [0.45, 0.85, 0.35], k: 1.25, n: 1 },
     { id: 'rare', col: [0.35, 0.6, 1.0], k: 1.5, n: 1 }, { id: 'epic', col: [0.75, 0.42, 1.0], k: 1.85, n: 2 },
     { id: 'legendary', col: [1.0, 0.78, 0.25], k: 2.25, n: 3 }];
-  // what each slot can be (icon = sprite name) and its main bonus
+  // what each slot can be (icon = sprite name) and its main bonus. K('id id:tier …'): ':n' = the lowest location tier it drops at.
+  // Per clothing slot: 8 set pieces (one per set) + 6 plain items (willy.md §13ah)
+  const K = (str) => str.split(' ').map((w) => { const [id, t] = w.split(':'); return t ? { id, icon: 'g_' + id, minTier: +t } : { id, icon: 'g_' + id }; });
   const KINDS = {
     weapon: [{ id: 'pistol', icon: 'g_pistol' }, { id: 'rifle', icon: 'g_rifle', minTier: 2 }, { id: 'crossbow', icon: 'g_crossbow', minTier: 3 }, { id: 'flamer', icon: 'g_flamer', minTier: 3, minRar: 2 }],
-    head: [{ id: 'cap', icon: 'g_cap' }, { id: 'bikehelm', icon: 'g_bikehelm' }, { id: 'hardhat', icon: 'g_hardhat' }, { id: 'armyhelm', icon: 'g_armyhelm', minTier: 3 }],
-    body: [{ id: 'hoodie', icon: 'g_hoodie' }, { id: 'leather', icon: 'g_leather' }, { id: 'workvest', icon: 'g_workvest' }, { id: 'kevlar', icon: 'g_kevlar', minTier: 3 }],
-    gloves: [{ id: 'fingerless', icon: 'g_fingerless' }, { id: 'bikergloves', icon: 'g_bikergloves' }, { id: 'workgloves', icon: 'g_workgloves' }, { id: 'tactical', icon: 'g_tactical', minTier: 3 }],
-    pants: [{ id: 'jeans', icon: 'g_jeans' }, { id: 'leatherpants', icon: 'g_leatherpants' }, { id: 'overalls', icon: 'g_overalls' }, { id: 'armypants', icon: 'g_armypants', minTier: 3 }],
-    shoes: [{ id: 'sneakers', icon: 'g_sneakers' }, { id: 'hikers', icon: 'g_hikers' }, { id: 'workboots', icon: 'g_workboots' }, { id: 'combat', icon: 'g_combat', minTier: 3 }],
-    amulet: [{ id: 'dogtag', icon: 'g_dogtag' }, { id: 'coin', icon: 'g_coin' }, { id: 'rabbit', icon: 'g_rabbit' }, { id: 'watch', icon: 'g_watch' }] };
+    head: K('cap bikehelm hardhat armyhelm:3 strawhat surgcap:1 firehelm:2 clownwig:3 beanie cowboyhat bandana headlamp weldmask:2 gasmask:3'),
+    body: K('hoodie leather workvest kevlar:3 flannel labcoat:1 turnout:2 polkashirt:3 tshirt denimjacket puffer raincoat varsity riotvest:3'),
+    gloves: K('fingerless bikergloves workgloves tactical:3 ranchgloves latex:1 firegloves:2 clowngloves:3 mittens rubbergloves boxing skigloves battinggloves chainglove:3'),
+    pants: K('jeans leatherpants overalls armypants:3 patchpants scrubpants:1 firepants:2 clownpants:3 sweatpants shorts khakis pajamas skipants kneepants:2'),
+    shoes: K('sneakers hikers workboots combat:3 rubberboots clogs:1 fireboots:2 clownshoes:3 slippers flipflops cowboyboots rollerskates basketball snowboots'),
+    amulet: K('dogtag coin rabbit watch horseshoe stethoscope:1 firebadge:2 clownnose:3 ring locket compass keychain zippo dice') };
   const MAIN = { weapon: ['dmg', 10], head: ['toughness', 4], body: ['toughness', 8], gloves: ['accuracy', 6], pants: ['health', 4], shoes: ['agility', 6], amulet: ['luck', 6] };
   /* sets (willy.md §13af): every non-weapon kind belongs to exactly one set; 2, 4 and 6 worn pieces switch on a tier.
      A tier gives skill points (pts, the same stats as §13m) or an effect (fx) the sim reads through setFx(). */
@@ -28,8 +30,21 @@
     { id: 'worker', col: [1.0, 0.8, 0.2], kinds: ['hardhat', 'workvest', 'workgloves', 'overalls', 'workboots', 'watch'],
       tiers: [{ n: 2, pts: { health: 6 } }, { n: 4, fx: { buildK: 1.25 } }, { n: 6, pts: { leadership: 15 } }] },
     { id: 'soldier', col: [0.55, 0.75, 0.35], kinds: ['armyhelm', 'kevlar', 'tactical', 'armypants', 'combat', 'dogtag'],
-      tiers: [{ n: 2, pts: { accuracy: 8 } }, { n: 4, pts: { headshot: 8 } }, { n: 6, fx: { relK: 0.7, magK: 1.25 } }] }];
-  const BOSS_SET = { neighbor: 'runner', manager: 'runner', trucker: 'biker', foreman: 'worker', janitor: 'worker', bongo: 'soldier' };   // half of a boss's drops
+      tiers: [{ n: 2, pts: { accuracy: 8 } }, { n: 4, pts: { headshot: 8 } }, { n: 6, fx: { relK: 0.7, magK: 1.25 } }], tier: 3 },
+    // willy.md §13ah
+    { id: 'farmer', col: [0.85, 0.65, 0.3], kinds: ['strawhat', 'flannel', 'ranchgloves', 'patchpants', 'rubberboots', 'horseshoe'],
+      tiers: [{ n: 2, pts: { regen: 6 } }, { n: 4, pts: { luck: 10 } }, { n: 6, fx: { foodK: 2, buffK: 1.5 } }] },
+    { id: 'medic', col: [0.45, 0.9, 0.85], kinds: ['surgcap', 'labcoat', 'latex', 'scrubpants', 'clogs', 'stethoscope'],
+      tiers: [{ n: 2, pts: { health: 6 } }, { n: 4, pts: { regen: 10 } }, { n: 6, fx: { medK: 1.5 } }], tier: 1 },
+    { id: 'firefighter', col: [1.0, 0.35, 0.25], kinds: ['firehelm', 'turnout', 'firegloves', 'firepants', 'fireboots', 'firebadge'],
+      tiers: [{ n: 2, pts: { toughness: 6 } }, { n: 4, fx: { blastK: 0.5 } }, { n: 6, fx: { throwK: 1.3 } }], tier: 2 },
+    { id: 'clown', col: [1.0, 0.45, 0.85], kinds: ['clownwig', 'polkashirt', 'clowngloves', 'clownpants', 'clownshoes', 'clownnose'],
+      tiers: [{ n: 2, pts: { luck: 8 } }, { n: 4, pts: { evasion: 8 } }, { n: 6, pts: { headshot: 10, luck: 10 } }], tier: 3 }];
+  const BOSS_SET = { neighbor: ['runner', 'farmer'], manager: ['runner', 'medic'], trucker: ['biker'], foreman: ['worker', 'firefighter'], janitor: ['worker', 'medic'], bongo: ['clown', 'soldier'] };   // half of a boss's drops
+  // the sets a location's containers lean to (willy.md §13ah); a set too high for the tier is skipped
+  const LOC_SETS = { farm: ['farmer', 'worker', 'runner'], suburb: ['runner', 'farmer', 'medic'], gas: ['biker', 'worker', 'firefighter'], supermarket: ['runner', 'medic', 'farmer'],
+    industrial: ['worker', 'firefighter', 'soldier'], school: ['runner', 'medic', 'worker'], park: ['clown', 'biker', 'soldier'] };
+  const SET_CHANCE = 0.3;   // a clothing drop is a set piece 30 % of the time, else a plain item
   const POOL = ['health', 'agility', 'accuracy', 'headshot', 'luck', 'toughness', 'regen', 'evasion'];
   const CAP = { toughness: 80, evasion: 60 };   // skills + gear together
   // how rare by tier: weights for common … legendary (index = location tier 0..4)
@@ -43,15 +58,19 @@
   const BASE = { rifle: RIFLE, crossbow: CROSSBOW, flamer: FLAMER };
   const hh = (a) => { const v = Math.sin(a * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 
-  /* roll(seed, { tier, heroLv, minRar, slot, set }) → an item. The same seed gives the same item (saves, tests). */
+  /* roll(seed, { tier, heroLv, minRar, slot, set, loc }) → an item. The same seed gives the same item (saves, tests). */
   const roll = (seed, o = {}) => { const tier = Math.max(0, Math.min(4, o.tier || 0)), r = (k) => hh(seed * 1.618 + k * 7.31);
     let rar = 0; { const w = ODDS[tier], tot = w.reduce((a, b) => a + b, 0); let x = r(1) * tot; for (let i = 0; i < 5; i++) { x -= w[i]; if (x < 0) { rar = i; break; } } }
     rar = Math.max(rar, o.minRar || 0);
-    const SET = o.set && !o.slot && r(5) < 0.5 ? SETS.find((q) => q.id === o.set) : null;   // a boss: half the time a piece of its own set
+    const reach = Math.max(tier, rar >= 3 ? 3 : 0), bossSets = o.set ? [].concat(o.set) : null;   // Epic and better can be anything
+    const SET = bossSets && !o.slot && r(5) < 0.5 ? setById(bossSets[Math.floor(r(9) * bossSets.length)]) : null;   // a boss: half the time a piece of its own set
     let slot = o.slot, kind = null;
     if (SET) { kind = SET.kinds[Math.floor(r(6) * SET.kinds.length)]; slot = slotOfKind(kind); }
     if (!slot) { const tot = SLOTS.reduce((a, q) => a + (SLOT_W[q] || 1), 0); let x = r(2) * tot; slot = SLOTS.find((q) => (x -= SLOT_W[q] || 1) < 0) || SLOTS[0]; }
-    if (!kind) { const kinds = KINDS[slot].filter((k) => (k.minTier || 0) <= Math.max(tier, rar >= 3 ? 3 : 0) && (k.minRar || 0) <= rar); kind = kinds[Math.floor(r(3) * kinds.length)].id; }
+    if (!kind && slot !== 'weapon' && r(7) < SET_CHANCE) {   // a set piece: one of the location's sets the tier allows, else any allowed
+      const ok = (q) => q && (q.tier || 0) <= reach, mine = (LOC_SETS[o.loc] || []).map(setById).filter(ok), pool = mine.length ? mine : SETS.filter(ok);
+      const q = pool[Math.floor(r(8) * pool.length)]; kind = q.kinds.find((k) => slotOfKind(k) === slot); }
+    if (!kind) { const kinds = KINDS[slot].filter((k) => (k.minTier || 0) <= reach && (k.minRar || 0) <= rar && (slot === 'weapon' || !setOf(k.id))); kind = kinds[Math.floor(r(3) * kinds.length)].id; }
     const lv = Math.max(1, Math.min(10, Math.round(2 * tier + (r(4) - 0.5) * 2.4 + Math.floor((o.heroLv || 1) / 3))));
     const R = RAR[rar], [mk, mb] = MAIN[slot], grow = 1 + 0.1 * (lv - 1), main = { [mk]: Math.max(1, Math.round(mb * R.k * grow)) };
     const bon = [], pool = POOL.filter((k) => k !== mk);
@@ -61,6 +80,7 @@
     if (slot === 'weapon') it.cond = 1;
     return it; };
   function slotOfKind(kind) { for (const sl in KINDS) if (KINDS[sl].some((k) => k.id === kind)) return sl; return null; }
+  const setById = (id) => SETS.find((q) => q.id === id) || null;
   const setOf = (kind) => SETS.find((q) => q.kinds.includes(kind)) || null;
   /* how many pieces of each set are worn: { runner: 3, … } */
   const setCount = (gear) => { const o = {}; for (const s of SLOTS) { const it = gear && gear[s], q = it && setOf(it.kind); if (q) o[q.id] = (o[q.id] || 0) + 1; } return o; };
@@ -81,6 +101,6 @@
   /* a weapon item's numbers on top of the base pistol / the rifle */
   const weapon = (it, GUN) => { const B = it && BASE[it.kind], base = B ? Object.assign({ spread: 0 }, GUN, B) : GUN; if (!it) return base; const p = pts(it);
     return Object.assign({}, base, { dmg: base.dmg * (1 + (p.dmg || 0) / 100), wear: base.wear * (1 + (p.dur || 0) / 100), rifle: it.kind === 'rifle' ? 1 : 0, kind: it.kind }); };
-  root.GEAR = { SLOTS, RAR, KINDS, MAIN, SETS, BOSS_SET, setOf, setCount, setTiers, setFx, slotOfKind, POOL, CAP, ODDS, CHANCE, RIFLE, CROSSBOW, FLAMER, POCKET: 3, STASH: 12, roll, kindOf, pts, sum, dismantle, weapon };
+  root.GEAR = { SLOTS, RAR, KINDS, MAIN, SETS, BOSS_SET, LOC_SETS, SET_CHANCE, setById, setOf, setCount, setTiers, setFx, slotOfKind, POOL, CAP, ODDS, CHANCE, RIFLE, CROSSBOW, FLAMER, POCKET: 3, STASH: 12, roll, kindOf, pts, sum, dismantle, weapon };
   if (typeof module !== 'undefined') module.exports = root.GEAR;
 })(typeof window !== 'undefined' ? window : globalThis);
