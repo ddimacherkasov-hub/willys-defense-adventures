@@ -1419,7 +1419,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           else L.label('gr' + key, T('lv_short') + ' ' + it.lv, r.x, r.y + r.h / 2 - 32, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); };
         GR.SLOTS.forEach((sl) => { const r = U.worn[sl]; L.label('gsl' + sl, T('sl_' + sl), r.x - r.w / 2 - 14, r.y, { size: 26, al: 1, col: '#d8c8a8' });
           card(r, gear[sl], 'w' + sl);
-          if (!gear[sl]) { const SIL = { weapon: 'pistol', head: 'g_cap', body: 'g_hoodie', shoes: 'g_sneakers', amulet: 'g_dogtag' }, n = SIL[sl], A = ASSETS[n];   /* what goes here: a faint silhouette; the weapon slot shows the old pistol in hand */
+          if (!gear[sl]) { const SIL = { weapon: 'pistol', head: 'g_cap', body: 'g_hoodie', gloves: 'g_workgloves', pants: 'g_jeans', shoes: 'g_sneakers', amulet: 'g_dogtag' }, n = SIL[sl], A = ASSETS[n];   /* what goes here: a faint silhouette; the weapon slot shows the old pistol in hand */
             if (A) { const ih = r.h * 0.62, iw = Math.min(r.w * 0.34, ih * A.w / A.h), ih2 = iw * A.h / A.w, ix = r.x - r.w / 2 + 18 + iw / 2;
               L.sprite(n, ix - iw / 2, r.y - ih2 / 2, { w: iw, h: ih2, u: sl === 'weapon' ? {} : { alpha: 0.45, tint: [0.16, 0.12, 0.08, 0.85] } }); }
             L.label('gse' + sl, sl === 'weapon' ? T('gk_pistol') : T('empty'), r.x + 30, r.y, { size: 26, al: 0.5, a: sl === 'weapon' ? 0.95 : 0.55, col: sl === 'weapon' ? '#fff4d8' : '#d8c8a8' }); } });
@@ -1428,7 +1428,17 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (base) { L.label('gch', T('chest') + '  ' + (ST.stash || []).length + '/' + GR.STASH, U.stash[1].x + 80, U.stash[0].y - 90, { size: 28, al: 0.5, col: '#d8c8a8' }); U.stash.forEach((r, i) => card(r, (ST.stash || [])[i], 's' + i)); }
         else L.label('gbo', T('base_only'), U.stash[1].x + 80, U.stash[4].y, { size: 26, al: 0.5, a: 0.6 });
         { const D = U.detail; L.rrect(D.x - D.w / 2, D.y - D.h / 2, D.w, D.h, 26, [0.16, 0.12, 0.09], [0.12, 0.09, 0.07], 0.92);   // what it does, against what is worn now
-          if (!cur) L.label('gdt', T('tap_item'), D.x, D.y, { size: 26, al: 0.5, a: 0.6 });
+          const cnt = GR.setCount(gear), x0 = D.x - D.w / 2 + 30;
+          const tierTxt = (tr) => tr.pts ? Object.keys(tr.pts).map((k) => '+' + tr.pts[k] + ' ' + T('s_' + k)).join(', ') : T('fx_' + Object.keys(tr.fx)[0]);
+          const setBlock = (q, n, y, key, up) => {   /* a set: its name, pieces worn, and the three tiers (lit when on) — willy.md §13af */
+            L.label('gsn' + key, T('set_' + q.id) + '  ' + n + '/' + q.kinds.length, x0, y, { size: 26, al: 0, col: rgb(q.col), out: '#1a1008' });
+            if (up) L.label('gsu' + key, T('set_up'), D.x + D.w / 2 - 30, y, { size: 24, al: 1, col: '#8dff8a', out: '#1a1008' });
+            q.tiers.forEach((tr, j) => { const on = n >= tr.n; L.label('gst' + key + j, tr.n + ' · ' + tierTxt(tr), x0 + 10, y + 34 + j * 30, { size: 20, al: 0, col: on ? '#fff4d8' : '#8a7a62', a: on ? 1 : 0.8 }); }); };
+          if (!cur) { const worn = GR.SETS.filter((q) => cnt[q.id]);   /* nothing picked: the sets you wear */
+            L.label('gdh', T('sets_worn'), D.x, D.y - D.h / 2 + 50, { size: 30, al: 0.5, col: '#ffe27a' });
+            if (!worn.length) L.label('gdt', T('no_sets'), D.x, D.y - D.h / 2 + 110, { size: 24, al: 0.5, a: 0.6 });
+            worn.slice(0, 4).forEach((q, i) => setBlock(q, cnt[q.id], D.y - D.h / 2 + 110 + i * 140, 'w' + i, 0));
+            L.label('gdt2', T('tap_item'), D.x, D.y + D.h / 2 - 40, { size: 24, al: 0.5, a: 0.5 }); }
           else { const c = GR.RAR[cur.rar].col, ic = gIcon(cur), A = ASSETS[ic], ih = 130, iw = Math.min(260, ih * A.w / A.h), ih2 = iw * A.h / A.w, y0 = D.y - D.h / 2;
             L.glow(D.x, y0 + 100, 130, c, 0.35, 2.6); L.sprite(ic, D.x - iw / 2, y0 + 100 - ih2 / 2, { w: iw, h: ih2 });
             L.label('gdn', T('gk_' + cur.kind), D.x, y0 + 200, { size: 34, al: 0.5, col: rgb(c), out: '#1a1008' });
@@ -1437,6 +1447,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
             keys.forEach((k, j) => { const v = p[k] || 0, pc = k === 'dmg' || k === 'dur', y = y0 + 296 + j * 40, nm = T(k === 'dmg' ? 'st_dmg' : k === 'dur' ? 'st_dur' : 's_' + k);
               L.label('gdk' + j, nm, D.x - D.w / 2 + 30, y, { size: 24, al: 0, col: '#d8c8a8' }); L.label('gdv' + j, '+' + v + (pc ? ' %' : ''), D.x + 70, y, { size: 26, al: 0, col: '#fff4d8' });
               if (worn) { const d = v - (worn[k] || 0); if (d) L.label('gdd' + j, (d > 0 ? '▲' : '▼') + Math.abs(d), D.x + 160, y, { size: 24, al: 0, col: d > 0 ? '#8dff8a' : '#ff7a6a' }); } });
+            { const q = GR.setOf(cur.kind); if (q) {   /* its set: how many you wear, and whether wearing this reaches the next tier */
+              const old = sel.w !== 'worn' ? gear[cur.slot] : null, n2 = (cnt[q.id] || 0) + (sel.w !== 'worn' ? 1 - (old && GR.setOf(old.kind) === q ? 1 : 0) : 0);
+              const up = sel.w !== 'worn' && q.tiers.some((tr) => n2 >= tr.n && (cnt[q.id] || 0) < tr.n);
+              setBlock(q, cnt[q.id] || 0, y0 + 500, 'd', up); } }
             if (cur.slot === 'weapon' && cur.kind === 'rifle') L.label('gdw', '30 / ∞ · 7/s', D.x, y0 + D.h - 40, { size: 26, al: 0.5, a: 0.7 });
             if (sel.w === 'worn') L.label('gdx', T('worn_now'), D.x, y0 + D.h - 40, { size: 26, al: 0.5, col: '#ffe27a', a: 0.8 }); } }
         const gb = (b, label, on, warn) => { if (!on) { L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, [0.45, 0.4, 0.35], [0.35, 0.3, 0.26], 0.6); L.label('mb_' + b.id, label, b.x, b.y, { size: 34, al: 0.5, a: 0.5 }); } else rb(b, label, true, warn); };
