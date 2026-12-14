@@ -32,7 +32,8 @@ for (const id of Object.keys(SIM.LOCS)) { if (id === 'farm' || id === 'lab') con
   ok(S.edit.tool === 'move' && S.edit.sel === 'add:0', 'the new bush is picked to move'); }
 // 5. dropping a rock on a tree puts it back
 { const r = F.ROCKS[0].slice(), t = F.TREES.find((q) => Math.hypot(q[0] - r[0], q[1] - r[1]) > 300); look(S, r[0], r[1]); const [x, y] = scr(S, r[0], r[1] - 30);
-  drag(S, x, y, x + (t[0] - r[0]), y + (t[1] - r[1])); ok(Math.hypot(F.ROCKS[0][0] - r[0], F.ROCKS[0][1] - r[1]) < 2, 'a rock dropped on a tree goes back: ' + F.ROCKS[0].map(Math.round)); }
+  drag(S, x, y, x + (t[0] - r[0]), y + (t[1] - r[1])); ok(!ED.clash(S, F, 'rock:0') || Math.hypot(F.ROCKS[0][0] - r[0], F.ROCKS[0][1] - r[1]) < 2, 'a rock dropped on a tree slides to a free spot next to it (or goes back): ' + F.ROCKS[0].map(Math.round));
+  ok(Math.hypot(F.ROCKS[0][0] - t[0], F.ROCKS[0][1] - t[1]) < 400 || Math.hypot(F.ROCKS[0][0] - r[0], F.ROCKS[0][1] - r[1]) < 2, 'and stays near where it was dropped'); }
 // 6. paths: lay one, pick it, erase it
 { const n = F.PATHS.length, k0 = F.pathsKey; press(S, 't_path'); look(S, 3000, 2600); tap(S, 400, 500); tap(S, 700, 560); tap(S, 1000, 520); press(S, 'finish'); SIM.step(S, {});
   ok(F.PATHS.length === n + 1, 'FINISH keeps the new path'); ok(F.pathsKey !== k0, 'the path mask is redrawn');
@@ -78,4 +79,16 @@ for (const id of Object.keys(SIM.LOCS)) { if (id === 'farm' || id === 'lab') con
   press(S, 'done');
   // no editor while a zombie comes for Willy
   const z = S.z[0] || { deadT: -1 }; Object.assign(z, { x: S.x + 300, y: S.y, m: 'chase', deadT: -1 }); if (!S.z.length) S.z.push(z); ok(!SIM.editOn(S), 'no EDIT while a zombie chases Willy'); }
+// 12. play-critic fixes: ADD never piles up, the camera stays over the world, the home is never dropped over Willy, tapping a picked path lets it go
+{ const S = fresh(); tap(S, SIM.EDIT_BTN.x, SIM.EDIT_BTN.y); look(S, 2600, 2900); press(S, 't_add');
+  const keys = []; for (const k of ['sunflowers', 'pumpkins', 'crate', 'lamp_post', 'fence', 'rock', 'hay_bale', 'bush']) { press(S, 't_add'); press(S, 'a_' + k); if (S.edit.sel) keys.push(S.edit.sel); }
+  ok(keys.length === 8 && keys.every((k) => !ED.clash(S, F, k)), 'eight things added in one spot: none stands on another (' + keys.filter((k) => ED.clash(S, F, k)).join(',') + ')');
+  for (let i = 0; i < 12; i++) drag(S, 200, 300, 1700, 900); ok(S.edit.cam[0] >= F.WORLD.x0 - W / 2 - 1 && S.edit.cam[1] >= F.WORLD.y0 - H / 2 - 1, 'panning stops at the edge of the world');
+  const P = F.PATHS[0]; look(S, P[0][0], P[0][1]); press(S, 't_path'); const [mx, my] = scr(S, (P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2);
+  tap(S, mx, my); const got = S.edit.psel; tap(S, mx, my); ok(got != null && S.edit.psel == null && !S.edit.path, 'a second tap lets the picked path go (no new path)');
+  press(S, 't_move'); const n0 = F.PATHS.length; press(S, 't_path'); press(S, 'clear'); SIM.step(S, {}); ok(n0 > 0 && F.PATHS.length === 0, 'ERASE ALL clears the paths'); press(S, 'undo'); SIM.step(S, {}); ok(F.PATHS.length === n0, 'and UNDO brings them back');
+  // the home dragged onto Willy: refused or moved, and after DONE he is never inside a house he did not walk into
+  press(S, 't_move'); const hg = F.BLDS.find((g) => g.home), c = [(SIM.HOME.L[0] + SIM.HOME.R[0]) / 2, (SIM.HOME.F[1] + SIM.HOME.B[1]) / 2];
+  S.x = c[0] + 500; S.y = c[1] + 250; look(S, c[0] + 250, c[1]); const [x, y] = scr(S, hg ? (hg.L[0] + hg.R[0]) / 2 : c[0], (hg ? (hg.F[1] + hg.B[1]) / 2 : c[1]) - 120); drag(S, x, y, x + 500, y + 250); SIM.step(S, {});
+  press(S, 'done'); ok(SIM.inBld(S.x, S.y) < 0, 'after DONE Willy is not inside a house put over him'); }
 console.log(`${pass} pass, ${fail} fail`); if (fail) process.exitCode = 1;

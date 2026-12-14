@@ -204,7 +204,7 @@
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j]; if (!a.r || !b.r || (SOFT.test(a.n) && SOFT.test(b.n))) continue;
         let dx = b.x - a.x, dy = (b.y - b.r * 0.5) - (a.y - a.r * 0.5), d = Math.hypot(dx, dy); const need = (a.r + b.r) * 0.9; if (d >= need) continue;
         if (d < 1e-3) { dx = 1; dy = 0; d = 1; } const push = (need - d) / 2 + 0.5; dx /= d; dy /= d; a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push; moved = 1; }
-      for (const f of list) { if (!f.r) continue; let n = 0; while (!inQ(f.x, f.y - f.r * 0.5) && n++ < 40) { f.x += (c[0] - f.x) * 0.08; f.y += (c[1] - f.y) * 0.08; } }
+      for (const f of list) { if (!f.r) continue; let n = 0; const hw = (f.w || 0) * 0.42; while (!(inQ(f.x, f.y - f.r * 0.5) && inQ(f.x - hw, f.y - f.r * 0.3) && inQ(f.x + hw, f.y - f.r * 0.3)) && n++ < 40) { f.x += (c[0] - f.x) * 0.08; f.y += (c[1] - f.y) * 0.08; } }
       if (!moved) break; }
     return list; };
   const mkGeo = (b) => { const A = b.A || BLD_ART[b.id], s = A.s, w = ([px, py]) => [b.x + (px - A.F[0]) * s, b.y + (py - A.F[1]) * s];
@@ -328,7 +328,7 @@
     BLDS.filter((b) => BLD_ART[b.id]).map(mkGeo).reverse().forEach((g) => { geoWay(g); BGEO.unshift(g); });
     const C = [['crate', WATER_TOWER[0] + 130, WATER_TOWER[1] + 40, 0]].concat(BGEO.filter((g) => !g.dyn).flatMap((g) => g.furn.filter((f) => f.ty).map((f) => [f.ty, f.x, f.y - f.r * 0.5, 0])));
     C.forEach((c, i) => { if (FARM.CONT[i]) FARM.CONT[i] = c; }); };
-  const ED = EDK ? EDK.make({ VIEW, LOCS, BLOCK, DT, segDist: (f, x, y) => segDist(f, x, y), inBase: (S, x, y, R) => buildZone(S, x, y, R),
+  const ED = EDK ? EDK.make({ VIEW, LOCS, BLOCK, DT, segDist: (f, x, y) => segDist(f, x, y), inBase: (S, x, y, R) => buildZone(S, x, y, R), inBld: (x, y) => inBld(x, y), sync: (S) => syncDyn(S, FARM.PLOTS),
     rezs: (V) => { V.ZS = zsOf(V.ZONES); if (V.MIX && ZT) V.ZS = V.ZS.map((z, i) => Object.assign({}, z, { t: ZT.pickType(V.MIX, h1(i * 13.7 + 0.31)) })); }, unstick: (S) => { for (let i = 0; i < 12; i++) collide(S, 34); },
     regen: (V, into) => (V === FARM ? regenFarm : (W, o) => { regenRaid(W, o); if (W.TRUCK) truckSolid(W, o); })(V, into),
     farm: { FARM, HOME, STOREH, WATER_TOWER, BLDS, BGEO, PATHS0, VIEWS, homeRot, homeLv, turns, rebuildStatic, resetDyn: () => { DYNKEY = ''; } } }) : null;
