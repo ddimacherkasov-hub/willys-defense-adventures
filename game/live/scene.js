@@ -35,7 +35,19 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
     if (deep < 0.0) rc = mix(rc, c, m); else rc = mix(rc, dirt * 0.88, crumb * 0.9);
     col = vec4(rc * rd.a + col.rgb * (1.0 - rd.a), rd.a + col.a * (1.0 - rd.a));}
   o = col; }`;
-  S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  /* the night (willy.md §13j playtest fixes): a veil with the light cut out of it, not glows on top. The flashlight is a long,
+     wide beam on the ground from the hero to where he looks or aims (soft edges, fading with distance); round the hero only
+     a faint pool, so he stays sharp and in his own colours. The beam also warms the ground a little. */
+  const NIGHTFS = `
+uniform vec2 u_hero, u_dir; uniform float u_len, u_tan, u_dark, u_pool; uniform vec3 u_col, u_warm;
+void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x * u_dir.y - d.y * u_dir.x);
+  float wid = 34.0 + along * u_tan, edge = smoothstep(wid, wid * 0.62, perp) * step(0.0, along);
+  float reach = smoothstep(u_len, u_len * 0.45, along) * smoothstep(-20.0, 60.0, along);
+  float beam = edge * reach * (0.78 + 0.22 * (vnoise(v_px / 90.0)));   // a touch uneven, like a real torch
+  float pool = u_pool * smoothstep(170.0, 40.0, length(d * vec2(1.0, 1.6)));
+  float light = clamp(max(beam, pool), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
+  o = vec4(u_col * a + u_warm * beam * u_dark * 0.10, a); }`;
+  S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -622,10 +634,10 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
     const FNF = SIM.farmNightF ? SIM.farmNightF(ST) : 0, NF = Math.max(SIM.nightF ? SIM.nightF(ST, GT) : 0, FNF);   /* the farm's own evening and night too (willy.md §13s) */
     if (NF > 0) { const dark = NF * NF * (3 - 2 * NF), warm = Math.min(1, NF * 2.2) * (1 - dark);
       if (warm > 0) L.rrect(0, 0, W, H, 0, [0.98, 0.52, 0.2], [0.85, 0.35, 0.18], 0.17 * warm);   // the dusk: warm, low light
-      if (dark > 0) { L.rrect(0, 0, W, H, 0, [0.03, 0.05, 0.14], [0.02, 0.02, 0.08], 0.68 * dark);   // the night veil
-        const hx = sx(ST.x), hy = sy(ST.y), a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : (ST.faceX > 0 ? 0 : Math.PI);
-        L.glow(hx, hy - 40, 240, [1, 0.92, 0.75], 0.5 * dark, 2.2);   // around the hero
-        for (let j = 1; j <= 4; j++) L.glow(hx + Math.cos(a) * j * 115, hy - 50 + Math.sin(a) * j * 62, 100 + 34 * j, [1, 0.95, 0.82], 0.4 * dark * (1 - j * 0.14), 2.6);   // the flashlight cone
+      if (dark > 0) { const hx = sx(ST.x), hy = sy(ST.y), mv = Math.hypot(ST.vx || 0, ST.vy || 0) > 60;
+        const a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : mv ? Math.atan2(ST.vy, ST.vx) : (ST.faceX > 0 ? 0 : Math.PI);   // aim, else where he walks, else where he faces
+        G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: 1050, u_tan: Math.tan(0.5), u_dark: 0.72 * dark, u_pool: 0.62,
+          u_col: [0.025, 0.04, 0.11], u_warm: [1, 0.86, 0.6] });   // the night veil with the flashlight beam cut out (NIGHTFS)
         V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
           const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);
           L.glow(sx(x), sy(y) - lh * 0.9, 60, [1, 0.85, 0.5], 0.8 * dark * fl, 2); L.glow(sx(x), sy(y) - 20, 230, [1, 0.78, 0.45], 0.42 * dark * fl, 2.2); });
@@ -638,7 +650,14 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
     // ===== bullets and event FX =====
     for (const b of ST.b) { const x = sx(b.x), y = sy(b.y), a = Math.atan2(b.vy, b.vx);
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
-    for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue; const ex = sx(e.x), ey = sy(e.y);
+    /* popups over the hero never sit on each other (willy.md §13j playtest fixes): each live one moves up by one line per newer
+       popup near it; while the hero is down only the big «bitten» line shows */
+    const POPK = { bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
+    { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
+      for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
+        for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
+        placed.push([x, y]); POPDY.set(e, y - y0); } }
+    for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue; if (POPK[e.k] && ST.hp <= 0) continue; const ex = sx(e.x), ey = sy(e.y) + (POPDY.get(e) || 0);
       if (e.k === 'step' && a < 0.4) { const q = a / 0.4; L.puff(ex, ey - 4 - 10 * q, 6 + 9 * q, DUST, 0.35 * (1 - q), e.t * 10); }
       if (e.k === 'shot' && a < 0.07) { L.glow(ex, ey, 60, [1, 0.85, 0.45], 0.9 * (1 - a / 0.07), 3); L.star(ex, ey, 30, [1, 0.95, 0.7], 1 - a / 0.07); }
       if (e.k === 'hit' && a < 0.3) { const q = a / 0.3; for (let j = 0; j < 5; j++) { const s = rnd(e.t * 7, j), an = Math.atan2(e.dy, e.dx) + (s - 0.5) * 1.6, d = 20 + 70 * q * (0.5 + s);
@@ -697,6 +716,7 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
       if (e.k === 'onebuild' && a < 1.4) L.label('need', T('onebuild'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ffd27a' });
       if (e.k === 'drip' && a < 0.9) { const q = a / 0.9; L.rrect(ex - 4, ey + 60 * q * q - 4, 8, 10, 4, [0.75, 0.05, 0.05], [0.5, 0.02, 0.02], 0.9 * (1 - q)); }   // bleeding: drops fall off the hero
       if (e.k === 'bleed' && a < 1.4) L.label('bleedev', T('bleeding'), ex, ey - 40 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ff6a5a' });
+      if (e.k === 'bagup' && a < 1.4) L.label('shopev', T('bag_lv', { n: e.lv }), ex, ey - 50 * a, { size: 42, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#9dff8a' });
       if ((e.k === 'crafted' || e.k === 'wupped' || e.k === 'medupped' || e.k === 'bought') && a < 1.4) L.label('shopev', e.k === 'wupped' ? T('w_' + e.item) + ' ' + T('lv_s') + ' ' + e.lv : e.k === 'medupped' ? T('medkit_n') + ' ' + T('lv_s') + ' ' + e.lv : '+1 ' + T(e.item === 'shotgun' ? 'w_sg' : e.item === 'bandage' ? 'bandage_n' : 'medkit_n'), ex, ey - 50 * a, { size: 42, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#9dff8a' });
       if (e.k === 'need' && a < 1.2) L.label('need', T('need'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ff9a7a' });
       if (e.k === 'mint' && a < 1.2) L.label('need', T('mint'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#bfe9ff' });
@@ -867,11 +887,11 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
       L.glow(B.band.x, B.band.y, 110, [1, 0.2, 0.15], 0.35 * pu, 2.2); L.rrect(552, 36, 26, 36, 13, [0.9, 0.12, 0.1], [0.55, 0.05, 0.05], 0.95); L.rrect(558, 32, 14, 14, 7, [0.9, 0.12, 0.1], [0.9, 0.12, 0.1], 0.95);
       L.label('bleed', T('bleeding'), 588, 56, { size: 24, al: 0, a: 0.6 + 0.4 * pu, col: '#ff8a7a' }); }
     /* the backpack button under the coins: used slots / all slots; bumps when something lands in it (willy.md §13p) */
-    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), full = used >= K.BAG.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
+    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), BC = SIM.bagCap(ST), full = used >= BC.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
         A = ASSETS.backpack, ih = 92 * (got ? 1.12 : 1), iw = ih * A.w / A.h;
       btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
       L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
-      L.label('bagn', used + '/' + K.BAG.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
+      L.label('bagn', used + '/' + BC.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
         L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); }
@@ -1065,8 +1085,9 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
         rb(SIM.SHOP_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'bag') { const list = SIM.bagList(ST), sel = ST.bagSel ?? -1;
         L.label('btitle', T('backpack'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
-        L.label('bsub', SIM.bagSlots(ST) + ' / ' + K.BAG.slots + ' ' + T('slots') + '  ·  ' + T('stack_of') + ' ' + K.BAG.stack, W / 2, 180, { size: 30, al: 0.5, col: '#d8c8a8' });
-        for (let i = 0; i < K.BAG.slots; i++) { const b = SIM.BAG_SLOT(i), it = list[i], on = i === sel && it;
+        const BC = SIM.bagCap(ST), BN = SIM.bagNext(ST);
+        L.label('bsub', SIM.bagSlots(ST) + ' / ' + BC.slots + ' ' + T('slots') + '  ·  ' + T('stack_of') + ' ' + BC.stack, W / 2, 180, { size: 30, al: 0.5, col: '#d8c8a8' });
+        for (let i = 0; i < BC.slots; i++) { const b = SIM.BAG_SLOT(i, BC.slots), it = list[i], on = i === sel && it;
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 24, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.6);
           if (on) L.ring(b.x, b.y, b.w / 2 + 8, b.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
           if (it) { const A = ASSETS[MATTX[it.k]], ih = 92, iw = ih * A.w / A.h; L.sprite(MATTX[it.k], b.x - iw / 2, b.y - 20 - ih / 2, { w: iw, h: ih });
@@ -1076,6 +1097,12 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
         if (FARM && ST.store) { const y = H - 250; L.label('bst', T('in_barn') + ':', W / 2 - 330, y, { size: 30, al: 1, col: '#d8c8a8' });   /* what is already stored */
           SIM.MATS.forEach((k, i) => { const x = W / 2 - 280 + i * 150, A = ASSETS[MATTX[k]], ih = 50, iw = ih * A.w / A.h; L.sprite(MATTX[k], x - iw / 2, y - ih / 2, { w: iw, h: ih }); L.text(String(ST.store[k]), x + 46, y + 4, 30, 0.5); }); }
         const it = list[sel]; if (it) rb(SIM.BAG_DROP, T('drop') + ' ' + it.n, false, true); else L.label('bhint', T('tap_slot'), SIM.BAG_DROP.x, SIM.BAG_DROP.y, { size: 26, al: 0.5, a: 0.7 });
+        { const U = SIM.BAG_UP, home = FARM, can = home && BN && Object.keys(BN.cost).every((k) => (ST.store[k] || 0) >= BN.cost[k]);   /* a bigger bag (willy.md §13j) */
+          if (!BN) L.label('bupm', T('bag_best'), U.x, U.y, { size: 28, al: 0.5, a: 0.7 });
+          else if (!home) L.label('bupb', T('bag_up_base'), U.x, U.y, { size: 24, al: 0.5, a: 0.7 });
+          else { L.rrect(U.x - U.w / 2, U.y - U.h / 2, U.w, U.h, 26, can ? [0.55, 0.9, 0.4] : [0.75, 0.68, 0.58], can ? [0.3, 0.65, 0.22] : [0.6, 0.52, 0.42], 1);
+            L.label('bupt', T('bag_up') + '  ' + BN.slots + '×' + BN.stack, U.x, U.y - 14, { size: 28, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' });
+            L.label('bupc', Object.keys(BN.cost).map((k) => BN.cost[k] + ' ' + T('m_' + k)).join(' · '), U.x, U.y + 22, { size: 20, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' }); } }
         rb(SIM.BAG_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'build') { L.label('bmt', T('build_menu'), W / 2, 130, { size: 70, al: 0.5, col: '#ffe27a' });
         const busy = (ST.buildT || []).length > 0, cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');

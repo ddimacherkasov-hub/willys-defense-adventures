@@ -8,12 +8,14 @@
   const VIEW = { W: 2 * Math.round(1080 * AR / 2), H: 1080 }, WORLD = { x0: 0, y0: 0, x1: 6000, y1: 3800 };   // the farm, twice the old area (willy.md §13p)
   // hero / weapon / dog / zombie numbers (willy.md §6: the first zombies are weak, slow and soft-hitting)
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
-    GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 300 },
+    GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 600 },   // wear: shots from mint to 0 (willy.md §13j playtest: 300 lasted less than one industrial raid)
     SG: { dmg: 9, pellets: 6, spread: 0.3, rate: 1.1, range: 380, speed: 1500, kb: 140, mag: 2, reload: 1.5, wear: 200 },   // shotgun: shells are a stock (willy.md §13g)
     BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 4, zoneStep: 250, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
-    BAG: { slots: 6, stack: 10 },   // the backpack (willy.md §13p): slots, and how many of one material fit in a slot
+    BAG: { slots: 6, stack: 10,   // the backpack (willy.md §13p): slots, and how many of one material fit in a slot (level 1)
+      lv: [{ slots: 6, stack: 10 }, { slots: 8, stack: 10, cost: { cloth: 6, scrap: 3 } }, { slots: 8, stack: 15, cost: { cloth: 10, scrap: 5, nail: 4 } },
+        { slots: 10, stack: 20, cost: { cloth: 16, scrap: 8, nail: 6 } }] },   // a bigger bag, sewn from the barn's stock (willy.md §13j playtest fixes)
     SPLAT: 14,   // blood decals dry up and vanish (willy.md §2)
     FENCE: { hp: 100, cost: { plank: 2, nail: 1 }, gate: { plank: 3, nail: 2 }, time: 5, fixPer: 50, fixSec: 6 },   // the base fence (willy.md §13m)
     HERO: { xpZ: 10, xpCont: 3, xpClear: 100, base: 250, pow: 1.35, maxLv: 100, cap: 50, ptsPer: 3, ver: 2,   // hero levels (willy.md §13m): XP, the curve, effects per point
@@ -304,9 +306,11 @@
   let LV = FARM, EXTRA = [], GONE = null;   // GONE: the farm decor cleared away (S.clean)   // the level this step runs in, and solids that come from the save (built buildings)
   const MATS = ['plank', 'scrap', 'nail', 'cloth'];
   /* the backpack (willy.md §13p): each material fills slots in stacks; room = what one more pickup of k can still add */
-  const bagSlots = (S) => MATS.reduce((a, k) => a + Math.ceil((S.bag[k] || 0) / K.BAG.stack), 0);
-  const bagRoom = (S, k) => { const n = S.bag[k] || 0, part = n % K.BAG.stack; return (part ? K.BAG.stack - part : 0) + Math.max(0, K.BAG.slots - bagSlots(S)) * K.BAG.stack; };
-  const bagList = (S) => { const out = []; for (const k of MATS) { let n = S.bag[k] || 0; while (n > 0) { const q = Math.min(K.BAG.stack, n); out.push({ k, n: q }); n -= q; } } return out; };
+  const bagCap = (S) => K.BAG.lv[Math.min(K.BAG.lv.length - 1, S.bagLv || 0)];   // this bag's slots and stack
+  const bagSlots = (S) => { const st = bagCap(S).stack; return MATS.reduce((a, k) => a + Math.ceil((S.bag[k] || 0) / st), 0); };
+  const bagRoom = (S, k) => { const C = bagCap(S), n = S.bag[k] || 0, part = n % C.stack; return (part ? C.stack - part : 0) + Math.max(0, C.slots - bagSlots(S)) * C.stack; };
+  const bagList = (S) => { const st = bagCap(S).stack, out = []; for (const k of MATS) { let n = S.bag[k] || 0; while (n > 0) { const q = Math.min(st, n); out.push({ k, n: q }); n -= q; } } return out; };
+  const bagNext = (S) => K.BAG.lv[(S.bagLv || 0) + 1] || null;   // the next bag, or null at the top
   const clampW = (o, m = 40) => { const W = LV.WORLD; o.x = Math.max(W.x0 + m, Math.min(W.x1 - m, o.x)); o.y = Math.max(W.y0 + 160, Math.min(W.y1 - 40, o.y)); };
   /* floors and stairs in Willy's home (willy.md §13q). The hero keeps ground-plane x, y; S.floor says which storey, S.lift how high
      (world px) the body is drawn. Upstairs the room's walls are closed, only that floor's furniture blocks, no firing; zombies cannot reach. */
@@ -378,7 +382,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -647,7 +651,8 @@
   const HERO_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H - 90, w: 360, h: 86 };
   /* the backpack (willy.md §13p): a button under the coins → a window with the slots; tap a slot, DROP throws that stack down */
   const BAG_BTN = { x: VIEW.W - 150, y: 380, r: 58, hit: 76 };
-  const BAG_SLOT = (i) => ({ i, x: VIEW.W / 2 - 375 + (i % 3) * 250 + (i >= 3 ? 0 : 0), y: VIEW.H / 2 - 170 + Math.floor(i / 3) * 210, w: 210, h: 180 });
+  const BAG_SLOT = (i, n = 6) => { const c = Math.ceil(n / 2), sp = c <= 3 ? 250 : 230;   // two rows: 3, 4 or 5 columns
+    return { i, x: VIEW.W / 2 - sp * (c - 1) / 2 + (i % c) * sp, y: VIEW.H / 2 - 170 + Math.floor(i / c) * 210, w: sp - 40, h: 180 }; };
   /* build menu (willy.md §13p): a BUILD button opens a list; pick a building, move its ghost with the stick, PLACE where it fits */
   const BUILD_BTN = { x: 110, y: 330, r: 54, hit: 72 }, PLACE_BTN = { x: VIEW.W / 2 - 150, y: VIEW.H - 130, r: 72, hit: 90 }, CANCEL_BTN = { x: VIEW.W / 2 + 150, y: VIEW.H - 130, r: 62, hit: 80 };
   const BUILD_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H - 100, w: 360, h: 86 };
@@ -670,6 +675,7 @@
     if (V.FENCE.some((f) => segDist(f, x, y) < R)) return false;
     if (V.PATHS.some((P) => P.some((q, i) => i && segDist({ a: P[i - 1], b: q }, x, y) < R * 0.7))) return false;
     return (V.BLDS || []).every((g) => Math.hypot((g.L[0] + g.R[0]) / 2 - x, (g.F[1] + g.B[1]) / 2 - y) > R + 260); };
+  const BAG_UP = { id: 'bagup', x: VIEW.W / 2 + 620, y: VIEW.H - 120, w: 400, h: 86 };   // a bigger bag (at the base only; willy.md §13j)
   const BAG_DROP = { id: 'drop', x: VIEW.W / 2 - 200, y: VIEW.H - 120, w: 320, h: 86 }, BAG_CLOSE = { id: 'close', x: VIEW.W / 2 + 200, y: VIEW.H - 120, w: 320, h: 86 };
   /* tasks (willy.md §13n): a chain; the first two not done are active; progress comes from the state (prog → [have, need]) */
   const QUESTS = [
@@ -775,10 +781,13 @@
           S.stats = S.stats || {}; S.stats[b.id] = stat(S, b.id) + 1; S.pts--; if (b.id === 'health') S.hp += K.HERO.per.health; S.ev.push({ k: 'statup', t, x: S.x, y: S.y, id: b.id }); }
         if (inRect(inp, HERO_CLOSE) || inp.menuKey || inp.heroKey) S.menu = null; }
       else if (S.menu === 'bag') { const list = bagList(S);
-        for (let i = 0; i < K.BAG.slots; i++) if (inRect(inp, BAG_SLOT(i))) S.bagSel = list[i] ? i : -1;
+        { const n = bagCap(S).slots; for (let i = 0; i < n; i++) if (inRect(inp, BAG_SLOT(i, n))) S.bagSel = list[i] ? i : -1; }
         const sel = list[S.bagSel];
         if (sel && inRect(inp, BAG_DROP)) { S.bag[sel.k] -= sel.n; S.loot.push({ id: S.lid++, k: sel.k, n: sel.n, x: S.x, y: S.y, x1: S.x + 50 * S.faceX, y1: S.y + 30, t0: t, got: -1, by: 0, hold: 1 });
           S.ev.push({ k: 'dropped', t, x: S.x, y: S.y - 120, item: sel.k, n: sel.n }); S.bagSel = -1; }
+        else if (inRect(inp, BAG_UP)) { const nx = bagNext(S);   // sew a bigger bag from the barn's stock
+          if (S.loc !== 'farm' || !nx) {} else if (canPay(S.store, nx.cost)) { pay(S.store, nx.cost); S.bagLv = (S.bagLv || 0) + 1; S.ev.push({ k: 'bagup', t, x: S.x, y: S.y - 160, lv: S.bagLv + 1 }); }
+          else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); }
         else if (inRect(inp, BAG_CLOSE) || inp.menuKey || inp.bagKey) S.menu = null; }
       else if (S.menu === 'build') { for (const b of BUILD_ROWS(S)) if (inRect(inp, b) && canPay(S.store, b.p.cost) && !(S.buildT || []).length) {
           const a = Math.atan2(S.y - 1300, S.x - 900), d = 330; S.place = { id: b.id, x: S.x - Math.cos(a) * d, y: S.y - Math.sin(a) * d * 0.8 }; S.menu = null; }
@@ -1125,6 +1134,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
