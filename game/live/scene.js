@@ -145,15 +145,15 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     for (let P of V.PATHS) { for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
         Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; }   /* Chaikin corners */
       const R = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = R[R.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
-        for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } out.push(R); }
+        for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } R.wk = (V.PATHS[out.length] && V.PATHS[out.length][0] && V.PATHS[out.length][0][2]) || 1; out.push(R); }   // wk: a path drawn in the editor is narrower (its points carry a width)
     PATHC.set(V, { k: V.pathsKey, out }); return out; };
   const PMASK = new Map();   /* per location: distance to the nearest path line, 1/4 of the world size, 0..128 world px in R */
   const pathMask = (V) => { const mk = PMASK.get(V); if (mk && mk.k === V.pathsKey) return mk; const Wd = V.WORLD, K = 4, RM = 128, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K), D = new Float32Array(w * h).fill(RM);
-    for (const P of pathLines(V)) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+    for (const P of pathLines(V)) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, wk = P.wk || 1;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - RM - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + RM - Wd.x0) / K));
       const j0 = Math.max(0, Math.floor((Math.min(ay, by) - RM - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + RM - Wd.y0) / K));
       for (let gy = j0; gy <= j1; gy++) { const y = Wd.y0 + (gy + 0.5) * K; for (let gx = i0; gx <= i1; gx++) { const x = Wd.x0 + (gx + 0.5) * K;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.hypot(ax + dx * t - x, ay + dy * t - y), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.min(RM, Math.hypot(ax + dx * t - x, ay + dy * t - y) / wk), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
     for (const [ax, ay, bx, by, e] of V.PADS || []) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;   /* parking spots: a fat segment */
       for (let gy = 0; gy < h; gy++) { const y = Wd.y0 + (gy + 0.5) * K; if (Math.abs(y - (ay + by) / 2) > Math.abs(dy) / 2 + e + RM) continue;
         for (let gx = 0; gx < w; gx++) { const x = Wd.x0 + (gx + 0.5) * K, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.max(0, Math.hypot(ax + dx * t - x, ay + dy * t - y) - e), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }

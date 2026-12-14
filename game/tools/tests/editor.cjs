@@ -38,7 +38,9 @@ for (const id of Object.keys(SIM.LOCS)) { if (id === 'farm' || id === 'lab') con
 { const n = F.PATHS.length, k0 = F.pathsKey; press(S, 't_path'); look(S, 3000, 2600); tap(S, 400, 500); tap(S, 700, 560); tap(S, 1000, 520); press(S, 'finish'); SIM.step(S, {});
   ok(F.PATHS.length === n + 1, 'FINISH keeps the new path'); ok(F.pathsKey !== k0, 'the path mask is redrawn');
   const P = F.PATHS[F.PATHS.length - 1], [mx, my] = scr(S, (P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2); tap(S, mx, my); ok(S.edit.psel === F.PATHS.length - 1, 'tapping a path picks it');
-  press(S, 'del'); SIM.step(S, {}); ok(F.PATHS.length === n, 'DELETE erases the path'); }
+  const tot = () => F.PATHS.reduce((a, P) => a + P.reduce((b, q, j) => b + (j ? Math.hypot(q[0] - P[j - 1][0], q[1] - P[j - 1][1]) : 0), 0), 0), t0 = tot();
+  press(S, 'del'); SIM.step(S, {}); const cut = t0 - tot(); ok(cut > 120 && cut < 170, 'DELETE erases only a piece of the path (' + Math.round(cut) + ' px)');
+  ok(F.PATHS.slice(n).every((Q) => Q[0][2] === 0.6), 'drawn paths are narrow (width 0.6) and stay so when cut'); }
 // 7. the truck turns (flips) and its footprint follows
 { press(S, 't_move'); const [tx, ty] = F.TRUCK; look(S, tx, ty); tap(S, ...scr(S, tx, ty - 60)); ok(S.edit.sel === 'truck', 'the truck is picked');
   press(S, 'turn'); ok(F.truckFlip === 1, 'TURN flips the truck'); const P = F.SOLIDS.find((q) => q.poly && q.poly.some((p) => Math.abs(p[0] - (tx + 150)) < 1 || Math.abs(p[0] - (tx - 150)) < 1) && q.poly.length === 4 && Math.abs(q.poly[0][1] - ty) < 200);

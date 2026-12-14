@@ -140,6 +140,14 @@
     const remove = (S, o) => { const E = E0(S);
       if (o.key.startsWith('add:')) { E.add.splice(+o.key.slice(4), 1); return; }
       E.del = E.del || {}; E.del[o.key] = 1; if (E.mv) delete E.mv[o.key]; };
+    /* paths are erased a piece at a time (willy.md §13yc): the tap point's place along the path (arc length), and the path cut around it */
+    const CUT = 75, PW = 0.6;   // half the erased piece; the width of a drawn path (1 = the farm's own dirt roads)
+    const along = (P, x, y) => { let s = 0, best = 1e9, at = 0; for (let j = 1; j < P.length; j++) { const [ax, ay] = P[j - 1], [bx, by] = P[j], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (l * l))), d = Math.hypot(ax + dx * u - x, ay + dy * u - y);
+      if (d < best) { best = d; at = s + u * l; } s += l; } return at; };
+    const ptAt = (P, s0) => { let s = 0; for (let j = 1; j < P.length; j++) { const a = P[j - 1], b = P[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (s + l >= s0) { const u = (s0 - s) / l, p = [Math.round(a[0] + (b[0] - a[0]) * u), Math.round(a[1] + (b[1] - a[1]) * u)]; if (a[2] != null) p.push(a[2]); return [p, j]; } s += l; } const q = P[P.length - 1]; return [q.slice(), P.length - 1]; };
+    const plen = (P) => { let s = 0; for (let j = 1; j < P.length; j++) s += Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]); return s; };
+    const piece = (P, s0, s1) => { const [a, ja] = ptAt(P, s0), [b, jb] = ptAt(P, s1); return [a, ...P.slice(ja, jb).map((q) => q.slice()), b]; };
+    const cutPath = (P, s0) => { const L = plen(P), out = []; if (s0 - CUT > 30) out.push(piece(P, 0, s0 - CUT)); if (L - (s0 + CUT) > 30) out.push(piece(P, s0 + CUT, L)); return out; };
     const pathNear = (V, x, y) => { let best = -1, bd = 46; (V.PATHS || []).forEach((P, i) => { for (let j = 1; j < P.length; j++) { const d = I.segDist({ a: P[j - 1], b: P[j] }, x, y); if (d < bd) { bd = d; best = i; } } }); return best; };
     const step = (S, inp, t) => { const e = S.edit, V = LOCS[S.loc] || F.FARM, B = ui(S), W = VIEW.W, H = VIEW.H; S.cam = e.cam;
       // pan with the keys / a stick
@@ -156,7 +164,8 @@
           else if (id === 'export') e.out = JSON.stringify(exportOf(S, V), null, 1);
           else if (id === 'turn') { const o = find(S, e.sel); if (o) { const was = (clash(S, V, o.key) || {}).key; pushU(S); turn(S, o); e.moved = 1;
             if (o.turn === 'view') { apply(S, V); if (I.sync && isFarm(V)) I.sync(S); if (!fits(S, V, o.key, was)) { undo1(S); apply(S, V); if (I.sync && isFarm(V)) I.sync(S); e.bump = { t, key: o.key }; } } } }
-          else if (id === 'del') { if (e.tool === 'path' && e.psel != null) { pushU(S); const E = E0(S); E.paths = (E.paths || JSON.parse(JSON.stringify(snap(V).PATHS))).filter((_, i) => i !== e.psel); e.psel = null; }
+          else if (id === 'del') { if (e.tool === 'path' && e.psel != null) { pushU(S); const E = E0(S); const base = E.paths || JSON.parse(JSON.stringify(snap(V).PATHS)), P = base[e.psel];
+              if (P) { const cut = cutPath(P, along(P, e.ppt[0], e.ppt[1])); E.paths = base.slice(0, e.psel).concat(cut, base.slice(e.psel + 1)); } e.psel = null; }   // erase the picked piece only
             else { const o = find(S, e.sel); if (o) { pushU(S); remove(S, o); e.sel = null; } } }
           else if (id === 'finish') { if (e.path && e.path.length > 1) { pushU(S); const E = E0(S); E.paths = (E.paths || JSON.parse(JSON.stringify(snap(V).PATHS))).concat([e.path]); } e.path = null; }
           else if (id === 'cancel') e.path = null;
@@ -178,7 +187,7 @@
           if (!ok) { undo1(S); e.bump = { t, key: d.o }; } }
         if (!d.far) { const x = wx(d.x), y = wy(d.y);
           if (e.tool === 'move') e.sel = d.o;
-          else if (e.tool === 'path') { if (e.path) e.path.push([Math.round(x), Math.round(y)]); else { const i = pathNear(V, x, y); if (i >= 0) e.psel = e.psel === i ? null : i; else if (e.psel != null) e.psel = null; else e.path = [[Math.round(x), Math.round(y)]]; } } } }
+          else if (e.tool === 'path') { if (e.path) e.path.push([Math.round(x), Math.round(y), PW]); else { const i = pathNear(V, x, y); if (i >= 0 && !(e.psel === i && Math.hypot(x - e.ppt[0], y - e.ppt[1]) < CUT)) { e.psel = i; e.ppt = [x, y]; } else if (e.psel != null) e.psel = null; else e.path = [[Math.round(x), Math.round(y), PW]]; } } } }
       apply(S, V); pkSync(S, V); };
     const exportOf = (S, V) => { const o = { id: V.id, WORLD: V.WORLD, START: V.START, TRUCK: V.TRUCK, truckFlip: V.truckFlip || 0, BAY: V.BAY, PADS: V.PADS, TREES: V.TREES, ROCKS: V.ROCKS, BALES: V.BALES,
         TRACTOR: V.TRACTOR, DECOR: V.DECOR.filter((d) => d[0]), ZONES: V.ZONES, PATHS: V.PATHS, SOLIDS: V.SOLIDS.filter((q) => !q.gen && !q.dyn) };
@@ -187,13 +196,14 @@
 
     // ---------- drawing (scene.js hands over its helpers) ----------
     const LABEL = { t_move: 'MOVE', t_path: 'PATHS', t_add: 'ADD', undo: 'UNDO', done: 'DONE', export: 'EXPORT', turn: 'TURN', del: 'DELETE', finish: 'FINISH', cancel: 'CANCEL', clear: 'ERASE ALL' };
-    const HINT = { move: 'Tap a thing to pick it, drag it to move. Drag the ground to look around.', path: 'Tap the ground: points of a new path, FINISH keeps it. Tap a path to pick it, tap again to let go.', add: 'Pick what to add: it appears in the middle.' };
+    const HINT = { move: 'Tap a thing to pick it, drag it to move. Drag the ground to look around.', path: 'Tap the ground: points of a new path, FINISH keeps it. Tap a path: DELETE erases the red piece.', add: 'Pick what to add: it appears in the middle.' };
     const draw = (L, S, V, ASSETS, W, H) => { const e = S.edit, cam = S.cam, sx = (x) => x - cam[0], sy = (y) => y - cam[1];
       L.rrect(0, 0, W, 70, 0, [0.08, 0.06, 0.04], [0.08, 0.06, 0.04], 0.55); L.label('ed_title', (S.dev ? 'EDIT ' + (V.name || V.id) : 'EDIT BASE') + '  ·  ' + HINT[e.tool], W / 2, 36, { size: 30, al: 0.5, col: '#ffe9b0' });
       // the world overlay: zones, paths, the pick
       if (S.dev && V.ZONES) V.ZONES.forEach((z) => L.ring(sx(z[0]), sy(z[1]), z[2], z[2] * 0.8, [1, 0.35, 0.3], 0.5, 0.03));
-      if (e.tool === 'path') (V.PATHS || []).forEach((P, i) => { const col = i === e.psel ? [1, 0.85, 0.3] : [1, 1, 1], a = i === e.psel ? 0.95 : 0.45;
-        for (let j = 1; j < P.length; j++) seg(L, sx(P[j - 1][0]), sy(P[j - 1][1]), sx(P[j][0]), sy(P[j][1]), i === e.psel ? 10 : 5, col, a); });
+      if (e.tool === 'path') (V.PATHS || []).forEach((P, i) => { const col = i === e.psel ? [1, 0.85, 0.3] : [1, 1, 1], a = i === e.psel ? 0.7 : 0.45;
+        for (let j = 1; j < P.length; j++) seg(L, sx(P[j - 1][0]), sy(P[j - 1][1]), sx(P[j][0]), sy(P[j][1]), i === e.psel ? 8 : 5, col, a);
+        if (i === e.psel && e.ppt) { const s0 = along(P, e.ppt[0], e.ppt[1]), Q = piece(P, Math.max(0, s0 - CUT), Math.min(plen(P), s0 + CUT)); for (let j = 1; j < Q.length; j++) seg(L, sx(Q[j - 1][0]), sy(Q[j - 1][1]), sx(Q[j][0]), sy(Q[j][1]), 16, [1, 0.3, 0.2], 0.95); } });   // the piece DELETE takes away
       if (e.path) { for (let j = 1; j < e.path.length; j++) seg(L, sx(e.path[j - 1][0]), sy(e.path[j - 1][1]), sx(e.path[j][0]), sy(e.path[j][1]), 12, [0.85, 0.6, 0.3], 0.95);
         for (const p of e.path) L.rrect(sx(p[0]) - 10, sy(p[1]) - 10, 20, 20, 10, [1, 0.9, 0.5], [0.8, 0.5, 0.2], 1); }
       if (e.tool === 'move') for (const o of things(S, V)) { const sel = o.key === e.sel;
