@@ -57,11 +57,12 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const SAVE_KEY = 'wda.save.v1';
   const loadSave = () => { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [] }) : null; } catch (e) { return null; } };
-  const persist = () => { if (!play) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [] }) })); } catch (e) {} };
+  const persist = () => { if (!play || LAB) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [] }) })); } catch (e) {} };
   let blood0 = (() => { try { return localStorage.getItem('wda.blood') === 'slime' ? 'slime' : 'red'; } catch (e) { return 'red'; } })();
   const pref = (k) => { try { return localStorage.getItem('wda.' + k) === '0' ? 0 : 1; } catch (e) { return 1; } };   // sound / music on this phone (willy.md §13l)
   let snd0 = pref('sound'), mus0 = pref('music');
-  const startPlay = (fresh) => { play = (!fresh && loadSave()) || SIM.spawn(simT); play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
+  const LAB = q.has('lab') && SIM.LOCS && SIM.LOCS.lab;   // ?lab: straight to the house lab (willy.md §13y), the real save untouched
+  const startPlay = (fresh) => { play = (!LAB && !fresh && loadSave()) || SIM.spawn(simT); if (LAB) play.travel = { to: 'lab', t0: simT }; play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
   if (localStorage.getItem(SAVE_KEY)) hint.textContent = (typeof T === 'function' && T('continue')) || 'Tap to continue';
   addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); addEventListener('pagehide', persist);
   let lastPersist = 0;
