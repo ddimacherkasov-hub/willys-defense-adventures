@@ -28,19 +28,27 @@ canvas{display:block;width:min(100vw,calc(100vh*var(--ar)));height:auto;aspect-r
 // them changes, keeping the play state (sessionStorage). Attract demo until a key or click, then play (keyboard + pointer).
 // Dev keys: P pause, [ ] speed (0.1 / 0.25 / 0.5 / 1), . single step, Esc back to the demo, R restart.
 // ?render=1 exposes window.__renderAt(t) for render.mjs (no loop, no polling).
-const V = Date.now(), STATIC = !!window.__STATIC__;
+// opened off this machine (a preview link to a branch): as the packed build, files cached as they are, no polling
+const REMOTE = location.protocol !== 'file:' && !/^(localhost|127\.|192\.168\.|10\.|\[::1\])/.test(location.hostname);
+// a githack preview: the page from githack, the images straight from GitHub (raw, fast, CORS) — githack chokes on 700+ images
+const ASSET = /githack\.com$/.test(location.hostname) ? 'https://raw.githubusercontent.com' + location.pathname.replace(/[^/]*$/, '') : '';
+const V = REMOTE ? 'p1' : Date.now(), STATIC = !!window.__STATIC__ || REMOTE;
 // the sim's view is as wide as this screen (landscape aspect, no black side bars); set before sim.js loads
 window.WDA_AR = Math.max(innerWidth, innerHeight) / Math.max(1, Math.min(innerWidth, innerHeight));          // STATIC: packed build (no polling, no dev overlay)
 const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src + '?v=' + V; s.onload = res; s.onerror = () => rej(new Error('failed ' + src)); document.head.appendChild(s); });
 (async () => {
   // sizes.js: window.SIZES (display size per sprite in view px, engine.md §7); audio.js: synthesised sound from the event bus
-  for (const f of ['assets.js', 'sizes.js', 'rigs.js', 'strings.js', 'gl.js', 'lib.js', 'loot.js', 'gear.js', 'throw.js', 'raid.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'sim.js', 'scene.js', 'audio.js']) await load(f);
+  for (const f of ['assets.js', 'sizes.js', 'rigs.js', 'strings.js', 'gl.js', 'lib.js', 'loot.js', 'gear.js', 'throw.js', 'raid.js', 'furni.js', 'house.js', 'editor.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'sim.js', 'scene.js', 'audio.js']) await load(f);
   const q = new URLSearchParams(location.search), render = q.has('render');
   const VW = (SIM.VIEW || {}).W || 1920, VH = (SIM.VIEW || {}).H || 1080;             // view size and aspect come from the sim
   document.documentElement.style.setProperty('--ar', VW / VH); if (SIM.HINT) document.getElementById('hint').textContent = SIM.HINT;
   G.init(document.getElementById('c'), VW, VH);
   const rep = new Set(SCENE.REPEAT || []), near = (n) => SCENE.NEAREST === true || (SCENE.NEAREST || []).includes(n);   // NEAREST: true = all
-  await Promise.all(Object.keys(ASSETS).map((n) => G.load(n, 'assets/' + n + '.png?v=' + V, { repeat: rep.has(n), nearest: near(n) })));
+  { const hintEl = document.getElementById('hint'), names = Object.keys(ASSETS); let done = 0;   // a loading count instead of a black screen
+    hintEl.textContent = 'Loading… 0 / ' + names.length;
+    const get = (n, k = 0) => G.load(n, ASSET + 'assets/' + n + '.png?v=' + V + (k ? '&r=' + k : ''), { repeat: rep.has(n), nearest: near(n) }).catch((e) => { if (k < 3) return new Promise((r) => setTimeout(r, 800 * (k + 1))).then(() => get(n, k + 1)); hintEl.textContent = 'Could not load ' + n + ' — reload the page'; throw e; });   // a slow host: try again
+    await Promise.all(names.map((n) => get(n).then((r) => { hintEl.textContent = 'Loading… ' + (++done) + ' / ' + names.length; return r; })));
+    hintEl.textContent = SIM.HINT || 'press any key or click to play'; }
   SCENE.programs();
   window.__duration = SIM.L;
   window.__renderAt = (t) => { SCENE.render(t); return document.getElementById('c').toDataURL('image/png'); };
@@ -56,12 +64,13 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   /* progress on the phone (willy.md §10): the whole play state in localStorage, saved every few seconds and when the app is hidden */
   const SAVE_KEY = 'wda.save.v1';
   const loadSave = () => { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [] }) : null; } catch (e) { return null; } };
-  const persist = () => { if (!play) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [] }) })); } catch (e) {} };
+    return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [], edit: null }) : null; } catch (e) { return null; } };
+  const persist = () => { if (!play || LAB) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [], edit: null, dev: 0 }) })); } catch (e) {} };
   let blood0 = (() => { try { return localStorage.getItem('wda.blood') === 'slime' ? 'slime' : 'red'; } catch (e) { return 'red'; } })();
   const pref = (k) => { try { return localStorage.getItem('wda.' + k) === '0' ? 0 : 1; } catch (e) { return 1; } };   // sound / music on this phone (willy.md §13l)
   let snd0 = pref('sound'), mus0 = pref('music');
-  const startPlay = (fresh) => { play = (!fresh && loadSave()) || SIM.spawn(simT); play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
+  const LAB = q.has('lab') && SIM.LOCS && SIM.LOCS.lab;   // ?lab: straight to the house lab (willy.md §13ya), the real save untouched
+  const startPlay = (fresh) => { play = (!LAB && !fresh && loadSave()) || SIM.spawn(simT); if (LAB) play.travel = { to: 'lab', t0: simT }; play.blood = blood0; play.sound = snd0; play.music = mus0; hint.style.opacity = 0; };
   if (localStorage.getItem(SAVE_KEY)) hint.textContent = (typeof T === 'function' && T('continue')) || 'Tap to continue';
   addEventListener('visibilitychange', () => { if (document.hidden) persist(); }); addEventListener('pagehide', persist);
   let lastPersist = 0;
@@ -107,7 +116,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     if (window.AUDIO) AUDIO.unlock();
     if (!play) startPlay(false);
     if (dragOn() && drag.id === null) { toView(e); drag.id = e.pointerId; drag.y = drag.y0 = ptr.y; drag.far = 0; return; }
-    if (e.pointerType === 'touch' && joy.id === null && e.clientX < innerWidth * 0.5) {   // left half: stick; right half: buttons (taps)
+    if (e.pointerType === 'touch' && joy.id === null && e.clientX < innerWidth * 0.5 && !(play && play.edit)) {   // (the editor: every finger drags)   // left half: stick; right half: buttons (taps)
       joy.id = e.pointerId; joy.x0 = e.clientX; joy.y0 = e.clientY; joy.jx = joy.jy = 0; joy.t0 = performance.now(); joy.far = 0;
       jPlace(jEl, e.clientX, e.clientY); jPlace(kEl, e.clientX, e.clientY); jShow(1); toView(e); return; }
     toView(e); ptr.down = 1; ptr.click = 1; ptr.cx = ptr.x; ptr.cy = ptr.y; fingers.set(e.pointerId, [ptr.x, ptr.y]); });
@@ -131,6 +140,9 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
         jump: keys.Space, act: keys.KeyX || keys.KeyJ || keys.Enter, px: ptr.x, py: ptr.y, press: ptr.down, click: ptr.click, cx: ptr.cx, cy: ptr.cy, touches: [...fingers.values()], slot: pend.slot, wheel: pend.wheel, menuKey: pend.menuKey, mapKey: pend.mapKey, heroKey: pend.heroKey, questKey: pend.questKey, bagKey: pend.bagKey, gearKey: pend.gearKey, thrKey: pend.thrKey, thrNext: pend.thrNext, scroll: pend.scroll };
       while (acc >= SIM.DT) { SIM.step(play, inp); inp.click = ptr.click = 0; inp.slot = pend.slot = 0; inp.wheel = pend.wheel = 0; inp.menuKey = pend.menuKey = 0; inp.mapKey = pend.mapKey = 0; inp.heroKey = pend.heroKey = 0; inp.questKey = pend.questKey = 0; inp.bagKey = pend.bagKey = 0; inp.gearKey = pend.gearKey = 0; inp.thrKey = pend.thrKey = 0; inp.thrNext = pend.thrNext = 0; inp.scroll = pend.scroll = 0; acc -= SIM.DT; }
       if (play.newGame) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} const bl = play.blood; play = SIM.spawn(simT); play.blood = bl; play.sound = snd0; play.music = mus0; }   // NEW GAME from the menu
+      play.dev = q.has('edit') ? 1 : 0;   // ?edit: the editor on every location, with EXPORT (willy.md §13yc)
+      if (play.edit && play.edit.out) { const s = play.edit.out; play.edit.out = null; try { navigator.clipboard && navigator.clipboard.writeText(s).catch(() => {}); } catch (e) {}
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s], { type: 'application/json' })); a.download = 'layout_' + play.loc + '.json'; a.click(); }
       if (play.blood !== blood0) { blood0 = play.blood; try { localStorage.setItem('wda.blood', blood0); } catch (e) {} }
       if (play.sound !== snd0 || play.music !== mus0) { snd0 = play.sound; mus0 = play.music; try { localStorage.setItem('wda.sound', snd0); localStorage.setItem('wda.music', mus0); } catch (e) {} }
       if (SIM.outOfPlay && SIM.outOfPlay(play)) play = SIM.respawn ? SIM.respawn(play, simT) : SIM.spawn(simT);
@@ -150,7 +162,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { r.update(); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update(); }); }).catch(() => {}); }
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
     return; }
-  const WATCH = ['index.html', 'loot.js', 'gear.js', 'throw.js', 'raid.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'rigs.js', 'strings.js', 'scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'sizes.js', 'audio.js'], stamp = {};
+  const WATCH = ['index.html', 'loot.js', 'gear.js', 'throw.js', 'raid.js', 'furni.js', 'house.js', 'editor.js', 'zombies.js', 'loc_suburb.js', 'loc_gas.js', 'loc_industrial.js', 'loc_park.js', 'loc_supermarket.js', 'loc_school.js', 'rigs.js', 'strings.js', 'scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'sizes.js', 'audio.js'], stamp = {};
   const poll = async () => {
     for (const f of WATCH) {
       try { const r = await fetch(f + '?poll=' + Date.now(), { method: 'HEAD', cache: 'no-store' }); const m = r.headers.get('last-modified') + r.headers.get('content-length');
