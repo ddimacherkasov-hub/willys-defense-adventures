@@ -10,9 +10,12 @@
       if (s.r != null && Math.hypot(x - s.x, y - s.y) < s.r + r) return true; }
     return false; };
   const GRIDS = new Map(); let CUR = null;   // CUR: the state whose unbroken containers block the way
-  const contBlocked = (V, x, y, r) => { if (!CUR || !V.CONT) return false; for (let i = 0; i < V.CONT.length; i++) { const c = CUR.cont[i]; if (!c || c.brokeT >= 0) continue; const [t, cx, cy] = V.CONT[i], cr = (SIM.CT(t).r || 30);
-      if (Math.hypot(x - cx, (y - cy) * 1.3) < cr + r) return true;
-      if (t === 'car') for (const [dx, dy, br] of SIM.CAR_BODY || []) if (Math.hypot(x - cx - dx, y - cy - dy) < br + r) return true; } return false; };   // a car's whole body (willy.md §13aa)
+  const contBlocked = (V, x, y, r) => { if (!CUR || !V.CONT) return false; for (let i = 0; i < V.CONT.length; i++) {
+      const c = CUR.cont[i], [t, cx, cy] = V.CONT[i], type = SIM.CT(t);
+      // Match sim.js EXTRA. Searched cars still block movement. Furniture already has house polygons.
+      if (!c || type.furn || (c.brokeT >= 0 && !type.search)) continue;
+      if (Math.hypot(x - cx, (y - cy + 8) * 1.4) < type.r + r) return true;
+      if (t === 'car') for (const [dx, dy, br] of SIM.CAR_BODY) if (Math.hypot(x - cx - dx, (y - cy - dy) * 1.4) < br + r) return true; } return false; };
   const grid = (V) => { const key = V.id + ':' + (CUR ? CUR.cont.map((c) => c && c.brokeT >= 0 ? 1 : 0).join('') : ''); if (GRIDS.has(key)) return GRIDS.get(key); if (GRIDS.size > 40) GRIDS.clear(); const W = V.WORLD, w = Math.ceil((W.x1 - W.x0) / CELL), h = Math.ceil((W.y1 - W.y0) / CELL), B = new Uint8Array(w * h);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) B[j * w + i] = blockedAt(V, W.x0 + (i + 0.5) * CELL, W.y0 + (j + 0.5) * CELL, R) || contBlocked(V, W.x0 + (i + 0.5) * CELL, W.y0 + (j + 0.5) * CELL, R) ? 1 : 0;
     const g = { w, h, B, W }; GRIDS.set(key, g); return g; };
@@ -32,7 +35,7 @@
     if (P[e] < 0 && e !== s) return null; const out = []; for (let k = e; k >= 0 && k !== s; k = P[k]) out.push([W.x0 + (k % w + 0.5) * CELL, W.y0 + (Math.floor(k / w) + 0.5) * CELL]); out.reverse();
     // string-pull: keep only corners
     const pts = [[ax, ay], ...out], keep = [pts[0]]; let a = 0; for (let i = 2; i < pts.length; i++) { const [x0, y0] = pts[a], [x1, y1] = pts[i], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 15); let ok = true;
-      for (let q = 1; q < n && ok; q++) { const x = x0 + (x1 - x0) * q / n, y = y0 + (y1 - y0) * q / n; if (blockedAt(V, x, y, R - 6)) ok = false; } if (!ok) { keep.push(pts[i - 1]); a = i - 1; } }
+      for (let q = 1; q < n && ok; q++) { const x = x0 + (x1 - x0) * q / n, y = y0 + (y1 - y0) * q / n; if (blockedAt(V, x, y, R - 6) || contBlocked(V, x, y, R - 6)) ok = false; } if (!ok) { keep.push(pts[i - 1]); a = i - 1; } }
     keep.push(pts[pts.length - 1]); return keep.slice(1); };
   const snap = (S, w = 960) => { SCENE.state = S; SCENE.render(S.t); const c = document.getElementById('c'), cv = document.createElement('canvas'); cv.width = w; cv.height = Math.round(w * c.height / c.width);
     cv.getContext('2d').drawImage(c, 0, 0, cv.width, cv.height); return cv.toDataURL('image/jpeg', 0.72); };
@@ -80,7 +83,7 @@
         if (blockedAt(V, S.x + jx * 60, S.y + jy * 60, R - 8)) { const a = Math.atan2(jy, jx) + 1.4; jx = Math.cos(a); jy = Math.sin(a); } }
       else {
         if (kind !== goalKey || !path || !path.length || (kind === 'z' && S.t - (log._plan || 0) > 1)) { goalKey = kind; log._plan = S.t; path = astar(V, S.x, S.y, tgt[0], tgt[1]); if (!path) { log.unreach.push(kind + '@' + tgt.map(Math.round)); skip.add(kind); continue; } }
-        while (path.length && Math.hypot(path[0][0] - S.x, path[0][1] - S.y) < 30) path.shift();
+        while (path.length && Math.hypot(path[0][0] - S.x, path[0][1] - S.y) < 10) path.shift();
         const isCont = kind[0] === 'c', ci = isCont ? +kind.slice(1) : -1, at = Math.hypot(tgt[0] - S.x, tgt[1] - S.y);
         if (isCont && at < (V.CONT[ci][0] === 'car' ? 22 : 24)) { const c = V.CONT[ci];   // at the container: break it, or stand still to search a car
           if (c[0] === 'car') { carT += DT; if (carT > 5) { log.notes.push('car ' + ci + ' not searched after 5 s (srch ' + S.cont[ci].srch.toFixed(2) + ', fire ' + (fire ? 1 : 0) + ', v ' + Math.round(Math.hypot(S.vx, S.vy)) + ', d ' + Math.round(Math.hypot(S.x - c[1], (S.y - c[2]) * 1.2)) + ')'); skip.add(kind); carT = 0; } }
@@ -98,7 +101,9 @@
       if (jx || jy) { if (S.t - last[2] > 1.5) { const moved = Math.hypot(S.x - last[0], S.y - last[1]); if (moved < 25 && !danger) { log.stuck.push([Math.round(S.x), Math.round(S.y), kind]); if (log.stuck.length <= 3) frames.push(['stuck', snap(S)]);
             if (log.stuck.filter((s) => s[2] === kind).length >= 3) skip.add(kind); path = null; } last = [S.x, S.y, S.t]; } } else last = [S.x, S.y, S.t];
       // zombies that chase but don't move for 4 s while far from the hero
-      if (Math.floor(S.t * 2) !== Math.floor((S.t - DT) * 2)) for (const z of Z) { const p = zlast.get(z.i); if (!p) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
+      if (Math.floor(S.t * 2) !== Math.floor((S.t - DT) * 2)) for (const z of Z) {
+        if (z.m !== 'chase' || Math.hypot(z.x - S.x, z.y - S.y) <= 140) { zlast.delete(z.i); continue; }
+        const p = zlast.get(z.i); if (!p) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
         if (Math.hypot(z.x - p[0], z.y - p[1]) > 15) { zlast.set(z.i, [z.x, z.y, S.t]); continue; }
         if (S.t - p[2] > 4 && z.m === 'chase' && Math.hypot(z.x - S.x, z.y - S.y) > 140) { log.zstuck.push([z.i, Math.round(z.x), Math.round(z.y), z.t]); zlast.set(z.i, [z.x, z.y, S.t + 1e6]); } }
       for (const e of S.ev) if (e.k === 'collect' && e.item === 'thr' && e.t > S.t - SIM.DT * 1.5 && !e.__c) { e.__c = 1; (log.thrGot = log.thrGot || {})[e.tk] = (log.thrGot[e.tk] || 0) + 1; }

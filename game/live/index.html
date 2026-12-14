@@ -43,6 +43,39 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const VW = (SIM.VIEW || {}).W || 1920, VH = (SIM.VIEW || {}).H || 1080;             // view size and aspect come from the sim
   document.documentElement.style.setProperty('--ar', VW / VH); if (SIM.HINT) document.getElementById('hint').textContent = SIM.HINT;
   G.init(document.getElementById('c'), VW, VH);
+  // Optional on-device baseline for the opening demo. No instrumentation in normal play.
+  if (q.has('profile') && !render) {
+    const gl = document.getElementById('c').getContext('webgl2'), draw = gl.drawArrays;
+    const panel = document.createElement('pre');
+    panel.style.cssText = 'position:fixed;left:1%;bottom:1%;z-index:9999;background:#111d;color:white;padding:6px;font:12px monospace;pointer-events:none';
+    document.body.appendChild(panel);
+    let calls = 0, last = 0, first = 0;
+    const times = [], counts = [];
+    gl.drawArrays = function (...args) { calls++; return draw.apply(this, args); };
+    function sample() {
+      const now = performance.now();
+      if (window.__ready && calls) {
+        if (!first) first = now;
+        if (last) { times.push(now - last); counts.push(calls); }
+        last = now;
+        calls = 0;
+      }
+      if (times.length < 120) return requestAnimationFrame(sample);
+      gl.drawArrays = draw;
+      times.sort((a, b) => a - b);
+      const heap = performance.memory?.usedJSHeapSize;
+      window.__profile = {
+        browser: navigator.userAgent, view: [VW, VH], firstFrameMs: Math.round(first),
+        medianMs: +times[59].toFixed(1), p95Ms: +times[113].toFixed(1),
+        drawsPerFrame: Math.round(counts.reduce((a, b) => a + b, 0) / counts.length),
+        jsHeapMiB: heap ? Math.round(heap / 1048576) : null
+      };
+      const m = window.__profile;
+      panel.textContent = 'Start ' + m.firstFrameMs + ' ms | median ' + m.medianMs + ' ms | p95 ' + m.p95Ms +
+        ' ms\nDraws ' + m.drawsPerFrame + ' | JS heap ' + (m.jsHeapMiB ?? 'n/a') + ' MiB | ' + VW + '×' + VH;
+    }
+    requestAnimationFrame(sample);
+  }
   const rep = new Set(SCENE.REPEAT || []), near = (n) => SCENE.NEAREST === true || (SCENE.NEAREST || []).includes(n);   // NEAREST: true = all
   { const hintEl = document.getElementById('hint'), names = Object.keys(ASSETS); let done = 0;   // a loading count instead of a black screen
     hintEl.textContent = 'Loading… 0 / ' + names.length;

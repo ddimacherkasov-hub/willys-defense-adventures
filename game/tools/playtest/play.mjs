@@ -15,6 +15,8 @@ const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); const er
 p.on('pageerror', (e) => errs.push('pageerror ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text())) errs.push(m.type() + ' ' + m.text().slice(0, 300)); });
 await p.goto('http://127.0.0.1:8931/live/index.html?render=1');
 await p.waitForFunction(() => window.__ready, null, { timeout: 120000 });
+await p.evaluate(() => window.__renderAt(0));
+await p.locator('#c').screenshot({ path: path.join(OUT, 'farm.png') });
 await p.addScriptTag({ path: path.join(HERE, 'bot.js') });
 await p.evaluate(() => { const S = SIM.spawn(0); S.clearT = 0; S.z.forEach((z) => { z.deadT = 0; }); window.__S = S; });
 const all = [];
