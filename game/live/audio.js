@@ -73,6 +73,7 @@
     built: (d) => notes(d, [523, 659, 784, 1047], 0.1, { vol: 0.2, dur: 0.5 }),
     baseup: (d) => { notes(d, [392, 523, 659, 784, 1047], 0.11, { vol: 0.2, dur: 0.6 }); notes(d, [262, 330], 0.33, { type: 'sine', vol: 0.15, dur: 0.9 }); },
     harvest: (d) => notes(d, [700, 880], 0.08, { type: 'sine', vol: 0.15 }),
+    drawwater: (d) => { notes(d, [520, 660], 0.08, { type: 'sine', vol: 0.12 }); noise(d, { t: 0.05, dur: 0.25, vol: 0.12, f0: 900, q: 0.8 }); },   // water from the barrel (willy.md §14.2а)
     heal: (d) => tone(d, { f0: 500, f1: 1000, dur: 0.35, vol: 0.12, curve: 'lin' }),
     eat: (d) => { for (const t of [0, 0.13, 0.26]) noise(d, { t, dur: 0.06, vol: 0.4, f0: 1500, q: 1.5 }); },
     docheal: (d) => tone(d, { f0: 880, f1: 1320, dur: 0.3, vol: 0.06 }),

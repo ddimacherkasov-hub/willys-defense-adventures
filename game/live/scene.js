@@ -236,7 +236,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     }, { r: 1.6, col: INK });
   }
 
-  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120 };
+  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120, barrel: 130 };
   const PATHC = new Map();   // smoothed path polylines per level, cut into short pieces that never wrap the strip texture
   const pathLines = (V) => { const ck = PATHC.get(V); if (ck && ck.k === V.pathsKey) return ck.out; let out = [];
     for (let P of V.PATHS) { for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
@@ -319,7 +319,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   // an item's icon centred at x, y, s px tall (loot.js item names; shells are code-drawn)
   const itemIcon = (k, x, y, s) => { if (k === 'shells') { const q = s / 40; for (let i = 0; i < 3; i++) { const bx = x - 17 * q + i * 12 * q, by = y - 13 * q;
       L.rrect(bx, by, 10 * q, 26 * q, 4 * q, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18 * q, 10 * q, 8 * q, 3 * q, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); } return; }
-    const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
+    const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food', water: 'water' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
   /* the doll lab (?doll in the url, willy.md §13uh): Willy's paper doll in all 8 directions, still / walking / aiming, on plain grass */
   S.dollLab = (t, o = {}) => { RT = t; const rows = o.rows || ['idle', 'walk', 'walk2', 'aim'], DIRS = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
     const hp = o.h || 150, cw = W / 8.4, rh = H / (rows.length + 0.4);
@@ -543,7 +543,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.glow(sx(x), cy, 66, l.tk === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2], 0.4, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - hh / 2, { w: ww, h: hh }); }
         else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
           L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
-        else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
+        else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : l.k === 'water' ? 'water' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
@@ -725,7 +725,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
               L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * q, 12, 6, job[1], job[1].map((v) => v * 0.75), 1); }
             if (lv >= 2) { L.rrect(sx(p.x) - 34, by + 24, 68, 34, 17, [1, 0.88, 0.45], [0.85, 0.6, 0.25], 0.95); L.label('lv' + p.id, T('lv_s') + lv, sx(p.x), by + 41, { size: 22, al: 0.5, col: '#3a2418', out: '#fff4d8' }); } }]); }
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
-          L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
+          L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]);
+        if (p.id === 'barrel' && ST.barrel && ST.barrel.n > 0 && ASSETS.water) Y.push([p.y + 40, () => { for (let j = 0; j < ST.barrel.n; j++) { const A = ASSETS.water, ih = 54, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);   /* water to take (willy.md §14.2а) */
+          L.glow(sx(p.x) - 45 + 45 * j, sy(p.y) - 175 - b, 40, [0.5, 0.8, 1], 0.35, 3); L.sprite('water', sx(p.x) - 45 + 45 * j - iw / 2, sy(p.y) - 175 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
         if (bt > 0) Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);   // no empty plots: the player puts buildings anywhere (willy.md §13ud)
         if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
@@ -802,7 +804,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
-        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); });
+        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK });});
     /* survivors (willy.md §13j step 7): the one calling for help / following you on a raid; the rescued ones by the farm (drawing only) */
     const SVR = (role) => 's_' + role, SVH = 178;
     const survivor = (rg, x, y, face, dist, run, wave, id) => { if (!RIGS[rg]) return; L.shadow(x + 5, y + 1, 44, 13, 0.6); L.shadow(x + 2, y + 1, 26, 8, 0.6);
@@ -887,6 +889,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           const ex = Math.max(M2, Math.min(W - M2, hx + c * k + c * bob * 0.6)), ey = Math.max(310, Math.min(H - 140, hy + s2 * k + 30 + s2 * bob * 0.6));   /* under the HUD and the speech bubbles */
           L.glow(ex, ey, 70, [1, 0.85, 0.3], 0.3, 3); arrow(ex, ey, ang, 0.95); } } }
 
+    if (FARM && SIM.unhappy) for (const n of ST.npc) { if (!SIM.unhappy(ST, n.k)) continue; const x = sx(n.x), y = sy(n.y), cx = x + 6, cy = y - 186 + 4 * Math.sin(GT * 2 + n.i), c0 = [0.52, 0.5, 0.58], c1 = [0.3, 0.28, 0.36];   /* unhappy: a little storm cloud (willy.md §14.2а) */
+      for (const [ox, oy, r] of [[-20, 4, 16], [0, -6, 21], [20, 4, 16], [0, 8, 15]]) L.rrect(cx + ox - r, cy + oy - r, 2 * r, 2 * r, r, c0, c1, 0.92);
+      for (let j = 0; j < 3; j++) { const k = (GT * 1.3 + j / 3) % 1; L.rrect(cx - 14 + j * 14 - 2, cy + 22 + k * 26, 4, 10, 2, [0.55, 0.7, 0.95], [0.4, 0.55, 0.85], 0.8 * (1 - k)); } }
     // speech bubbles over the survivors: pop in, hold ~4.5 s, fade
     const lastL = ST.lines.reduce((m, l) => (!m || l.t > m.t) && GT >= l.t ? l : m, null);   /* one bubble at a time: the newest line */
     for (const l of lastL && FARM ? [lastL] : []) { const n = ST.npc[l.who], a = GT - l.t; if (!n || a < 0 || a > 5) continue;
@@ -1026,6 +1031,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'built' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * q, 40 + 50 * q, DUST, 0.6 * (1 - q), e.t + j);
         L.label('built', T('built_' + e.id), ex, ey - 60 * q, { size: 54, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'harvest' && a < 1.4) L.label('harv', '+' + e.n + ' ' + T('food_n'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
+      if (e.k === 'drawwater' && a < 1.4) L.label('dwat', '+' + e.n + ' ' + T('water_n'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8ad4ff' });
       if (e.k === 'baseup' && a < 2) { const q = a / 2; L.glow(ex, ey + 120, 300 * (0.5 + q), [1, 0.85, 0.4], 0.5 * (1 - q), 3);
         L.label('baseup', T('base_lv') + ' ' + e.lv + '!', ex, ey - 40 * q, { size: 64, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'chit' && a < 0.2) { const q = a / 0.2; for (let j = 0; j < 3; j++) L.puff(ex + (rnd(e.t * 9, j) - 0.5) * 50, ey - 30 * q, 10 + 12 * q, DUST, 0.6 * (1 - q), e.t + j); }
@@ -1086,11 +1092,22 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.label('clock_t', tstr, cx0 + 62, cy2, { size: 34, al: 0, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#fff4d8' });
       if (sub) { L.rrect(W / 2 - sw / 2 - 16, cy2 + 30, sw + 32, 34, 17, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.6);   // under it: time left till night, or NIGHT
         L.label('clock', sub, W / 2, cy2 + 47, { size: 24, al: 0.5, a: 0.9, col: isN ? '#a9c4ff' : dusk ? '#ffb070' : '#d8ccb4' }); }
+      { const dl = sub && ST.loc === 'farm' && SIM.daysLeft ? SIM.daysLeft(ST) : null;   /* food and water at Home, either side of DAY N: stock · days it lasts (willy.md §14.2а) */
+        if (dl) [['food', ST.food || 0, dl.food, -1], ['water', ST.water || 0, dl.water, 1]].forEach(([k, n, d, side]) => { const A = ASSETS[k]; if (!A) return;
+          const txt = n + ' · ' + T('days_s', { n: d }), w2 = 44 + L.labelW('hs' + k, txt, { size: 24 }) + 16, low = d < 1, yy = cy2 + 47;
+          const x = side < 0 ? W / 2 - sw / 2 - 26 - w2 : W / 2 + sw / 2 + 26;
+          L.rrect(x, yy - 17, w2, 34, 17, low ? [0.5, 0.08, 0.06] : [0.1, 0.07, 0.06], low ? [0.5, 0.08, 0.06] : [0.1, 0.07, 0.06], low ? 0.85 : 0.6);
+          const ih = 28, iw = ih * A.w / A.h; L.sprite(k, x + 22 - iw / 2, yy - ih / 2, { w: iw, h: ih });
+          L.label('hs' + k, txt, x + 40, yy, { size: 24, al: 0, a: 0.95, col: low ? '#ffb0a0' : '#d8ccb4' }); }); }
       const nb = ST.ev.filter((e) => /^(dusk|nightfall|fdusk|fnight|fmorning)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.2 && ST.hp > 0).slice(-1);   // not over the death line (willy.md §13ac)   /* one banner: the newest */
       for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
         const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);
         const bt = { dusk: 'night_coming', nightfall: 'night_fall', fdusk: 'f_evening', fnight: 'f_night', fmorning: 'f_morning' }[e.k], bc = /dusk/.test(e.k) ? '#ffb070' : e.k === 'fmorning' ? '#fff0b0' : '#a9c4ff';
         L.label('nightb', T(bt, { n: e.n || ST.day || 1 }), W / 2, H / 2 - 210, { size: 64, al: 0.5, a: al, col: bc }); } }
+    { const mb = ST.ev.filter((e) => e.k === 'meal' && GT - e.t >= 0 && GT - e.t <= 3.2 && ST.hp > 0).slice(-1);   /* breakfast at the farm (willy.md §14.2а) */
+      for (const e of mb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.2 - a) * 2), bad = e.hungry > 0;
+        L.label('mealb', bad ? T('meal_hungry', { n: e.hungry }) : T('meal_ok', { f: e.ate, w: e.drank }), W / 2, H / 2 - 210, { size: bad ? 56 : 48, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#fff0b0' });
+        if (bad) L.label('mealb2', e.sad ? T('meal_sad', { n: e.sad }) : T('meal_tip'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffd0c0' }); } }
     /* a boss fighting you (willy.md §13j 6d): its name and HP bar at the bottom centre; when it falls, a banner */
     { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
       if (bz) { const bw = 600, bx = W / 2 - bw / 2, by = H - 120, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
@@ -1344,6 +1361,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         wbar('pistol', ST.cond, y0 + 306); if (ST.hasSg) wbar('shotgun', ST.sgCond, y0 + 346); wbar('bat', ST.batCond, y0 + (ST.hasSg ? 386 : 346));
         const warns = [ST.cond < RW.cond || (ST.hasSg && ST.sgCond < RW.cond) ? 'w_worn' : null, ST.hasSg && ST.shells + ST.sgAmmo === 0 ? 'w_noshells' : null, ST.hp < RW.hp ? 'w_hp' : null].filter(Boolean);
         warns.forEach((k, i) => row('bx' + i, T(k), rx, y0 + 440 + i * 38, 26, '#b0502a'));
+        { const dl = SIM.daysLeft && SIM.daysLeft(ST); if (dl) { const low = dl.food < 1 || dl.water < 1;   /* Home's stock (willy.md §14.2а) */
+          row('b_home', T('b_home', { f: dl.food, w: dl.water }), rx, y0 + 440 + warns.length * 38, 26, low ? '#b0302a' : '#3f7a2a'); } }
         if (info.locked) L.label('b_lock', T('locked') + ': ' + T('need_clear', { n: Math.round(SIM.LOOT.K.UNLOCK * 100) }) + ' ' + SIM.LOCS[info.locked].name, P.x, y0 + 572, { size: 28, al: 0.5, col: '#a03a2a', out: '#fff4d8' });
         const bb = (b, label, on, c0, c1) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.4); L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 30, on ? c0 : [0.62, 0.6, 0.56], on ? c1 : [0.5, 0.48, 0.45], 1);
           L.label('bb' + label, label, b.x, b.y, { size: 46, al: 0.5, a: on ? 1 : 0.7 }); };
