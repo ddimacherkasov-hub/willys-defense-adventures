@@ -248,7 +248,28 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   const itemIcon = (k, x, y, s) => { if (k === 'shells') { const q = s / 40; for (let i = 0; i < 3; i++) { const bx = x - 17 * q + i * 12 * q, by = y - 13 * q;
       L.rrect(bx, by, 10 * q, 26 * q, 4 * q, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18 * q, 10 * q, 8 * q, 3 * q, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); } return; }
     const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
+  /* the farm's map picture (willy.md §13ad): the farm changes (buildings, levels, the editor, the home's turn), so the game renders it itself,
+     like tools/minimap_bake.mjs does for the raids — the world only, by day, no actors, one screen tile a frame into bg_mm_farm (1/4 scale);
+     redone when the layout changes, the old picture stays until the new one is done */
+  const FMB = { sig: null, job: null, chk: -1e9, ok: 0 }, FMB_K = 0.25;
+  const farmSig = (ST) => JSON.stringify([(ST.lay || {}).farm || 0, ST.plotPos || 0, ST.rot || 0, ST.built || 0, ST.blv || 0, ST.baseLv || 0, (ST.buildT || []).map((b) => b.id), ST.clearT >= 0]);
+  const farmBake = (t) => { const ST = S.state, now = performance.now();
+    if (!FMB.job && now - FMB.chk > 1000) { FMB.chk = now; const sig = farmSig(ST);
+      if (sig !== FMB.sig) { const Wd = SIM.lv(ST).WORLD, VW = SIM.VIEW.W, VH = SIM.VIEW.H, cv = document.createElement('canvas'), tiles = [];
+        cv.width = Math.round((Wd.x1 - Wd.x0) * FMB_K); cv.height = Math.round((Wd.y1 - Wd.y0) * FMB_K);
+        for (let y = Wd.y0; y < Wd.y1; y += VH) for (let x = Wd.x0; x < Wd.x1; x += VW) tiles.push([x, y]);
+        FMB.job = { sig, cv, g: cv.getContext('2d'), tiles, i: 0, Wd }; } }
+    const J = FMB.job; if (!J) return;
+    const [x, y] = J.tiles[J.i++], far = -9e4, gc = G.gl.canvas;
+    const C = Object.assign({}, ST, { z: [], loot: [], b: [], spit: [], lobs: [], thrown: [], pools: [], clouds: [], splats: [], npc: [], talk: [], lines: [], toasts: [], ev: [], resc: null, rule: null,
+      place: null, edit: null, sgItem: null, x: far, y: far, fl: 1, floor: 1, climb: 0, lift: 0, cam: [x, y], dog: Object.assign({}, ST.dog, { x: far, y: far }) });
+    S.bake = 1; S.state = C;
+    try { S.render(t); J.g.drawImage(gc, 0, 0, gc.width, gc.height, (x - J.Wd.x0) * FMB_K, (y - J.Wd.y0) * FMB_K, SIM.VIEW.W * FMB_K, SIM.VIEW.H * FMB_K); }
+    catch (e) { FMB.job = null; FMB.sig = J.sig; return; }   // a failed tile: keep the old picture (or the drawn plan), try again when the layout changes
+    finally { S.bake = 0; S.state = ST; }
+    if (J.i >= J.tiles.length) { G.canvasTex('bg_mm_farm', J.cv); FMB.sig = J.sig; FMB.ok = 1; FMB.job = null; } };
   S.render = (t) => {
+    if (!S.bake && S.state && (S.state.loc === 'farm' || !S.state.loc) && !S.state.edit && G.gl) farmBake(t);
     const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc; RT = GT;
     let shk = 0;
     const bossStepPh = (z) => (z.dist / 75) % 1;   // a boss's heavy step: every 75 px of walking (willy.md §13j 6g)
@@ -1012,14 +1033,22 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       G.canvasTex('fog_' + loc, cv); return (FOGC[loc] = { cv, tmp, sig, t: GT, w: cols * SIM.FOG.cell, h: rows * SIM.FOG.cell }); };
     const drawRaidMap = (mx, my, MW, MH, k, vw) => { const Wd = V.WORLD, ww = Wd.x1 - Wd.x0, wh = Wd.y1 - Wd.y0, vx = vw.x1 - vw.x0, vy = vw.y1 - vw.y0;
       const px = (x) => mx + (x - vw.x0) / vx * MW, py = (y) => my + (y - vw.y0) / vy * MH, inV = (x, y, m = 0) => x >= vw.x0 - m && x <= vw.x1 + m && y >= vw.y0 - m && y <= vw.y1 + m;
-      const seen = (x, y) => SIM.fogSeen(ST, ST.loc, x, y);
+      const seen = FARM ? () => true : (x, y) => SIM.fogSeen(ST, ST.loc, x, y);   /* the farm is home: no fog of war (willy.md §13ad) */
       const dot = (x, y, r, c0, c1) => { if (inV(x, y)) L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1); };
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95);
-      L.sprite('bg_mm_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / ww, (vw.y0 - Wd.y0) / wh, (vw.x1 - Wd.x0) / ww, (vw.y1 - Wd.y0) / wh] });
-      const FT = fogTex(ST.loc); if (FT) L.sprite('fog_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / FT.w, (vw.y0 - Wd.y0) / FT.h, (vw.x1 - Wd.x0) / FT.w, (vw.y1 - Wd.y0) / FT.h] });
+      L.sprite(FARM ? 'bg_mm_farm' : 'bg_mm_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / ww, (vw.y0 - Wd.y0) / wh, (vw.x1 - Wd.x0) / ww, (vw.y1 - Wd.y0) / wh] });
+      const FT = !FARM && fogTex(ST.loc); if (FT) L.sprite('fog_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / FT.w, (vw.y0 - Wd.y0) / FT.h, (vw.x1 - Wd.x0) / FT.w, (vw.y1 - Wd.y0) / FT.h] });
       if (k < 1.5) { const x0 = Math.max(mx, px(ST.cam[0])), x1 = Math.min(mx + MW, px(ST.cam[0] + W)), y0 = Math.max(my, py(ST.cam[1])), y1 = Math.min(my + MH, py(ST.cam[1] + H)), C = [1, 1, 1];   /* the screen: a frame inside the map */
         if (x1 > x0 && y1 > y0) { L.rrect(x0, y0, x1 - x0, 2, 0, C, C, 0.5); L.rrect(x0, y1 - 2, x1 - x0, 2, 0, C, C, 0.5); L.rrect(x0, y0, 2, y1 - y0, 0, C, C, 0.5); L.rrect(x1 - 2, y0, 2, y1 - y0, 0, C, C, 0.5); } }
-      const NFm = SIM.nightF ? SIM.nightF(ST, GT) : 0;
+      const NFm = FARM ? 0 : SIM.nightF ? SIM.nightF(ST, GT) : 0;
+      if (FARM) { if (ST.clearT >= 0) for (const p of V.PLOTS) if (!(ST.built && ST.built[p.id]) && inV(p.x, p.y))   /* plots still to build; the built ones are in the picture */
+          L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, [0.55, 0.45, 0.3], [0.45, 0.35, 0.22], 0.6);
+        if (V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec || sec.hp > 0 || !inV(f.a[0], f.a[1]) || !inV(f.b[0], f.b[1])) continue;   /* broken fence: red */
+          const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]), ln = Math.hypot(x1 - x0, y1 - y0);
+          L.solid((x0 + x1) / 2 - ln / 2, (y0 + y1) / 2 - 1.5 * k, ln, 3 * k, [0.85, 0.3, 0.2], Math.atan2(y1 - y0, x1 - x0), ln / 2, 1.5 * k, 1); }
+        if (ST.sgItem && ST.clearT >= 0 && inV(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const pu = (6 + 2 * Math.sin(t * 5)) * k; L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16 * k, [1, 0.85, 0.3], 0.7, 3);
+          L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
+        for (const n of ST.npc) dot(n.x, n.y, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95]); }
       for (const z of ST.z) if (z.deadT < 0 && z.m !== 'under' && seen(z.x, z.y) && (NFm < 0.5 || (ZVIS.get(z) || 0) > 0.3)) dot(z.x, z.y, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1]);   /* at night: only the ones you can see */
       for (const l of ST.loot) if (l.got < 0 && seen(l.x1, l.y1)) dot(l.x1, l.y1, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2]);
       if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y], i) => { const c = ST.cont[i]; if (!c || c.brokeT >= 0 || !seen(x, y)) return;
@@ -1034,7 +1063,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
       if (inV(ST.x, ST.y)) { L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); } };
     const drawMap = (mx, my, MW, MH, k, vw) => {
-      if (!FARM && ASSETS['bg_mm_' + ST.loc] && SIM.fogSeen) return drawRaidMap(mx, my, MW, MH, k, vw || V.WORLD);
+      if (FARM ? FMB.ok : ASSETS['bg_mm_' + ST.loc] && SIM.fogSeen) return drawRaidMap(mx, my, MW, MH, k, vw || V.WORLD);
       const px = (x) => mx + (x - V.WORLD.x0) / (V.WORLD.x1 - V.WORLD.x0) * MW, py = (y) => my + (y - V.WORLD.y0) / (V.WORLD.y1 - V.WORLD.y0) * MH;
       const dot = (x, y, r, c0, c1) => L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1);
       const sx2 = MW / (V.WORLD.x1 - V.WORLD.x0), sy2 = MH / (V.WORLD.y1 - V.WORLD.y0);
