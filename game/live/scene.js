@@ -804,7 +804,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
-        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK }); });
+        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK });});
     /* survivors (willy.md §13j step 7): the one calling for help / following you on a raid; the rescued ones by the farm (drawing only) */
     const SVR = (role) => 's_' + role, SVH = 178;
     const survivor = (rg, x, y, face, dist, run, wave, id) => { if (!RIGS[rg]) return; L.shadow(x + 5, y + 1, 44, 13, 0.6); L.shadow(x + 2, y + 1, 26, 8, 0.6);
@@ -889,6 +889,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           const ex = Math.max(M2, Math.min(W - M2, hx + c * k + c * bob * 0.6)), ey = Math.max(310, Math.min(H - 140, hy + s2 * k + 30 + s2 * bob * 0.6));   /* under the HUD and the speech bubbles */
           L.glow(ex, ey, 70, [1, 0.85, 0.3], 0.3, 3); arrow(ex, ey, ang, 0.95); } } }
 
+    if (FARM && SIM.unhappy) for (const n of ST.npc) { if (!SIM.unhappy(ST, n.k)) continue; const x = sx(n.x), y = sy(n.y), cx = x + 6, cy = y - 186 + 4 * Math.sin(GT * 2 + n.i), c0 = [0.52, 0.5, 0.58], c1 = [0.3, 0.28, 0.36];   /* unhappy: a little storm cloud (willy.md §14.2а) */
+      for (const [ox, oy, r] of [[-20, 4, 16], [0, -6, 21], [20, 4, 16], [0, 8, 15]]) L.rrect(cx + ox - r, cy + oy - r, 2 * r, 2 * r, r, c0, c1, 0.92);
+      for (let j = 0; j < 3; j++) { const k = (GT * 1.3 + j / 3) % 1; L.rrect(cx - 14 + j * 14 - 2, cy + 22 + k * 26, 4, 10, 2, [0.55, 0.7, 0.95], [0.4, 0.55, 0.85], 0.8 * (1 - k)); } }
     // speech bubbles over the survivors: pop in, hold ~4.5 s, fade
     const lastL = ST.lines.reduce((m, l) => (!m || l.t > m.t) && GT >= l.t ? l : m, null);   /* one bubble at a time: the newest line */
     for (const l of lastL && FARM ? [lastL] : []) { const n = ST.npc[l.who], a = GT - l.t; if (!n || a < 0 || a > 5) continue;
@@ -1104,7 +1107,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     { const mb = ST.ev.filter((e) => e.k === 'meal' && GT - e.t >= 0 && GT - e.t <= 3.2 && ST.hp > 0).slice(-1);   /* breakfast at the farm (willy.md §14.2а) */
       for (const e of mb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.2 - a) * 2), bad = e.hungry > 0;
         L.label('mealb', bad ? T('meal_hungry', { n: e.hungry }) : T('meal_ok', { f: e.ate, w: e.drank }), W / 2, H / 2 - 210, { size: bad ? 56 : 48, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#fff0b0' });
-        if (bad) L.label('mealb2', T('meal_tip'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffd0c0' }); } }
+        if (bad) L.label('mealb2', e.sad ? T('meal_sad', { n: e.sad }) : T('meal_tip'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffd0c0' }); } }
     /* a boss fighting you (willy.md §13j 6d): its name and HP bar at the bottom centre; when it falls, a banner */
     { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
       if (bz) { const bw = 600, bx = W / 2 - bw / 2, by = H - 120, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;

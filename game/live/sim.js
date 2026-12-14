@@ -11,7 +11,7 @@
     GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 600 },   // wear: shots from mint to 0 (willy.md §13j playtest: 300 lasted less than one industrial raid)
     SG: { dmg: 9, pellets: 6, spread: 0.3, rate: 1.1, range: 380, speed: 1500, kb: 140, mag: 2, reload: 1.5, wear: 200 },   // shotgun: shells are a stock (willy.md §13g)
     BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 4, zoneStep: 250, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
-    SHELTER: { eat: 2, drink: 2, water0: 8, barrelEvery: 150, barrelMax: 3, hungry: 0.5, weak: 0.25 },   // food and water at the farm (willy.md §14.2а)
+    SHELTER: { eat: 2, drink: 2, water0: 8, barrelEvery: 150, barrelMax: 3, hungry: 0.5, unhappy: 2 },   // food and water at the farm (willy.md §14.2а)
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
     BAG: { slots: 6, stack: 10,   // the backpack (willy.md §13p): slots, and how many of one material fit in a slot (level 1)
@@ -917,12 +917,14 @@
   const leadK = (S) => 1 + K.HERO.per.lead * stat(S, 'leadership');
   /* ---- the shelter (willy.md §14.2а): who eats at the farm, breakfast every morning, hunger slows their work ---- */
   const people = (S) => (S.npc || []).map((n) => n.k).concat((S.rescued || []).map((r) => 'r' + r.id));   // Doc and Mac first, then the rescued
-  const workK = (S, who) => { const d = (S.hun || {})[who] || 0; return d >= 2 ? K.SHELTER.weak : d >= 1 ? K.SHELTER.hungry : 1; };
+  const workK = (S, who) => ((S.hun || {})[who] || 0) >= 1 ? K.SHELTER.hungry : 1;   // hungry: half speed; longer only makes them unhappy (Denis 2026-12-14)
+  const unhappy = (S, who) => ((S.hun || {})[who] || 0) >= K.SHELTER.unhappy;
   const daysLeft = (S) => { const n = people(S).length; return n ? { food: Math.floor((S.food || 0) / (n * K.SHELTER.eat)), water: Math.floor((S.water || 0) / (n * K.SHELTER.drink)) } : null; };
   const breakfast = (S, t) => { const P = people(S); if (!P.length) return; S.hun = S.hun || {}; let ate = 0, drank = 0, hungry = 0;
     for (const who of P) { const f = Math.min(K.SHELTER.eat, S.food || 0), w = Math.min(K.SHELTER.drink, S.water || 0); S.food -= f; S.water -= w; ate += f; drank += w;
       if (f < K.SHELTER.eat || w < K.SHELTER.drink) { S.hun[who] = (S.hun[who] || 0) + 1; hungry++; } else S.hun[who] = 0; }
-    S.ev.push({ k: 'meal', t: t + 3.4, x: S.x, y: S.y - 200, ate, drank, hungry, n: P.length }); };   // after the morning banner
+    S.grumble = {};   // each unhappy one grumbles once a day
+    S.ev.push({ k: 'meal', t: t + 3.4, x: S.x, y: S.y - 200, ate, drank, hungry, sad: P.filter((w) => unhappy(S, w)).length, n: P.length }); };   // after the morning banner
   const gainXP = (S, n, t) => { if (!S.lvl) S.lvl = 1; S.xp = (S.xp || 0) + n; S.ev.push({ k: 'xp', t, x: S.x, y: S.y - 200, n: Math.round(n) });
     while (S.lvl < K.HERO.maxLv && S.xp >= xpNeed(S.lvl)) { S.xp -= xpNeed(S.lvl); S.lvl++; S.pts = (S.pts || 0) + K.HERO.ptsPer; S.ev.push({ k: 'lvlup', t, x: S.x, y: S.y - 240, lv: S.lvl }); } };
   const MENU = () => ['resume', 'map', 'sound', 'music', 'blood', 'newgame'].map((id, i) => ({ id, x: VIEW.W / 2, y: VIEW.H / 2 - 230 + i * 102, w: 560, h: 86 }));
@@ -1207,6 +1209,7 @@
       else { n.sp = 0; n.face = n.at && Math.hypot(S.x - n.x, S.y - n.y) > 260 ? Math.sign(n.at.x - n.x) || n.face : Math.sign(S.x - n.x) || n.face; }   // at work: faces the bench / the beds
       const near = !down && d <= 4 && Math.hypot(S.x - n.x, (S.y - n.y) * 1.2) < K.NPC.near;
       if (!near) continue;
+      if (unhappy(S, n.k) && !S.talk.length && !(S.grumble || {})[n.k] && (S.intro == null || S.intro >= INTRO.length)) { S.grumble = S.grumble || {}; S.grumble[n.k] = 1; say(S, t, n.i != null ? n.i : NPCS.findIndex((q) => q.k === n.k), 'grumble_' + n.k); }   // unhappy: a grumble once a day (willy.md §14.2а)
       if (n.k === 'doctor' && S.hp < maxHP(S) && !S.built.hospital) {   // before the hospital Doc patches you up on the spot
         S.hp = Math.min(maxHP(S), S.hp + K.NPC.heal * leadK(S) * workK(S, 'doctor') * DT); if (t - S.healT > 0.6) { S.healT = t; S.ev.push({ k: 'docheal', t, x: S.x, y: S.y - 90 }); } }
       if (n.k === 'mechanic' && !S.talk.length) {   /* free shells and repairs only until the workshop stands (willy.md §13g/§13h) */
@@ -1460,6 +1463,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, hudHit, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, people, workK, daysLeft, breakfast, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, hudHit, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, people, workK, unhappy, daysLeft, breakfast, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

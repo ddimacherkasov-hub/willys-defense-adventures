@@ -26,10 +26,16 @@ ok((S.hun.doctor || 0) === 0 && S.hun.mechanic === 1, 'only 2 food: Doc eats, Ma
 ok(SIM.workK(S, 'mechanic') === SH.hungry, 'hungry Mac works ×' + SH.hungry);
 ok(S.ev.some((e) => e.k === 'meal' && e.hungry === 1), 'the breakfast banner says one went hungry');
 S.food = 0; S.water = 0; toMorning(S);
-ok(S.hun.mechanic === 2 && S.hun.doctor === 1 && SIM.workK(S, 'mechanic') === SH.weak, 'two days without: Mac is weak (×' + SH.weak + ')');
+ok(S.hun.mechanic === 2 && S.hun.doctor === 1 && SIM.unhappy(S, 'mechanic') && !SIM.unhappy(S, 'doctor'), 'two days without: Mac is unhappy, Doc only hungry');
+ok(SIM.workK(S, 'mechanic') === SH.hungry, 'unhappy has no worse penalty than hungry (×' + SH.hungry + ')');
+ok(S.ev.some((e) => e.k === 'meal' && e.sad === 1), 'the breakfast banner counts the unhappy');
+{ const m = S.npc.find((q) => q.k === 'mechanic'); m.x = m.tx; m.y = m.ty; S.x = m.x + 40; S.y = m.y + 10; S.z = []; S.talk = []; run(S, 0.5);
+  ok(S.lines.some((l) => l.key === 'grumble_mechanic'), 'unhappy Mac grumbles when you come up');
+  const n0 = S.ev.filter((e) => e.k === 'say' && e.key === 'grumble_mechanic').length; S.x += 400; run(S, 0.3); S.x -= 400; run(S, 0.5);
+  ok(S.ev.filter((e) => e.k === 'say' && e.key === 'grumble_mechanic').length === n0, 'only once a day'); }
 ok(S.food === 0 && S.water === 0, 'stocks never go below zero');
 S.food = 10; S.water = 10; toMorning(S);
-ok(!S.hun.mechanic && !S.hun.doctor, 'fed again: back to work');
+ok(!S.hun.mechanic && !S.hun.doctor && !SIM.unhappy(S, 'mechanic'), 'fed again: happy and back to work');
 // days left on the HUD
 S.food = 9; S.water = 3; const dl = SIM.daysLeft(S); ok(dl.food === 2 && dl.water === 0, 'days left: food 2, water 0 (' + JSON.stringify(dl) + ')');
 // hunger slows Doc's healing
