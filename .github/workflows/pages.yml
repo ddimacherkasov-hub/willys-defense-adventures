@@ -1,5 +1,7 @@
 # Builds the phone build (PWA) with pack.py and publishes it on GitHub Pages.
 # One-time setup: repo Settings → Pages → Source: "GitHub Actions".
+# Two jobs (willy.md §13ae): deploying in the same second as the upload often hit "No artifacts named github-pages"
+# (GitHub lists a fresh artifact a moment later), so deploy runs as its own job and first waits until the artifact is listed.
 name: Deploy game to GitHub Pages
 on:
   push:
@@ -9,15 +11,13 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,5 +31,21 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: game/dist/willys-defense/game }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Wait until the artifact is listed
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for i in $(seq 1 30); do
+            n=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '[.artifacts[] | select(.name == "github-pages")] | length')
+            [ "$n" -ge 1 ] && { echo "artifact listed after $i check(s)"; exit 0; }
+            sleep 4
+          done
+          echo "artifact still not listed after 2 min, trying anyway"
       - id: deployment
         uses: actions/deploy-pages@v4
