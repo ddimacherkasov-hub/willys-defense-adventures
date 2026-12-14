@@ -1159,13 +1159,21 @@
           S.ev.push({ k: 'collect', t, x: D.x, y: D.y - 30, dog: 1, item: l ? l.k : null, n: l ? l.n || 1 : 0 }); showRule(S, 'rule2', t, S.x, S.y + 200); D.m = 'follow'; } }
       if (D.m === 'follow') { const near = nearestZ(S, D.x, D.y, 260); if (near && t - D.barkT > 1.4) { D.barkT = t; S.ev.push({ k: 'bark', t, x: D.x, y: D.y - 60 }); } }
       if (D.m === 'follow' && S.loc === 'farm') { const hb = inBld(S.x, S.y); if (hb >= 0 && inBld(gx, gy) !== hb) { gx = (S.x * 2 + BGEO[hb].inn[0]) / 3; gy = (S.y * 2 + BGEO[hb].inn[1]) / 3; } }   // inside with the hero
+      const inH = D.m === 'follow' && HOUSE && LV.HOUSES && (HOUSE.at(LV, S.x, S.y, S.fl || 1) || HOUSE.at(LV, D.x, D.y, D.fl || 1));
+      if (inH) { gx = S.x; gy = S.y; }   // in a house: straight to the hero (a spot beside him is often in a wall or a table), stopping short
       { const w = via(S, D.x, D.y, gx, gy, D.fl, S.fl); if (w[0] !== gx || w[1] !== gy) { gx = w[0]; gy = w[1]; spd = K.DOG.run; } }   // round the walls, through the door
       const dx = gx - D.x, dy = gy - D.y, d = Math.hypot(dx, dy);
-      const want = D.m === 'follow' ? Math.min(spd, Math.max(0, d - 20) * 4) : spd;
+      const want = D.m === 'follow' ? Math.min(spd, Math.max(0, d - (inH && gx === S.x && gy === S.y ? 75 : 20)) * 4) : spd;
       const tvx = d > 1 ? dx / d * want : 0, tvy = d > 1 ? dy / d * want : 0;
       D.vx += (tvx - D.vx) * Math.min(1, 10 * DT); D.vy += (tvy - D.vy) * Math.min(1, 10 * DT);
       D.x += D.vx * DT; D.y += D.vy * DT; D.dist += Math.hypot(D.vx, D.vy) * DT; collide(D, 18, 1); clampW(D); if (HOUSE && LV.HOUSES) HOUSE.track(LV, D);
-      if (Math.abs(D.vx) > 20) D.face = Math.sign(D.vx); }
+      if (Math.abs(D.vx) > 20) D.face = Math.sign(D.vx);
+      // stuck (furniture, a doorway jam): far from the hero and not getting anywhere for 2 s → hops to a free spot just behind him
+      const far = Math.hypot(D.x - S.x, D.y - S.y) > 180 || (D.fl || 1) !== (S.fl || 1);
+      D.stk = far && Math.hypot(D.x - (D.sx0 ?? D.x), D.y - (D.sy0 ?? D.y)) < 40 ? (D.stk || 0) + DT : 0; if (!D.stk) { D.sx0 = D.x; D.sy0 = D.y; }
+      if (D.stk > 2) { for (const [ox, oy] of [[-S.faceX * 60, 20], [S.faceX * 60, 20], [0, 50], [0, -40]]) { const nx = S.x + ox, ny = S.y + oy;
+          if (!wallBetween(S, S.x, S.y, nx, ny, S.fl) && !(HOUSE && LV.HOUSES && !HOUSE.pass(LV, S.x, S.y, nx, ny, S.fl || 1, 0.25, 1))) { Object.assign(D, { x: nx, y: ny, vx: 0, vy: 0, fl: S.fl || 1, lift: S.lift || 0, stair: 0 }); break; } }
+        D.stk = 0; D.sx0 = D.x; D.sy0 = D.y; } }
     // ---- camera: follow with look-ahead, clamped to the world ----
     if (S.place) S.ctx = null;   // no context buttons while placing a building
     const fx = S.place ? (S.x + S.place.x * 2) / 3 : S.x, fy = S.place ? (S.y + S.place.y * 2) / 3 - 80 : S.y - (S.lift || 0);   // placing: look at the ghost

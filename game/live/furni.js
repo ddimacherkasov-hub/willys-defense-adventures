@@ -137,6 +137,8 @@ void main(){ vec2 uv = v_uv, p = uv * u_sz; float d2 = length(uv - 0.5);
 
   /* draw one piece. X: { prog(name, fs), draw(P, U, O, a, b), S2(p, q, z) → screen, vp, vq (faces the camera sees), sc (screen px per plan
      cell, x), al } ; piece: { p0, p1, q0, q1, bk ('q-' | 'q+' | 'p-' | 'p+': its back wall), D (model), seed }, z = floor height */
+  // how tall a piece stands (px), for the cutaway
+  const height = (pc) => Math.max(0, ...pc.D.parts(1.5, 1, pc.seed || 0).map((pt) => pt.b ? pt.b[5] : pt.cy[4]));
   function draw(X, pc, z) { const D = pc.D, P = X.prog('hfu', FS.hfu), bk = pc.bk || 'q-', al = X.al ?? 1;
     const W = bk[0] === 'q' ? pc.p1 - pc.p0 : pc.q1 - pc.q0, Dp = bk[0] === 'q' ? pc.q1 - pc.q0 : pc.p1 - pc.p0;
     // local (u, v) → plan (p, q): a rotation of the frame, so the back is always v = 0
@@ -172,6 +174,6 @@ void main(){ vec2 uv = v_uv, p = uv * u_sz; float d2 = length(uv - 0.5);
       X.draw(P, Object.assign({}, U0, { u_col: pt.c, u_a: a, u_mat: pt.m === M.metal && !pt.band ? M.metal : pt.m, u_shade: 1.06, u_sz: [rx * 2, ry * 2], u_ell: 1, u_top: 1, u_hole: hole, u_glow: pt.glow || 0, u_seed: sd }), [c1[0] - rx, c1[1] - ry], [rx * 2, 0], [0, ry * 2]);
       if (pt.glow && X.glow) X.glow(c1[0], c1[1], 60, [1, 0.85, 0.5], 0.3, 2); } }
 
-  const FURNI = { FURN, ROOMK, M, draw, FS };
+  const FURNI = { FURN, ROOMK, M, draw, height, FS };
   root.FURNI = FURNI; if (typeof module !== 'undefined') module.exports = FURNI;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -39,10 +39,10 @@ void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u
      wide beam on the ground from the hero to where he looks or aims (soft edges, fading with distance); round the hero only
      a faint pool, so he stays sharp and in his own colours. The beam also warms the ground a little. */
   const NIGHTFS = `
-uniform vec2 u_hero, u_dir; uniform float u_len, u_tan, u_dark, u_pool; uniform vec3 u_col, u_warm;
+uniform vec2 u_hero, u_dir; uniform float u_len, u_cut, u_tan, u_dark, u_pool; uniform vec3 u_col, u_warm;
 void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x * u_dir.y - d.y * u_dir.x);
   float wid = 34.0 + along * u_tan, edge = smoothstep(wid, wid * 0.62, perp) * step(0.0, along);
-  float reach = smoothstep(u_len, u_len * 0.45, along) * smoothstep(-20.0, 60.0, along);
+  float reach = smoothstep(u_len, u_len * 0.45, along) * smoothstep(-20.0, 60.0, along) * smoothstep(u_cut, u_cut - 70.0, along);   // u_cut: a wall in the way
   float beam = edge * reach * (0.78 + 0.22 * (vnoise(v_px / 90.0)));   // a touch uneven, like a real torch
   float pool = u_pool * smoothstep(170.0, 40.0, length(d * vec2(1.0, 1.6)));
   float light = clamp(max(beam, pool), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
@@ -658,9 +658,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const FNF = SIM.farmNightF ? SIM.farmNightF(ST) : 0, NF = Math.max(SIM.nightF ? SIM.nightF(ST, GT) : 0, FNF);   /* the farm's own evening and night too (willy.md §13s) */
     if (NF > 0) { const dark = NF * NF * (3 - 2 * NF), warm = Math.min(1, NF * 2.2) * (1 - dark);
       if (warm > 0) L.rrect(0, 0, W, H, 0, [0.98, 0.52, 0.2], [0.85, 0.35, 0.18], 0.17 * warm);   // the dusk: warm, low light
-      if (dark > 0) { const hx = sx(ST.x), hy = sy(ST.y), mv = Math.hypot(ST.vx || 0, ST.vy || 0) > 60;
+      if (dark > 0) { const hx = sx(ST.x), hy = sy(ST.y) - (ST.lift || 0), mv = Math.hypot(ST.vx || 0, ST.vy || 0) > 60;   // the torch is in his hand, upstairs too
         const a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : mv ? Math.atan2(ST.vy, ST.vx) : (ST.faceX > 0 ? 0 : Math.PI);   // aim, else where he walks, else where he faces
-        G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: 1050, u_tan: Math.tan(0.5), u_dark: 0.72 * dark, u_pool: 0.62,
+        let blen = 1050; if (V.HOUSES && window.HOUSE) { const c = Math.cos(a), s = Math.sin(a), f = ST.fl || 1;   // the beam stops at a house wall (§13y)
+          for (let d = 24; d <= 1050; d += 24) if (HOUSE.blocked(V, ST.x + c * (d - 24), ST.y + s * (d - 24), ST.x + c * d, ST.y + s * d, f)) { blen = d + 40; break; } }
+        const inH = HME && HME.room >= 0; S.lampF = (S.lampF ?? 0) + ((inH ? 1 : 0) - (S.lampF ?? 0)) * Math.min(1, 0.06);   // indoors the lamps are on: a lighter, warmer night
+        if (S.lampF > 0.01) L.rrect(0, 0, W, H, 0, [1, 0.8, 0.5], [1, 0.72, 0.42], 0.07 * S.lampF * dark);
+        G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: 1050, u_cut: blen, u_tan: Math.tan(0.5), u_dark: 0.72 * dark * (1 - 0.55 * S.lampF), u_pool: 0.62,
           u_col: [0.025, 0.04, 0.11], u_warm: [1, 0.86, 0.6] });   // the night veil with the flashlight beam cut out (NIGHTFS)
         V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
           const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);

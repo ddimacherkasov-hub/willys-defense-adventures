@@ -44,3 +44,9 @@ for (const [name, id, zp, zf, hp, hf] of [['outside → the cottage bedroom', 'c
 // a wall stops bullets
 { const Hs = H.cottage45, S = mk(), z = S.z[0]; z.deadT = -1; put(S, Hs, 10.5, 7.5); const zp = Hs.W(10.5, 3.5); Object.assign(z, { x: zp[0], y: zp[1], fl: 1, m: 'idle', hp: 999 });
   for (let i = 0; i < 120 * 2; i++) { SIM.step(S, { fire: 1 }); z.m = 'idle'; [z.x, z.y] = zp; } ok(z.hp === 999, 'no shot goes through the wall to a zombie in the bedroom'); }
+
+// the dog keeps up in a house: the hero walks in and round the kitchen table, the dog is never left behind for long
+for (const id of ['cottage45', 'cottage180x'].filter((k) => H[k])) { const Hs = H[id], S = mk(); put(S, Hs, 4.5, 11); [S.dog.x, S.dog.y] = Hs.W(4.5, 12); S.dog.fl = 1;
+  let worst = 0; const path = [[4.5, 7.3, 4], [2.5, 6.5, 3], [1.5, 4.5, 3], [5.5, 4.5, 3], [3.5, 1.6, 3], [1.4, 2, 3], [1.4, 4.6, 3]];
+  for (const [p, q, sec] of path) { go(S, Hs, p, q, sec); for (let i = 0; i < 120 * 3; i++) SIM.step(S, {}); worst = Math.max(worst, Math.hypot(S.dog.x - S.x, S.dog.y - S.y)); }
+  ok(worst < 200, id + ': the dog keeps up round the kitchen (farthest after a stop ' + (worst | 0) + ')'); }

@@ -171,7 +171,8 @@
     return (nx[2] !== f ? db < 36 || inLine() : pass(V, x, y, nx[0], nx[1], f, 0.2, last ? 0 : 1)) ? [nx[0], nx[1]] : [N[bi][0], N[bi][1]]; }
   // after a step: which floor an actor is on (o.fl) and how high it is drawn (o.lift); on the stairs both follow the climb
   function track(V, o) { if (!V.HOUSES) return; const f = o.fl || 1, S = onStair(V, o.x, o.y, f);
-    if (S) { const { st } = S, a = st.ax === 'p' ? S.p : S.q, prog = Math.max(0, Math.min(1, (a - st.bot) * st.dir / st.n)); o.fl = prog >= 0.5 ? st.fb + 1 : st.fb; o.lift = (st.fb - 1) * FH + prog * FH; o.stair = 1; return; }
+    if (S) { const { st } = S, a = st.ax === 'p' ? S.p : S.q, prog = Math.max(0, Math.min(1, (a - st.bot) * st.dir / st.n)); o.fl = prog >= 0.85 ? st.fb + 1 : st.fb;   // the floor flips near the top: the whole flight stays in view while climbing
+      o.lift = (st.fb - 1) * FH + prog * FH; o.stair = 1; return; }
     o.stair = 0; if (f > 1 && !at(V, o.x, o.y, f)) o.fl = 1; o.lift = ((o.fl || 1) - 1) * FH; }
   // which house (and room) a ground point is in on floor f: { h, room, i, j } (room −1: on a wall or a doorway), or null
   function at(V, x, y, f = 1) { if (!V.HOUSES) return null; for (let h = 0; h < V.HOUSES.length; h++) { const Hs = V.HOUSES[h], F = Hs.floors[f - 1]; if (!F) continue;
@@ -187,9 +188,9 @@
       '#.xTTx#....c#',
       '#.....#.....#',
       '#OO######D###',
-      '#F..rr.vv.hh#',
+      '#...rr.vv.hh#',
       '#F..rr.CC..p#',
-      '#.a....ss.a.#',
+      '#F.a...ss.a.#',
       '#W##D###WW#W#'],
     twostorey: { floors: [
       [ '##W###W###W##',   // kitchen and dining room, living room with the stairs up along the back wall, bathroom
@@ -319,6 +320,18 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
       for (let k = 0; k <= st.n; k++) { const a = st.bot + st.dir * k, P0 = pt(a, z0 + FH * k / st.n), P1 = pt(a, z0 + FH * k / st.n + 90); flat([0.4, 0.27, 0.17], P1, [P1[0] + 6, P1[1]], P0); }
       const A0 = pt(st.bot, z0 + 90), A1 = pt(st.top, z0 + FH + 90); flat([0.36, 0.24, 0.15], A0, A1, [A0[0], A0[1] + 8]); } }
 
+  // the same stairs as y-sorted bits: each step keyed by its back edge (whoever stands on a step is drawn after it and before the
+  // steps in front of it), each rail segment by its middle
+  function stairBits(Hs, st, Y) { const K = st.n * 3, WD = [0.6, 0.43, 0.27], z0 = (st.fb - 1) * FH;
+    for (let k = 0; k < K; k++) { const a = st.bot + st.dir * st.n * k / K, b = st.bot + st.dir * st.n * (k + 1) / K, lo = Math.min(a, b), hi = Math.max(a, b);
+      const r = st.ax === 'p' ? { p0: lo, p1: hi, q0: st.q0 + 0.05, q1: st.q1 - 0.05 } : { q0: lo, q1: hi, p0: st.p0 + 0.05, p1: st.p1 - 0.05 };
+      const back = Math.min(...[[r.p0, r.q0], [r.p1, r.q0], [r.p0, r.q1], [r.p1, r.q1]].map(([p, q]) => Hs.W(p, q)[1]));
+      Y.push([back - 0.5, () => box(Hs, r, z0 + FH * k / K, z0 + FH * (k + 1) / K, shade(WD, 1.05), shade(WD, 0.72), shade(WD, 0.85))]); }
+    for (const rl of st.rail) { const c = st.ax === 'p' ? (rl.q0 + rl.q1) / 2 : (rl.p0 + rl.p1) / 2, gp = (a) => st.ax === 'p' ? [a, c] : [c, a], pt = (a, z) => S2(Hs, ...gp(a), z);
+      for (let k = 0; k <= st.n; k++) { const a = st.bot + st.dir * k, a1 = st.bot + st.dir * Math.min(st.n, k + 1), ym = (Hs.W(...gp(a))[1] + Hs.W(...gp(a1))[1]) / 2;
+        Y.push([ym + 0.2, () => { const P0 = pt(a, z0 + FH * k / st.n), P1 = pt(a, z0 + FH * k / st.n + 90); flat([0.4, 0.27, 0.17], P1, [P1[0] + 6, P1[1]], P0);
+          if (k < st.n) { const A0 = pt(a, z0 + FH * k / st.n + 90), A1 = pt(a1, z0 + FH * (k + 1) / st.n + 90); flat([0.36, 0.24, 0.15], A0, A1, [A0[0], A0[1] + 8]); } }]); } } }
+
   // a piece of furniture: a sprite from the farm houses when there is one (flipped to face into the room), else a stand-in
   function furn(Hs, F, p, z, al = 1) { const { L, G } = E;
     FURNI.draw({ prog: (n, fs) => G.program('h_' + n, fs), draw: (P, U, O, a, b) => quad(P, U, O, a, b), S2: (pp, qq, zz) => S2(Hs, pp, qq, zz), vp: Hs.vp, vq: Hs.vq,
@@ -330,15 +343,23 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
   function band(V, ST, e) { if (!V.HOUSES) return; E = e; const { L, Y, GT } = E, dt = Math.min(0.1, Math.max(0, GT - (ST8.t ?? GT))); ST8.t = GT;
     const hf = ST.fl || 1, me = at(V, ST.x, ST.y, hf) || (ST.stair ? at(V, ST.x, ST.y, Math.max(1, hf - 1)) : null);
     V.HOUSES.forEach((Hs, hi) => { if (E.sx(Hs.X1) < -150 || E.sx(Hs.X0) > E.W + 150 || E.sy(Hs.Y1) < -150 || E.sy(Hs.Y0) - Hs.floors.length * FH - RH > E.H + 150) return;
-      const s8 = ST8[hi] || (ST8[hi] = { roof: 1, hp: {}, door: {} }), inside = !!me && me.h === hi, ease = (v, to, k) => v + (to - v) * Math.min(1, dt * k);
+      const s8 = ST8[hi] || (ST8[hi] = { roof: 1, hp: {}, door: {}, fu: {} }), inside = !!me && me.h === hi, ease = (v, to, k) => v + (to - v) * Math.min(1, dt * k);
       const behind = !inside && ST.x > Hs.X0 - 40 && ST.x < Hs.X1 + 40 && ST.y < (Hs.Y0 + Hs.Y1) / 2 + 20 && ST.y > Hs.Y0 - 3 * FH;
       s8.roof = ease(s8.roof, inside ? 0 : behind ? 0.45 : 1, 7); const roofA = s8.roof;
       const kindAt = (F, i, j) => { const r = F.room[j] && F.room[j][i]; return r >= 0 ? F.rooms[r].kind : null; };
-      const cut = (F, y) => inside && F.f === hf && y > ST.y - 6;   // in front of the hero on his floor: cut down
-      const hOf = (key, y, F) => { const v = s8.hp[key] ?? F.wh, to = cut(F, y) ? Math.min(LOW, F.wh) : F.wh; return (s8.hp[key] = ease(v, to, 9)); };
+      /* the Sims cutaway, but only where it is needed: a wall piece (a door leaf, a tall piece of furniture) in front of the hero on his
+         floor drops (fades) only while it actually covers him on screen; side walls that hide nothing stay up */
+      const hX = E.sx(ST.x), hY = E.sy(ST.y) - (ST.lift || 0), HB = [hX - 48, hY - 165, hX + 48, hY + 10];
+      const hits = (pts) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        return x1 > HB[0] && x0 < HB[2] && y1 > HB[1] && y0 < HB[3]; };
+      const quadPts = (A, B, z, h) => [S2(Hs, ...A, z), S2(Hs, ...B, z), S2(Hs, ...A, z + h), S2(Hs, ...B, z + h)];
+      const cut = (F, y, pts) => inside && F.f === hf && y > ST.y - 6 && hits(pts);
+      const hOf = (key, F, c) => { const v = s8.hp[key] ?? F.wh, to = c ? Math.min(LOW, F.wh) : F.wh; return (s8.hp[key] = ease(v, to, 9)); };
       const CAP = [0.32, 0.27, 0.24], vis = (o) => o === 'p' ? Hs.vq : Hs.vp, FRONT = (F, i, j, o) => vis(o) !== 0 && (o === 'p' ? F.at(i, j + vis(o)) : F.at(i + vis(o), j)) === ' ';
       Hs.floors.forEach((F) => { const z = F.z, mode = !inside ? 'out' : F.f < hf ? 'out' : F.f === hf ? 'in' : 'none';
         if (mode === 'none' || (!inside && F.attic)) return;
+        // a floor below the hero's (seen from upstairs): under everything, so its walls never cover anyone up here
+        const KY = inside && F.f < hf ? (k) => Hs.Y0 - 6 + (k - Hs.Y0) / (Hs.Y1 - Hs.Y0 + 400) : (k) => k;
         if (mode === 'in' && F.f > 1) Y.push([Hs.Y0 - 1, () => slab(Hs, F, z)]);   // an upper floor: its slab under everything on it
         // walls: one piece per cell; outside only the walls that face the street
         for (const r of F.runs) { const along = r.o === 'p';
@@ -346,8 +367,8 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
             if (mode === 'out' && !ext) continue;
             const vs = vis(r.o), ve = vis(along ? 'q' : 'p');   // the face the camera sees, and which end of the run it sees
             const a0 = Math.max(along ? r.r.p0 : r.r.q0, k), a1 = Math.min(along ? r.r.p1 : r.r.q1, k + 1), c = along ? r.j + 0.5 : r.i + 0.5, fc = c + (vs || 1) * TW / 2, bc = c - (vs || 1) * TW / 2;
-            const g = (a, cc) => along ? [a, cc] : [cc, a], gy = Math.max(Hs.W(...g(a0, fc))[1], Hs.W(...g(a1, fc))[1]), key = gy + 0.3;
-            const kk = 'f' + F.f + r.o + i + '_' + j, h = mode === 'out' ? F.wh : hOf(kk, gy, F), win = F.at(i, j) === 'W', kd = kindAt(F, along ? i : i + (vs || 1), along ? j + (vs || 1) : j);
+            const g = (a, cc) => along ? [a, cc] : [cc, a], gy = Math.max(Hs.W(...g(a0, fc))[1], Hs.W(...g(a1, fc))[1]), key = KY(gy + 0.3);
+            const kk = 'f' + F.f + r.o + i + '_' + j, h = mode === 'out' ? F.wh : hOf(kk, F, cut(F, gy, quadPts(g(a0, fc), g(a1, fc), z, F.wh))), win = F.at(i, j) === 'W', kd = kindAt(F, along ? i : i + (vs || 1), along ? j + (vs || 1) : j);
             const mat = kd && !ext ? 1 : Hs.ext === 'brick' ? 2 : 0, tint = kd && !ext ? PAPER[kd] : Hs.tint, sh = along ? 0.88 : 1;
             const endA = ve > 0 && k === (along ? r.i1 : r.j1) ? a1 : ve < 0 && k === (along ? r.i0 : r.j0) ? a0 : null;
             Y.push([key, () => { if (vs) face(Hs, g(a0, fc), g(a1, fc), z, h, { u_mat: mat, u_tint: tint, u_off: a0 * CELL, u_len: (a1 - a0) * CELL, u_win: win ? 1 : 0, u_full: F.wh, u_shade: sh });
@@ -355,21 +376,33 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
               flat(CAP, S2(Hs, ...g(a0, bc), z + h), S2(Hs, ...g(a1, bc), z + h), S2(Hs, ...g(a0, fc), z + h)); }]); } }
         // the trim between storeys, outside
         if (F.f > 1 && mode === 'out') { const lo = 0.5 - TW / 2, qf = Hs.vq >= 0 ? Hs.NJ - 0.5 + TW / 2 : lo, pf = Hs.vp >= 0 ? Hs.NI - 0.5 + TW / 2 : lo, pa = Hs.NI - 0.5 + TW / 2, qa = Hs.NJ - 0.5 + TW / 2;
-          Y.push([Hs.Y1 + 0.4, () => { if (Hs.vq) flat(Hs.trim, S2(Hs, lo, qf, z), S2(Hs, pa, qf, z), S2(Hs, lo, qf, z - 14)); if (Hs.vp) flat(shade(Hs.trim, 0.85), S2(Hs, pf, lo, z), S2(Hs, pf, qa, z), S2(Hs, pf, lo, z - 14)); }]); }
-        // doors: the leaf swings open while someone on this floor is near (the hero, the dog, a zombie)
+          Y.push([KY(Hs.Y1 + 0.4), () => { if (Hs.vq) flat(Hs.trim, S2(Hs, lo, qf, z), S2(Hs, pa, qf, z), S2(Hs, lo, qf, z - 14)); if (Hs.vp) flat(shade(Hs.trim, 0.85), S2(Hs, pf, lo, z), S2(Hs, pf, qa, z), S2(Hs, pf, lo, z - 14)); }]); }
+        /* doorways: a lintel over every one (so a doorway reads as a doorway, not a gap in the wall), and a door leaf, a slab with some
+           thickness hinged at one side of the opening, that swings away from the camera (into the room behind the wall) while
+           someone on this floor is near: it never hangs across whoever walks through */
         const who = [[ST.x, ST.y, hf], ...(ST.dog ? [[ST.dog.x, ST.dog.y, ST.dog.fl || 1]] : []), ...ST.z.filter((q) => q.deadT < 0).map((q) => [q.x, q.y, q.fl || 1])];
-        F.doors.forEach((d, di) => { const seen = d.out !== 0 && d.out === vis(d.o); if (!d.leaf || (mode === 'out' && !seen)) return; const [dx, dy] = Hs.W(...d.c), kk = 'f' + F.f + 'd' + di;
-          const nearby = who.some(([x, y, f]) => f === F.f && Math.hypot(x - dx, y - dy) < 125), a = s8.door[kk] = ease(s8.door[kk] || 0, nearby ? 1 : 0, 6);
-          const L0 = 2 - TW, hng = d.o === 'p' ? [d.i - 0.5 + TW / 2, d.j + 0.5] : [d.i + 0.5, d.j - 0.5 + TW / 2], ang = a * Math.PI / 2 * 0.95;
-          const inw = -(d.out || 1), dirv = d.o === 'p' ? [Math.cos(ang), inw * Math.sin(ang)] : [inw * Math.sin(ang), Math.cos(ang)], end = [hng[0] + dirv[0] * L0, hng[1] + dirv[1] * L0];
-          const hh = F.wh * 0.88 * (cut(F, dy) ? LOW / F.wh : 1);
-          Y.push([dy + 0.2, () => { if (seen && !cut(F, dy)) { const jo = d.out * TW / 2, jamb = d.o === 'p' ? [[d.i - 0.5, d.j + 0.5 + jo], [d.i + 1.5, d.j + 0.5 + jo]] : [[d.i + 0.5 + jo, d.j - 0.5], [d.i + 0.5 + jo, d.j + 1.5]];
-                face(Hs, jamb[0], jamb[1], z + F.wh * 0.88, 12, { u_mat: 4, u_tint: Hs.trim });   // the lintel over the doorway
-                const lp = S2(Hs, ...jamb[1], z + F.wh * 0.8); L.glow(lp[0], lp[1], 90, [1, 0.8, 0.45], 0.35, 3); L.solid(lp[0] - 5, lp[1] - 8, 10, 14, [1, 0.92, 0.7]); }   // the porch lamp
-              face(Hs, hng, end, z, hh, { u_mat: 3, u_tint: [0.55, 0.36, 0.22] }); }]); });
-        // stairs and furniture
-        if (mode === 'in') { for (const st of F.stairs) Y.push([frontY(Hs, st) - 1, () => stairs(Hs, st)]);
-          for (const p of F.furn) if (!p.flat) Y.push([frontY(Hs, p) - 2, () => furn(Hs, F, p, z)]); } });
+        F.doors.forEach((d, di) => { const seen = d.out !== 0 && d.out === vis(d.o); if (mode === 'out' && !seen) return;
+          const along = d.o === 'p', line = along ? d.j + 0.5 : d.i + 0.5, s0 = along ? d.i : d.j, s1 = s0 + d.n, P = (a, cc) => along ? [a, cc] : [cc, a];
+          const vs = vis(d.o) || 1, far = -vs, fc = line + vs * TW / 2, bc = line - vs * TW / 2, [dx, dy] = Hs.W(...d.c), kk = 'f' + F.f + 'd' + di;
+          const gy = Math.max(Hs.W(...P(s0, fc))[1], Hs.W(...P(s1, fc))[1]), c = mode === 'in' && cut(F, gy, quadPts(P(s0, fc), P(s1, fc), z, F.wh)), lh = hOf(kk + 'l', F, c);
+          const zl = z + F.wh * 0.86;
+          if (lh > F.wh * 0.9) Y.push([KY(gy + 0.3), () => { face(Hs, P(s0, fc), P(s1, fc), zl, z + lh - zl, { u_mat: 4, u_tint: shade(Hs.trim, 0.92) });   // the lintel
+            flat(CAP, S2(Hs, ...P(s0, bc), z + lh), S2(Hs, ...P(s1, bc), z + lh), S2(Hs, ...P(s0, fc), z + lh));
+            if (seen && d.leaf) { const lp = S2(Hs, ...P(s1 + 0.25, fc + vs * 0.02), z + F.wh * 0.78); L.glow(lp[0], lp[1], 90, [1, 0.8, 0.45], 0.35, 3); L.solid(lp[0] - 5, lp[1] - 8, 10, 14, [1, 0.92, 0.7]); } }]);   // the porch lamp
+          if (!d.leaf) return;
+          const nearby = who.some(([x, y, f]) => f === F.f && Math.hypot(x - dx, y - dy) < 125), a = s8.door[kk] = ease(s8.door[kk] || 0, nearby ? 1 : 0, 6), ang = a * Math.PI / 2 * 0.92;
+          const Lf = d.n - 0.06, hng = P(s0 + 0.03, line), dir = along ? [Math.cos(ang), far * Math.sin(ang)] : [far * Math.sin(ang), Math.cos(ang)], end = [hng[0] + dir[0] * Lf, hng[1] + dir[1] * Lf];
+          const nrm = [-dir[1], dir[0]], tk = 0.07, side = (Hs.W(hng[0] + nrm[0], hng[1] + nrm[1])[1] > Hs.W(...hng)[1]) ? 1 : -1;   // the leaf's face toward the camera
+          const off = (p, k) => [p[0] + nrm[0] * side * k, p[1] + nrm[1] * side * k], hh = Math.min(F.wh * 0.84, hOf(kk, F, c) - 4), ky = Math.max(Hs.W(...off(hng, tk))[1], Hs.W(...off(end, tk))[1]);
+          Y.push([KY(ky + 0.1), () => { const A = off(hng, tk / 2), B = off(end, tk / 2), A2 = off(hng, -tk / 2), B2 = off(end, -tk / 2);
+            face(Hs, A, B, z, hh, { u_mat: 3, u_tint: [0.55, 0.36, 0.22], u_shade: 0.9 + 0.1 * Math.cos(ang) });
+            face(Hs, B, B2, z, hh, { u_mat: 4, u_tint: [0.36, 0.23, 0.14] });   // its edge
+            flat([0.42, 0.28, 0.17], S2(Hs, ...A2, z + hh), S2(Hs, ...B2, z + hh), S2(Hs, ...A, z + hh)); }]); });
+        // stairs (step by step, so whoever is on them stands on the right step) and furniture (tall pieces in front of the hero fade)
+        if (mode === 'in') { for (const st of F.stairs) stairBits(Hs, st, Y);
+          for (const p of F.furn) if (!p.flat) { const fy = frontY(Hs, p), ht = p.ht ?? (p.ht = FURNI.height(p)), kk = 'f' + F.f + 'u' + p.p0 + '_' + p.q0;
+            const cs = [[p.p0, p.q0], [p.p1, p.q0], [p.p0, p.q1], [p.p1, p.q1]], fade = inside && F.f === hf && ht > 50 && fy > ST.y + 4 && hits(cs.flatMap(([pp, qq]) => [S2(Hs, pp, qq, z), S2(Hs, pp, qq, z + ht)]));
+            const al = s8.fu[kk] = ease(s8.fu[kk] ?? 1, fade ? 0.32 : 1, 8); Y.push([fy - 2, () => furn(Hs, F, p, z, al)]); } } });
       // the roof: a gable over the top storey (the ridge along the longer side); fades out inside, see-through from behind
       if (roofA > 0.01) { const top = Hs.floors.filter((F) => !F.attic), F = top[top.length - 1], zr = F.z + F.wh, ov = 0.35, alongP = Hs.NI >= Hs.NJ;
         const p0 = 0.5 - TW / 2 - ov, p1 = Hs.NI - 0.5 + TW / 2 + ov, q0 = 0.5 - TW / 2 - ov, q1 = Hs.NJ - 0.5 + TW / 2 + ov, pm = (p0 + p1) / 2, qm = (q0 + q1) / 2, zt = zr + RH;
