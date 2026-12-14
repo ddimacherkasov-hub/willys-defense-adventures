@@ -9,7 +9,10 @@ const ref = process.argv[2] || 'origin/main';
 const repo = execSync('git rev-parse --show-toplevel', { cwd: __dirname }).toString().trim();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wda-main-'));
 execSync(`git archive ${ref} game/live | tar -x -C "${tmp}"`, { cwd: repo, stdio: ['ignore', 'ignore', 'inherit'] });
-const run = (p) => { delete require.cache[require.resolve(p)]; const SIM = require(p); const S = SIM.spawn(0);
+const G0 = new Set(Object.keys(globalThis));   // live modules park themselves on globalThis (GEAR, LOOT…): clear them between the two sims
+const run = (p) => { for (const k of Object.keys(globalThis)) if (!G0.has(k)) delete globalThis[k];
+  for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'live' + path.sep)) delete require.cache[k];
+  const SIM = require(p); const S = SIM.spawn(0);
   for (let i = 0; i < 120 * 40; i++) SIM.step(S, SIM.scriptInput(S.t, S));
   return JSON.stringify({ k: S.kills, hp: S.hp, bag: S.bag, med: S.med, food: S.food, coins: S.coins,
     loot: S.loot.map((l) => l.k + Math.round(l.x1) + ',' + Math.round(l.y1)).join(' ') }); };

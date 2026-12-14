@@ -45,3 +45,26 @@ ok(drops >= 3 && drops <= 40, 'funfair containers: ' + drops + ' items in 6 trip
 // survives death
 S.hp = 0; S.downT = S.t; for (let i = 0; i < 300; i++) SIM.step(S, {}); const N = SIM.respawn(S, 0);
 ok(N.gear.head && N.gear.shoes && N.stash.length === 1, 'gear, chest and pocket survive death');
+// gloves, pants and sets (willy.md §13af)
+ok(G.SLOTS.length === 7 && G.SLOTS.includes('gloves') && G.SLOTS.includes('pants'), '7 slots: gloves and pants added');
+const gl = G.roll(21, { tier: 2, slot: 'gloves' }), pa = G.roll(22, { tier: 2, slot: 'pants' });
+ok(G.pts(gl).accuracy > 0 && G.pts(pa).health > 0 && G.KINDS.gloves.some((k) => k.id === gl.kind) && G.KINDS.pants.some((k) => k.id === pa.kind), 'gloves give Accuracy, pants give Health');
+ok(G.SETS.length === 4 && G.SETS.every((q) => q.kinds.length === 6 && new Set(q.kinds.map(G.slotOfKind)).size === 6), '4 sets, 6 pieces each, one per slot');
+ok(Object.keys(G.KINDS).filter((sl) => sl !== 'weapon').every((sl) => G.KINDS[sl].every((k) => G.SETS.filter((q) => q.kinds.includes(k.id)).length === 1)), 'every non-weapon kind is in exactly one set');
+{ let w = 0; for (let i = 0; i < 800; i++) if (G.roll(i * 1.3 + 5, { tier: 2 }).slot === 'weapon') w++; ok(w > 800 * 0.18 && w < 800 * 0.32, 'drops: weapons stay about 1 in 4 (' + w + '/800)'); }
+const piece = (kind, seed) => { const it = G.roll(seed, { tier: 3, slot: G.slotOfKind(kind) }); it.kind = kind; return it; };
+const H = SIM.spawn(0); H.gear = { weapon: null, head: null, body: null, shoes: null, amulet: null };   // an old save: no gloves or pants keys
+const ag0 = SIM.stat(H, 'agility'); H.gear.head = piece('cap', 1); const ag1 = SIM.stat(H, 'agility'); H.gear.body = piece('hoodie', 2); const ag2 = SIM.stat(H, 'agility');
+ok(ag2 - ag1 - (G.pts(H.gear.body).agility || 0) === 6, 'Runner 2/6: +6 Agility on top of the items (' + ag0 + ' → ' + ag1 + ' → ' + ag2 + ')');
+H.gear.gloves = piece('fingerless', 3); H.gear.pants = piece('jeans', 4);
+ok(G.setCount(H.gear).runner === 4 && SIM.stat(H, 'evasion') >= 8, 'Runner 4/6: Evasion +8 (old save with new slots filled)');
+ok(!G.setFx(H.gear).dodgeRun, 'Runner 6 not yet on with 4 pieces');
+H.gear.shoes = piece('sneakers', 5); H.gear.amulet = piece('coin', 6); ok(G.setFx(H.gear).dodgeRun === 1.3, 'Runner 6/6: speed after a dodge');
+const Sd = SIM.spawn(0); for (const k of G.SETS.find((q) => q.id === 'soldier').kinds) Sd.gear[G.slotOfKind(k)] = piece(k, k.length);
+ok(SIM.gunOf(Sd).mag === 15, 'Soldier 6/6: the pistol holds 15 (' + SIM.gunOf(Sd).mag + ')');
+const Wk = SIM.spawn(0); for (const k of G.SETS.find((q) => q.id === 'worker').kinds) Wk.gear[G.slotOfKind(k)] = piece(k, k.length + 9);
+ok(G.setFx(Wk.gear).buildK === 1.25 && SIM.stat(Wk, 'leadership') >= 15, 'Worker 6/6: faster building, Leadership +15');
+const Bk = SIM.spawn(0); for (const k of G.SETS.find((q) => q.id === 'biker').kinds) Bk.gear[G.slotOfKind(k)] = piece(k, k.length + 3);
+{ const fx = G.setFx(Bk.gear); ok(fx.batDmg === 1.3 && fx.batKb === 1.5 && fx.batHeal === 2, 'Biker 6/6: bat damage, knockback, heal'); }
+{ let n = 0; for (let i = 0; i < 300; i++) if (G.SETS[1].kinds.includes(G.roll(i * 2.1 + 3, { tier: 2, minRar: 2, set: 'biker' }).kind)) n++; ok(n > 300 * 0.45 && n < 300 * 0.75, 'a Trucker drop is a Biker piece about half the time+ (' + n + '/300)'); }
+ok(G.BOSS_SET.trucker === 'biker' && G.BOSS_SET.bongo === 'soldier' && Object.keys(G.BOSS_SET).length === 6, 'all 6 bosses have a set');
