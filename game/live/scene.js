@@ -189,7 +189,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   const smooth = (P0) => { let P = P0; for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
       Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; } return P; };
   const GMASK = new Map();
-  const groundMask = (V) => { const mk = GMASK.get(V); if (mk && mk.k === V.pathsKey) return mk;   // the editor redraws a raid's paths (willy.md §13yc) const Wd = V.WORLD, K = 4, RM = 128, RD = 256, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K);
+  const groundMask = (V) => { const mk = GMASK.get(V); if (mk && mk.k === V.pathsKey) return mk;   // the editor redraws a raid's paths (willy.md §13yc)
+    const Wd = V.WORLD, K = 4, RM = 128, RD = 256, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K);
     const D = new Float32Array(w * h).fill(RM), E = new Float32Array(w * h).fill(RD), Sg = new Float32Array(w * h).fill(1);
     const run = (P, R, cb) => { for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + R - Wd.x0) / K));

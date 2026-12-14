@@ -1121,7 +1121,7 @@
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
         if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.brief = null; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
       else if (S.loc === 'farm' && S.clearT >= 0) for (const p of V.PLOTS) { if ((p.lv || 1) > S.baseLv) continue;
-        if (false && !S.built[p.id] && nearP(p.x, p.y, 170)) {   // (old: build by walking up to a fixed plot; now the BUILD menu, willy.md §13ud) const busy = (S.buildT || []).some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;   // one building at a time (willy.md §13k)
+        if (false && !S.built[p.id] && nearP(p.x, p.y, 170)) { /* (old: build by walking up to a fixed plot; now the BUILD menu, willy.md §13ud) */ const busy = (S.buildT || []).some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;   // one building at a time (willy.md §13k)
           S.ctx = { k: 'build', id: p.id, ok: canPay(S.store, p.cost) && !other, busy: busy ? 1 : 0, other: other ? 1 : 0 };
           if (act1 && !busy && S.ctx.ok) { pay(S.store, p.cost); S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: p.bt || 3 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); }
           else if (act1 && !busy) S.ev.push({ k: other ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); break; }
