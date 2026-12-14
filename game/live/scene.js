@@ -619,7 +619,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       quad([O[0], O[1] - 71], [wv[0], wv[1]], [0, 4], WOOD.rail, al); quad([side[0], side[1] - 71], [U[0] * 0.9, U[1] * 0.9], [0, 4], WOOD.rail, al); };
     /* a piece of furniture turned with its house (willy.md §13yb): its angle = its own facing (0, or 90 when flipped) + the house's turn;
        fu_<n>_r<angle> where drawn (90 / 270 / 315 mirror 0 / 180 / 135), else the plain sprite as before */
-    const furnSprite = (f, rot) => { if (!rot) return { n: f.n, flip: !!f.flip }; const a = ((f.flip ? 90 : 0) + rot) % 360, [b, m] = { 90: [0, 1], 270: [180, 1], 315: [135, 1] }[a] || [a, 0];
+    const furnSprite = (f, rot) => { if (!rot) return { n: f.n, flip: !!f.flip }; const a = ((f.flip ? 90 : 0) + rot) % 360, [b, m] = { 45: [135, 0], 135: [45, 0], 90: [0, 1], 270: [180, 1], 315: [45, 1] }[a] || [a, 0];   // the turnaround sheet's angles run a quarter turn from the house views: at 45 the bed lies along the back wall (side-on), at 135 it runs into the room (end-on)
       const n = b === 0 && !ASSETS[f.n + '_r0'] ? f.n : f.n + '_r' + b; return ASSETS[n] ? { n, flip: !!m } : { n: f.n, flip: !!f.flip }; };
     // walk-in buildings (willy.md §13p): the outside view with a door that swings open; inside, the roof and front walls fade
     if (V.BLDS) V.BLDS.forEach((g, bi) => { if (!on(g.x, g.y - 250, 900)) return;

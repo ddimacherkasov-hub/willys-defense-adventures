@@ -86,7 +86,9 @@
     DECOR.push([n, x, y, { crate: 0.32, bucket: 0.2, feed_sack: 0.25 }[n], i % 2]); });
   // standing decor blocks the way like rocks and trees (willy.md: crates, buckets, sacks, lamp posts, bushes)
   const BLOCK = { crate: 40, bucket: 24, feed_sack: 28, lamp_post: 14, bush: 42, bush2: 44 };
-  DECOR.forEach(([n, x, y], di) => { if (BLOCK[n]) SOLIDS.push({ x, y: y - 8, r: BLOCK[n], di }); });   // di: a CLEAR-ed decor stops blocking
+  const RAILS = { fence: 66, fence2: 66 };   // a fence prop is a long thin wall, not a round thing (fence_broken: a gap you walk through)
+  const decSolid = (n, x, y, di) => RAILS[n] ? { rect: 1, x0: x - RAILS[n], x1: x + RAILS[n], y0: y - 24, y1: y - 6, di } : BLOCK[n] ? { x, y: y - 8, r: BLOCK[n], di } : null;
+  DECOR.forEach(([n, x, y], di) => { const q = decSolid(n, x, y, di); if (q) SOLIDS.push(q); });   // di: a CLEAR-ed decor stops blocking
   const JUNK = ['j_can', 'j_can2', 'j_plank', 'j_planks', 'j_wrench', 'j_fork', 'j_straw', 'j_feather', 'j_shoe', 'j_scrap', 'j_tyre', 'j_bag'];
   for (let i = 0; i < 160; i++) DECOR.push([JUNK[Math.floor(h1(i * 5 + 0.1) * JUNK.length)], 200 + h1(i * 5 + 1) * 3800, 300 + h1(i * 5 + 2) * 2300, 0.16 + 0.08 * h1(i * 5 + 3), h1(i * 5 + 4) > 0.5 ? 1 : 0, 1]);
   const TUFTS = []; for (let i = 0; i < 0; i++) TUFTS.push([150 + h1(i * 3 + 1) * 3900, 250 + h1(i * 3 + 2) * 2350, Math.floor(h1(i * 3 + 3) * 3), 50 + 40 * h1(i + 0.3)]);
@@ -115,7 +117,7 @@
     let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); into.push({ poly: P, gen: 1 }); };
   const regenRaid = (V, into) => { for (const s of [...V.BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...V.TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
       ...V.ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * (s || 1) })), ...V.TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * (s || 1) })),
-      ...V.DECOR.filter((e) => e[0] && !e[5] && BLOCK[e[0]]).map(([n, x, y]) => ({ x, y: y - 8, r: BLOCK[n] }))]) { s.gen = 1; into.push(s); } };
+      ...V.DECOR.filter((e) => e[0] && !e[5]).map(([n, x, y]) => decSolid(n, x, y)).filter(Boolean)]) { s.gen = 1; into.push(s); } };
   /* the base fence (willy.md §13m): sections on the north, east and south sides of x 40…1800, y 300…1640, two open gaps */
   const FENCE = (() => { const out = [], run = (ax, ay, bx, by, n) => { for (let i = 0; i < n; i++) out.push({ a: [ax + (bx - ax) * i / n, ay + (by - ay) * i / n], b: [ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n] }); };
     const ex = (y) => 1800 + 300 * (y - 300) / (1640 - 300);   // the east side leans out to the south-east (a straight vertical line reads as a pole)
@@ -141,6 +143,7 @@
      sticks out from the wall it stands against). A building lists [sprite, wall, u, search type, solid r (raw px), gap]: wall 'L' or 'R'
      = the left / right back wall, u = where along it (0 at the back corner B, 1 at L or R), the piece's back touches the wall (plus gap);
      wall 'C' = free standing at [a, b]: a of the way along the right wall and b along the left wall, from B. */
+  const FMINW = { fu_bed: 120, fu_stove: 80, fu_bookshelf: 80, fu_table: 95, fu_chair: 40, fu_cupboard: 85, fu_wardrobe: 85 };   // plan art px: the narrowest a piece is drawn in a turned view
   const FU = { fu_stove: [95, 60], fu_bookshelf: [105, 42], fu_cupboard: [120, 48], fu_wardrobe: [105, 48], fu_bed: [250, 105], fu_table: [140, 0], fu_chair: [52, 0],
     fu_rug: [160, 0], fu_workbench: [175, 62], fu_toolcab: [88, 44], fu_wallshelf: [125, 40], fu_barrel: [68, 58], fu_crates: [82, 70], fu_tyres: [92, 76], fu_nests: [140, 48], fu_potting: [148, 58] };
   const BLD_ART = {   // ext corners from tools/bld_cut.py (B = the fitted cutaway's back corner); hinge: the door leaf's hinge side
@@ -182,8 +185,12 @@
   const furnAt = (A, w, [n, wall, u, ty, r, gap = 6], map = (p) => p, G = A) => { const [fw, fd] = FU[n] || [80, 40], s = G.s, B = G.B;   // sizes at the plan's scale: a turned view drawn bigger keeps the furniture life-size   // G: the art its place is measured in (a turned view: its plan's)
     const unit = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy); return [dx / d, dy / d]; };
     let p; if (wall === 'C' || wall === 'CL') p = [B[0] + (G.R[0] - B[0]) * u[0] + (G.L[0] - B[0]) * u[1], B[1] + (G.R[1] - B[1]) * u[0] + (G.L[1] - B[1]) * u[1]];   // u = [along the right wall, along the left wall]
-    else { const end = wall === 'L' ? G.L : G.R, inward = unit(end, G.F), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d]; }   // its back against the wall
-    const q = w(map(p)); return { n, x: q[0], y: q[1], w: fw * s, flip: wall === 'L' || wall === 'CL' ? 1 : 0, ty, r: r * s }; };
+    let C;   // its footprint's corners in the plan art: a turned view draws it as wide as that footprint looks from there
+    if (wall === 'C' || wall === 'CL') { const a1 = unit(B, G.R), a2 = unit(B, G.L), h1 = fw / 2, h2 = (fd || fw * 0.6) / 2; C = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [p[0] + a1[0] * h1 * i + a2[0] * h2 * j, p[1] + a1[1] * h1 * i + a2[1] * h2 * j]); }
+    else { const end = wall === 'L' ? G.L : G.R, inward = unit(end, G.F), al = unit(B, end), on = lerp2(B, end, u), d = fd + gap; p = [on[0] + inward[0] * d, on[1] + inward[1] * d];   // its back against the wall
+      C = [gap, d].flatMap((k) => [-1, 1].map((sg) => [on[0] + inward[0] * k + al[0] * fw / 2 * sg, on[1] + inward[1] * k + al[1] * fw / 2 * sg])); }
+    const q = w(map(p)), xs = C.map((c) => w(map(c))[0]), ww = A === G ? fw * s : Math.max(Math.max(...xs) - Math.min(...xs), (FMINW[n] || 0) * s);   // seen end-on it is narrower, but never a toy
+    return { n, x: q[0], y: q[1], w: ww, flip: wall === 'L' || wall === 'CL' ? 1 : 0, ty, r: r * s }; };
   /* turned buildings (willy.md §13yb): five views, 0 / 45 / 90 / 135 / 315 (the door never faces away); 90 and 315 mirror 0 and 135.
      A point of the plan is (a along the door wall L→F, b from it to the back); bil / unbil map it to and from a view's art px */
   const VIEWS = [0, 45, 90, 135, 315];
@@ -321,7 +328,7 @@
   const regenFarm = (V, into) => { const push = (s) => { s.gen = 1; into.push(s); };
     V.BALES.forEach(([x, y]) => push({ x, y: y - 10, r: 52 })); V.TRACTOR.forEach(([x, y]) => push({ x, y: y - 10, r: 90 }));
     V.ROCKS.forEach(([x, y, s]) => push({ x, y: y - 10, r: 56 * (s || 1) })); V.TREES.forEach(([x, y, s]) => push({ x, y: y - 6, r: 30 * (s || 1) }));
-    push({ poly: STOREH.poly }); V.DECOR.forEach(([n, x, y, , , flat], di) => { if (n && BLOCK[n] && !flat) push({ x, y: y - 8, r: BLOCK[n], di }); });
+    push({ poly: STOREH.poly }); V.DECOR.forEach(([n, x, y, , , flat], di) => { const q = n && !flat && decSolid(n, x, y, di); if (q) push(q); });
     { const [x, y] = WATER_TOWER; push({ poly: [[x - 200, y - 101], [x, y + 12], [x + 200, y - 101], [x, y - 210]] }); }
     const tmp = []; BGEO.filter((g) => !g.dyn).forEach((g) => geoSolids(g, 0, tmp)); tmp.forEach(push); if (V.TRUCK) truckSolid(V, into); };
   const rebuildStatic = () => { for (let i = BGEO.length - 1; i >= 0; i--) if (!BGEO[i].dyn) BGEO.splice(i, 1);
