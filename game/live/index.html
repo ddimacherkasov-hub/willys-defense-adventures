@@ -18,6 +18,11 @@ canvas{display:block;width:min(100vw,calc(100vh*var(--ar)));height:auto;aspect-r
 #hint{pointer-events:none;position:absolute;left:0;right:0;bottom:3vh;text-align:center;font:600 18px -apple-system,sans-serif;color:#fff;text-shadow:0 2px 6px #000;transition:opacity .4s}
 #dev{position:absolute;left:10px;bottom:8px;font:12px ui-monospace,Menlo,monospace;color:#fff;background:#0008;padding:5px 8px;border-radius:6px;opacity:.55;white-space:pre}
 #dev:hover{opacity:1}
+#controls{position:absolute;left:3%;top:50%;transform:translateY(-50%);width:min(24vw,250px);box-sizing:border-box;padding:1.6vw;background:#231a12ed;border:2px solid #ba9159;border-radius:15px;color:#fff2cf;font:600 clamp(11px,1.65vw,17px) system-ui}
+#controls b{color:#ffe27a;letter-spacing:.06em}
+#controls output{float:right;color:#ffd280;font-variant-numeric:tabular-nums}
+#controls label{display:block;margin-top:1.6vh}
+#controls input{display:block;width:100%;height:clamp(24px,8vh,40px);margin:0;accent-color:#ecad4a}
 #flash{position:absolute;right:12px;bottom:10px;font:600 13px -apple-system,sans-serif;color:#9f9;background:#000a;padding:4px 10px;border-radius:6px;opacity:0;transition:opacity .6s}
 </style>
 </head><body><canvas id="c"></canvas>
@@ -43,6 +48,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const VW = (SIM.VIEW || {}).W || 1920, VH = (SIM.VIEW || {}).H || 1080;             // view size and aspect come from the sim
   document.documentElement.style.setProperty('--ar', VW / VH); if (SIM.HINT) document.getElementById('hint').textContent = SIM.HINT;
   await load('textures.js');
+  await load('ambience.js');
   G.init(document.getElementById('c'), VW, VH);
   LIB.eco = q.get('quality') === 'eco';
   let contextLost = false, checkpoint = () => {};
@@ -145,6 +151,31 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       flash.style.opacity = 1; setTimeout(() => (flash.style.opacity = 0), 1200); } } catch (e) {}
   /* progress on the phone (willy.md §10): the whole play state in localStorage, saved every few seconds and when the app is hidden */
   const SAVE_KEY = 'wda.save.v1';
+  const panel = document.createElement('aside');
+  panel.id = 'controls';
+  panel.hidden = true;
+  panel.innerHTML = '<b>' + T('hud_controls') + '</b>';
+  document.body.appendChild(panel);
+  SCENE.controls = {};
+  for (const [key, min, initial] of [['size', 75, 90], ['alpha', 55, 85]]) {
+    const label = document.createElement('label'), slider = document.createElement('input');
+    const value = document.createElement('output'), prefKey = 'wda.hud.' + key;
+    slider.type = 'range'; slider.min = min; slider.max = 100; slider.step = 5;
+    slider.value = localStorage.getItem(prefKey) || initial;
+    const update = () => {
+      SCENE.controls[key] = Number(slider.value) / 100;
+      value.textContent = slider.value + '%';
+    };
+    update();
+    slider.addEventListener('input', () => {
+      update();
+      try { localStorage.setItem(prefKey, slider.value); } catch {}
+    });
+    label.append(value, T('hud_' + key), slider);
+    panel.appendChild(label);
+  }
+  panel.addEventListener('pointerdown', e => e.stopPropagation());
+  panel.addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); });
   const loadSave = () => { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     return o && o.v === 1 && o.play ? Object.assign(SIM.create(o.play.loc), o.play, { ev: [], b: [], edit: null }) : null; } catch (e) { return null; } };
   const persist = () => { if (!play || LAB) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), play: Object.assign({}, play, { ev: [], b: [], edit: null, dev: 0 }) })); } catch (e) {} };
@@ -237,6 +268,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
       if (window.AUDIO) try { AUDIO.update(play); } catch (e) { if (!window.__audioErr) { window.__audioErr = e; console.error(e); } }
       if (now - lastPersist > 4000) { lastPersist = now; persist(); }
     } else SCENE.state = null;
+    panel.hidden = play?.menu !== 'pause';
     const loc = play?.loc || 'farm', next = play?.travel?.to;
     if (!art.ready(loc, next)) {
       persist();
@@ -268,7 +300,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
     }
     setTimeout(poll, 700);
   };
-  WATCH.push('textures.js');
+  WATCH.push('textures.js', 'ambience.js');
   poll();
 })().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="color:#f88;position:absolute;top:0;left:0;background:#000c;padding:12px;font:13px monospace;white-space:pre-wrap">' + e.stack + '</pre>');
   const f = ['scene.js', 'sim.js', 'lib.js', 'gl.js', 'assets.js', 'index.html'], st = {};               // keep polling: fixing the error reloads by itself

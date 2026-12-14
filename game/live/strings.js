@@ -2,6 +2,7 @@
 // Use T('key', { n: 5 }) in the scene; never write UI text directly in scene.js.
 window.STR = window.STR || {};
 STR.en = {
+  hud_size: 'Button size', hud_alpha: 'Opacity', hud_controls: 'CONTROLS',
   hint: 'Left thumb: move. Right thumb: hold FIRE. Keys: WASD move, Space fire, 1 medkit, 2 food, 3 reload, 4 swap gun/bat.',
   fire: 'FIRE',
   jammed: 'JAMMED!',

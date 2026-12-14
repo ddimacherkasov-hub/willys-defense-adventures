@@ -310,10 +310,16 @@ void main(){ vec2 uv = scr(v_px); vec2 d = u_dir / u_res; vec3 s = texture(u_src
   s += (texture(u_src, uv + d * 3.2308).rgb + texture(u_src, uv - d * 3.2308).rgb) * 0.0703; o = vec4(s, 1.0); }`;
   const FINAL = `
 uniform sampler2D u_src, u_bloom, u_bloom2; uniform vec2 u_bloomA; uniform float u_vig, u_warm, u_roll, u_dither;
+uniform sampler2D u_clouds; uniform vec3 u_sky, u_dayTint;
 void main(){ vec2 uv = scr(v_px); vec3 c = texture(u_src, uv).rgb;
   c += texture(u_bloom, uv).rgb * u_bloomA.x + texture(u_bloom2, uv).rgb * u_bloomA.y;
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   c += vec3(0.020, 0.010, -0.018) * (smoothstep(0.4, 1.0, l) * u_warm) + vec3(-0.012, 0.004, 0.016) * (smoothstep(0.5, 0.0, l) * u_warm);
+  if (u_sky.z > 0.0) {
+    float shade = texture(u_clouds, (v_px + u_sky.xy) / vec2(2770.0, 1700.0)).r;
+    vec3 light = u_dayTint + vec3(0.065, 0.049, 0.029) - vec3(0.19, 0.14, 0.065) * shade;
+    c *= mix(vec3(1.), light, u_sky.z);
+  }
   float mx = max(c.r, max(c.g, c.b));
   if (mx > 0.8 && u_roll > 0.0) { float k = (0.8 + (1.0 - exp(-(mx - 0.8) * 3.0)) * 0.19) / mx; c *= u_roll < 1.0 ? mix(1.0, k, u_roll) : k; }
   vec2 q = (v_px / u_res - 0.5) * vec2(1.0, 0.85);
@@ -512,7 +518,7 @@ void main(){ vec2 p = (v_uv - 0.5) * u_sz; vec2 q = abs(p) - (u_sz * 0.5 - u_r);
   // bloom (two radii) + final grade (warm highs, cool lows, hue-keeping roll-off, vignette, dither) → screen, then HUD-ready.
   // warm scales the warm-high/cool-low tint, roll the highlight roll-off (0 = none), dither 0/1. Pixel/flat/neon styles that
   // need exact palette colours: { bloom: [0, 0], warm: 0, roll: 0, dither: 0 }
-  L.finish = (t, { bloom = [0.22, 0.20], vignette = 0.92, warm = 1, roll = 1, dither = 1 } = {}) => {
+  L.finish = (t, { bloom = [0.22, 0.20], vignette = 0.92, warm = 1, roll = 1, dither = 1, sky } = {}) => {
     G.blend('none');
     if (L.eco) bloom = [0, 0];
     else {
@@ -521,6 +527,7 @@ void main(){ vec2 p = (v_uv - 0.5) * u_sz; vec2 q = abs(p) - (u_sz * 0.5 - u_r);
       G.bind(T.c1); G.full(P.copy, { u_src: T.b1 });
       G.bind(T.c2); G.full(P.blur, { u_src: T.c1, u_dir: [2, 0] }); G.bind(T.c1); G.full(P.blur, { u_src: T.c2, u_dir: [0, 2] });
     }
-    G.bind(null); G.full(P.final, { u_src: T.comp, u_bloom: T.b1, u_bloom2: T.c1, u_t: t, u_bloomA: bloom, u_vig: vignette, u_warm: warm, u_roll: roll, u_dither: dither });
+    G.bind(null); G.full(P.final, { u_src: T.comp, u_bloom: T.b1, u_bloom2: T.c1, u_t: t, u_bloomA: bloom, u_vig: vignette, u_warm: warm, u_roll: roll, u_dither: dither,
+      u_clouds: sky ? sky.clouds : T.comp, u_sky: sky ? sky.offset : [0, 0, 0], u_dayTint: sky ? sky.tint : [1, 1, 1] });
     G.blend(); };
 })();

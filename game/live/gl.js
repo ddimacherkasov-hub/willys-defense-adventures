@@ -123,6 +123,13 @@ vec2 scr(vec2 px){ return vec2(px.x / u_res.x, 1.0 - px.y / u_res.y); }   // scr
     else if (u.type === T.INT) gl.uniform1i(u.l, v);
   };
   G.draw = (P, U, xf, flip = [0, 0]) => {
+    // Visual size only. The simulation keeps the full original touch targets.
+    const button = G.control;
+    if (button && !cur) {
+      const s = button.scale;
+      xf = [xf[0] * s, xf[1] * s, 0, xf[3] * s, xf[4] * s, 0,
+        button.x + (xf[6] - button.x) * s, button.y + (xf[7] - button.y) * s, 1];
+    }
     const res = cur ? [cur.vw, cur.vh] : [G.W, G.H];
     // The vertex shader maps the unit square with this affine matrix. Reject
     // only quads entirely outside the current target, including rotated rigs.
@@ -131,7 +138,10 @@ vec2 scr(vec2 px){ return vec2(px.x / u_res.x, 1.0 - px.y / u_res.y); }   // scr
         y + Math.max(0, b) + Math.max(0, d) < -1 || y + Math.min(0, b) + Math.min(0, d) > res[1] + 1) return;
     gl.useProgram(P.p); unit = 0;
     setU(P, 'u_res', res); setU(P, 'u_xf', xf); setU(P, 'u_flip', flip);
-    for (const k in U) setU(P, k, U[k]);
+    for (const k in U) {
+      const fade = button && !cur && (k === 'u_alpha' || k === 'u_a' || k === 'u_amt');
+      setU(P, k, fade ? U[k] * button.alpha : U[k]);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };

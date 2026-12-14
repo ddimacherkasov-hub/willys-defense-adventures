@@ -211,10 +211,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (L.TRACE) L.joint(o.id, 'grip', hp); }
       if (L.TRACE) L.joint(o.id, 'sh' + s, P(A.at)); };
     const body = () => { lay(tor, [tor.at[0] + lean * 10, tor.at[1] + drop], lean * 0.5, false, o.u, 1 + 0.008 * br * idl);
-      const hd = R.head, ha = lean * 0.6 + idl * 0.02 * Math.sin(2 * Math.PI * tt / 4.1 + sd), hat = [hd.at[0] + lean * 25, hd.at[1] + drop - 0.6 * br * idl];
+      const step = 2 * Math.PI * ph;
+      const nod = run * Math.sin(2 * step - 0.7);
+      const hd = R.head, ha = lean * 0.6 + idl * 0.028 * Math.sin(2 * Math.PI * tt / 4.1 + sd) + nod * 0.018;
+      const hat = [hd.at[0] + lean * 25 + run * Math.sin(step) * 1.8, hd.at[1] + drop - 1.8 * br * idl + nod * 1.3];
       lay(hd, hat, ha, false, o.u); const cp = R.cap, rel = [cp.at[0] - hd.at[0], cp.at[1] - hd.at[1]], rc = rot2(rel, ha); lay(cp, [hat[0] + rc[0], hat[1] + rc[1]], ha, false, o.u);
       if (L.TRACE) { L.joint(o.id, 'head', P(hat)); L.joint(o.id, 'top', P([hat[0], 8 + drop])); } };   /* top: the crown of the cap (the doll's full height) */
-    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12, R.pack.at[1] + drop], lean * 0.5, false, o.u);
+    // Shoulder straps follow the torso, the bottom of the pack settles a little later.
+    const lag = Math.sin(ph * Math.PI * 2 - 0.75) * run;
+    const bounce = run * (Math.cos(ph * Math.PI * 4 - 0.95) - Math.cos(ph * Math.PI * 4)) * 4;
+    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12 + 2 * lag, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + lag * 0.04, false, o.u);
     if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([0, tor.at[1] + drop])); }
     if (R.pack.z === 'back') pk();
     const back = armOf(gunS).up > 0.5;   /* aimed away from the camera: the gun arm is beyond the body, drawn behind it */
@@ -226,13 +232,14 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const A = ASSETS.dog_anchor, h = 82, w = h * A.w / A.h, cut = 0.70, mid = 0.52, st = 1 - Math.min(1, run * 3);
     /* trotting: one bob per step; standing (willy.md §13ab): it breathes and pants (a quick small bounce), sways a little */
     const bob = 3 * Math.abs(Math.sin(ph)) * run + st * (0.9 * Math.abs(Math.sin((t || 0) * 11)) + 0.8 * Math.sin((t || 0) * 1.9)), sw = 0.42 * run;
+    const sniff = !bark && st * Math.max(0, Math.sin(t * 1.24 - 1.6)) ** 8;
     const m0 = (dx, dy, a) => M.of(M.t(x, y), M.s(face * (sq || 1), 1), M.t(dx, dy), M.r(a));
     const leg = (u0, u1, a, dark) => { const px = (u0 + u1) / 2 * w - w / 2;
       L.sprite('dog_anchor', 0, 0, { m: m0(px, -h * (1 - cut), a), w: (u1 - u0) * w, h: h * (1 - cut) + 2, src: [u0, cut - 0.02, u1, 1], pivot: [(u1 - u0) * w / 2, 2],
         u: dark ? { tint: [0.7, 0.7, 0.75, 0.3] } : {} }); };
     L.inked(() => {
       leg(0.0, mid, -sw * Math.sin(ph), false); leg(mid, 1.0, sw * Math.sin(ph), false);
-      L.sprite('dog_anchor', 0, 0, { m: m0(0, -h * (1 - cut) - bob + (bark ? -2 : 0), (bark ? -0.05 : 0.03 * Math.sin(2 * ph) * run + st * 0.015 * Math.sin((t || 0) * 0.8))), w, h: h * cut + 2, src: [0, 0, 1, cut + 0.02], pivot: [w / 2, h * cut], u: {} });
+      L.sprite('dog_anchor', 0, 0, { m: m0(0, -h * (1 - cut) - bob + (bark ? -2 : 0) + sniff * 1.2, (bark ? -0.05 : 0.03 * Math.sin(2 * ph) * run + st * 0.015 * Math.sin((t || 0) * 0.8) + sniff * 0.065)), w, h: h * cut + 2, src: [0, 0, 1, cut + 0.02], pivot: [w / 2, h * cut], u: {} });
     }, { r: 1.6, col: INK });
   }
 
@@ -358,6 +365,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     finally { S.bake = 0; S.state = ST; }
     if (J.i >= J.tiles.length) { G.canvasTex('bg_mm_farm', J.cv); FMB.sig = J.sig; FMB.ok = 1; FMB.job = null; } };
   S.render = (t) => {
+    G.control = null;
     if (!S.bake && S.state && (S.state.loc === 'farm' || !S.state.loc) && !S.state.edit && G.gl) farmBake(t);
     const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc; RT = GT;
     let shk = 0;
@@ -490,8 +498,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (o && o.wall) { const P = o.wall; let wy = null;   /* a slanted building: the wall line at the hero's x decides in front / behind (not one corner) */
         for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1]; if (ST.x >= Math.min(ax, bx) && ST.x <= Math.max(ax, bx)) wy = ay + (by - ay) * (ST.x - ax) / (bx - ax); }
         if (wy != null) { const front = ST.y >= wy - 4; if (front) key = Math.min(y, ST.y - 1); hid = !front && ST.y > wy - h * 0.95; } else hid = false; }
+      if (!L.eco && !S.bake && !ST.edit && /^(sunflowers|bush2?|t_grass|t_flowers|t_drygrass|t_dandelion)$/.test(n)) {
+        const phase = GT * 1.9 - x * 0.008 + y * 0.003;
+        o = { ...o, pad: 0.035, u: { ...o?.u, sway: [0.012 + 0.005 * Math.sin(phase * 0.39), 3, phase, 1] } };
+      }
       if (hid) o = Object.assign({}, o, { u: Object.assign({}, (o || {}).u, { alpha: 0.55 }) });
-      Y.push([key, () => base(n, x, y, h, o)]); };
+      Y.push([key, () => {
+        base(n, x, y, h, o);
+        if (!S.bake && !L.eco && !ST.edit && !hid && window.AMBIENCE &&
+            (n === 'sunflowers' || n === 'p_pipes' || n === 'p_vending' || n === 'ferris_wheel')) {
+          AMBIENCE.landmark(n, sx(x), sy(y), w, h, o?.flip, GT, FARM ? SIM.farmNightF(ST) : DARK, x * 0.13);
+        }
+      }]); };
     /* the pickup sprite (farm truck, raid cars until they get own art): a body shadow + a dark spot where each wheel meets the ground */
     const truckAt = (x, y, h, flip, o, spr = 'truck') => { const w = L.hsz(spr, h), k = h / ASSETS.truck.h, f = flip ? -1 : 1;
       const at = (px, py) => [sx(x) + f * (px - ASSETS.truck.w / 2) * k, sy(y) - h + 4 + py * k];
@@ -579,7 +597,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (z.boss && !dead) { const pu = 0.5 + 0.5 * Math.sin(GT * 3.2 + z.i);   /* a boss stands in a pulsing red aura (willy.md §13j 6g) */
           L.glow(x, y - 10, 150 + 20 * pu, [1, 0.2, 0.1], (0.28 + 0.12 * pu) * zv, 2); L.ring(x, y, (96 + 8 * pu) / 0.85, (36 + 3 * pu) / 0.85, [1, 0.3, 0.15], (0.55 + 0.25 * pu) * zv, 0.07); }
         L.shadow(x + 4, y + 1, 40 * look, 13 * look, 0.58 * (1 - sink) * zv); L.shadow(x + 2, y + 1, 24 * look, 7 * look, 0.55 * (1 - sink) * zv);
-        const lurch = 0.06 * Math.sin(z.dist / 60 * Math.PI) * walk, crawl = ty === 'crawler' ? z.face * -1.2 : 0, dash = ty === 'runner' ? 0.2 * walk : 0;
+        const stride = z.dist / 60 * Math.PI + z.i * 2.4;
+        const weight = ty === 'fatty' ? 0.10 : ty === 'runner' ? 0.035 : 0.062;
+        const lurch = weight * Math.sin(stride) * walk, crawl = ty === 'crawler' ? z.face * -1.2 : 0, dash = ty === 'runner' ? 0.2 * walk : 0;
         const zc = cycOf(n, ZCYC) * Math.max(1, H0 / 132);   // taller zombies and bosses take longer strides (smaller ones keep the usual)
         /* the attack (willy.md §13ab): an eased wind-up that trembles at the top, a blow that accelerates into the contact, a held
            reach, then an eased return; no frame jumps between the states */
@@ -811,7 +831,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
-        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2), u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK });});
+        arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2) + (1 - run) * (n.k === 'doctor' ? -0.38 : 0.27) * Math.max(0, Math.sin(GT * 0.91 + n.i * 2)) ** 6,
+        u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK });});
     /* survivors (willy.md §13j step 7): the one calling for help / following you on a raid; the rescued ones by the farm (drawing only) */
     const SVR = (role) => 's_' + role, SVH = 178;
     const survivor = (rg, x, y, face, dist, run, wave, id) => { if (!RIGS[rg]) return; L.shadow(x + 5, y + 1, 44, 13, 0.6); L.shadow(x + 2, y + 1, 26, 8, 0.6);
@@ -828,7 +849,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     actor(ST.x, ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
       const down = ST.hp <= 0, dodge = (ST.ev || []).some((e) => e.k === 'miss' && GT >= e.t && GT - e.t < 0.45), hurt = !dodge && GT - ST.hurtT < 0.35;
-      L.shadow(hx + 5, hy + 1, 44, 14, 0.6); L.shadow(hx + 2, hy + 1, 26, 8, 0.6);
+      L.shadow(hx + 8, hy + 2, 49, 15, 0.53); L.shadow(hx + 1, hy + 1, 27, 8, 0.72);
       /* the arm (willy.md §13ab): blends into and out of every held pose; aim → recoil, the bat, the throw */
       const gun = ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol';
       const heavy = ST.wpn === 'sg' || gun === 'g_rifle' || gun === 'g_flamer', since = GT - ST.shotT, fx = ST.faceX;
@@ -1000,7 +1021,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         for (let j = 0; j < 12; j++) { const s = rnd(e.t, j), an = j / 12 * 6.283, d = 40 + 180 * Math.sqrt(q) * (0.6 + 0.4 * s);
           L.puff(ex + Math.cos(an) * d, ey - 40 + Math.sin(an) * d * 0.6 - 80 * q, (40 + 40 * s) * (0.5 + q), q < 0.25 ? [1, 0.75, 0.3] : [0.25, 0.22, 0.2], 0.8 * (1 - q), e.t + j); }
         L.ring(ex, ey, 60 + 240 * q, 30 + 110 * q, [1, 0.9, 0.6], 0.8 * (1 - q), 0.08); }
-      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 0.6) { const q = a / 0.6, b = SIM.BAG_BTN, x0 = ex, y0 = ey - 30, k = q * q;   /* the material flies into the backpack */
+      if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 0.6) { const q = a / 0.6, b = SIM.controlsFor(ST).bag, x0 = ex, y0 = ey - 30, k = q * q;   /* the material flies into the backpack */
         const A = ASSETS[MATTX[e.item]], ih = 46 * (1 - 0.4 * q), iw = ih * A.w / A.h, fx = x0 + (b.x - x0) * k, fy = y0 + (b.y - y0) * k - 160 * Math.sin(Math.PI * q);
         L.sprite(MATTX[e.item], fx - iw / 2, fy - ih / 2, { w: iw, h: ih, u: { alpha: 1 - Math.max(0, q - 0.85) / 0.15 } }); }
       if (e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && a < 1.1) { const q = a / 1.1; const row = ST.ev.filter((o, oi) => o.k === 'collect' && o.item && SIM.MATS.includes(o.item) && (o.t < e.t || (o.t === e.t && oi < ST.ev.indexOf(e))) && e.t - o.t < 1.1).length;   /* several pickups stack up */
@@ -1059,11 +1080,12 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + Math.max(1, Math.round(e.dmg)), ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
     if (S.bake) { L.finish(t, { bloom: [0.08, 0.06], vignette: 1 }); return; }   // tools/minimap_bake.mjs: the world only, no HUD (willy.md §13z)
-    L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9 });
+    const sky = window.AMBIENCE?.(ST, cx, cy, NF, HME || (FARM && SIM.inBld(ST.x, ST.y) >= 0));
+    L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9, sky });
 
     // ===== HUD (screen space; text only through T()); willy.md §4 layout =====
     if (ST.edit && SIM.ED) { SIM.ED.draw(L, ST, V, ASSETS, W, H); return; }   // the editor's own screen (willy.md §13yc)
-    const K = SIM.K, B = SIM.BTN, SAFE = 110, dim = [0.1, 0.06, 0.05];
+    const K = SIM.K, B = SIM.controlsFor(ST), SAFE = 110, dim = [0.1, 0.06, 0.05];
     // top left: health, mobility (glows while the food buff runs), level badge
     { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / SIM.maxHP(ST), mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
       L.rrect(SAFE, 26, 112, 112, 56, [0.95, 0.78, 0.35], [0.75, 0.45, 0.15], 1); L.rrect(SAFE + 7, 33, 98, 98, 49, [0.22, 0.14, 0.09], [0.12, 0.07, 0.05], 1);
@@ -1115,11 +1137,11 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       for (const e of mb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.2 - a) * 2), bad = e.hungry > 0;
         L.label('mealb', bad ? T('meal_hungry', { n: e.hungry }) : T('meal_ok', { f: e.ate, w: e.drank }), W / 2, H / 2 - 210, { size: bad ? 56 : 48, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#fff0b0' });
         if (bad) L.label('mealb2', e.sad ? T('meal_sad', { n: e.sad }) : T('meal_tip'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffd0c0' }); } }
-    /* a boss fighting you (willy.md §13j 6d): its name and HP bar at the bottom centre; when it falls, a banner */
+    /* Raid boss status goes below the objectives, leaving the bottom strip for supplies. */
     { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
-      if (bz) { const bw = 600, bx = W / 2 - bw / 2, by = H - 120, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
+      if (bz) { const bw = FARM ? 600 : 482, bx = FARM ? W / 2 - bw / 2 : 238, by = FARM ? H - 120 : 298, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
         L.rrect(bx - 14, by - 26, bw + 28, 104, 20, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
-        L.label('bossnm', nm, W / 2, by + 6, { size: 30, al: 0.5, col: '#ffb09a' });
+        L.label('bossnm', nm, bx + bw / 2, by + 6, { size: 30, al: 0.5, col: '#ffb09a' });
         L.rrect(bx, by + 32, bw, 30, 12, [0.25, 0.08, 0.07], [0.25, 0.08, 0.07], 0.9); L.rrect(bx + 4, by + 36, (bw - 8) * f, 22, 9, hit ? [1, 0.9, 0.85] : [0.95, 0.25, 0.2], hit ? [1, 0.7, 0.6] : [0.7, 0.1, 0.08], 1); }
       const bd = ST.ev.filter((e) => e.k === 'bossdown' && GT - e.t >= 0 && GT - e.t <= 3.5).slice(-1);
       for (const e of bd) { const a = GT - e.t, al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.5), pop = 1 + 0.15 * Math.max(0, 1 - a / 0.25);
@@ -1222,7 +1244,15 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       { const b = SIM.PAUSE_BTN; L.shadow(b.x, b.y + 5, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], 0.75);
         L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], 0.5, 0.08); L.rrect(b.x - 15, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); L.rrect(b.x + 5, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); }
       const coins = '×' + (ST.bank + ST.coins), cw = coins.length * 56 * 0.62;   /* right-aligned to the safe edge, the coin rides left of the number */
-      L.text(coins, W - SAFE, my + MH + 48, 56, 1); L.sprite('coin', W - SAFE - cw - 76, my + MH + 14, { w: 66, h: 66 }); }
+      if (FARM) {
+        L.text(coins, W - SAFE, my + MH + 48, 56, 1); L.sprite('coin', W - SAFE - cw - 76, my + MH + 14, { w: 66, h: 66 });
+      } else {
+        const y = B.bag.y;
+        L.rrect(W - 596, y - 46, 500, 92, 32, [0.23,0.16,0.10], [0.08,0.05,0.04], 0.68);
+        for (const dx of [455,312]) L.rrect(W - dx, y - 25, 2, 50, 1, [1,0.84,0.53], undefined, 0.4);
+        L.sprite('coin', W - 299, y - 24, { w: 48, h: 48 });
+        L.text(coins.slice(1), W - SAFE, y, Math.min(38, 206 / Math.max(1, coins.length - 1)), 1);
+      } }
     if (ST.hp <= 0) L.label('down', T('down'), W / 2, H / 2 - 120, { size: 64, al: 0.5 });
     { const e = ST.ev.find((q) => q.k === 'found'); const a = e ? GT - e.t : 9;
       if (a >= 0 && a < 3.5) { const al = Math.min(1, a / 0.2) * Math.min(1, (3.5 - a) / 0.5), A = ASSETS.shotgun, w = 260 * (1 + 0.2 * Math.max(0, 1 - a / 0.25));
@@ -1232,11 +1262,21 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (ST.clearT >= 0 && GT - ST.clearT < 5) L.label('done', T('farm_done'), W / 2, H / 2 - 200, { size: 80, al: 0.5, col: '#ffe27a' });
     // bottom right: FIRE (pressed look while held); RELOAD with the magazine; medkit and food quick slots
     const F = SIM.FIRE_BTN, held = ST.firing, rel = ST.relT > 0;
+    let combatHud = true;
+    const control = (b, focus) => {
+      if (!combatHud) return;
+      const size = S.controls?.size ?? 0.9, alpha = S.controls?.alpha ?? 0.85;
+      const main = b === F;
+      G.control = { x: b.x, y: b.y, scale: main ? 1 : size,
+        alpha: focus ? 1 : main ? Math.max(0.85, alpha) : alpha * (held ? 0.72 : 1) };
+    };
+    control(F, held);
     L.shadow(F.x, F.y + 10, F.r * 1.05, F.r * 1.05, 0.35);
     L.ring(F.x, F.y, F.r, F.r, held ? [1, 0.75, 0.35] : [1, 1, 1], held ? 0.95 : 0.6, 0.1);
     L.glow(F.x, F.y, F.r * 0.95, held ? [1, 0.45, 0.2] : [0.8, 0.3, 0.2], held ? 0.55 : 0.25, 2);
     L.label('fire', T(ST.wpn === 'bat' ? 'hit' : 'fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
-    const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
+    const btn = (b, on, glow) => { control(b, glow || (b === B.band && ST.bleed > GT) || (b === B.med && ST.hp < SIM.maxHP(ST) * 0.45) || (b === B.reload && rel));
+      L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
       L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
     const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : SIM.gunOf(ST).mag, gunIc = SIM.gunOf(ST).kind && SIM.gunOf(ST).kind !== 'pistol' && ASSETS['g_' + SIM.gunOf(ST).kind] ? 'g_' + SIM.gunOf(ST).kind : 'pistol', am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
     { const b = B.reload, low = (fw === 'sg' ? am + ST.shells <= 2 : am <= 3) && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
@@ -1269,22 +1309,48 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.label('tnx', '›', n2.x + 2, n2.y - 5, { size: 64, al: 0.5, col: '#fff4d8' }); } } }
     const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
       L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
-    slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food); slot(B.band, 'bandage', ST.band || 0);
+    G.control = null;
+    if (FARM) {
+      slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food); slot(B.band, 'bandage', ST.band || 0);
+    } else {
+      const raidSlot = (b, icon, count, urgent) => {
+        control(b, urgent);
+        const a = ASSETS[icon], k = 72 / Math.max(a.w, a.h);
+        L.rrect(b.x - 65, b.y - 52, 130, 104, 30, urgent ? [0.65,0.17,0.12] : [0.23,0.16,0.10], [0.08,0.05,0.04], count ? 0.82 : 0.45);
+        L.sprite(icon, b.x - 19 - a.w*k/2, b.y - a.h*k/2, { w:a.w*k, h:a.h*k, u:{alpha:count ? 1 : 0.38} });
+        L.text(String(count), b.x + 36, b.y, count > 99 ? 25 : 36, 0.5);
+      };
+      raidSlot(B.band, 'bandage', ST.band || 0, ST.bleed > GT);
+      raidSlot(B.med, 'medkit', ST.med, ST.hp < SIM.maxHP(ST) * 0.45);
+      raidSlot(B.food, 'food', ST.food, false);
+    }
+    G.control = null;
+    combatHud = false;
     if (ST.bleed > GT) { const pu = 0.6 + 0.4 * Math.sin(GT * 7);   /* bleeding (willy.md §13v): a red drop by the health bar, the bandage button glows */
       L.glow(B.band.x, B.band.y, 110, [1, 0.2, 0.15], 0.35 * pu, 2.2); L.rrect(552, 36, 26, 36, 13, [0.9, 0.12, 0.1], [0.55, 0.05, 0.05], 0.95); L.rrect(558, 32, 14, 14, 7, [0.9, 0.12, 0.1], [0.9, 0.12, 0.1], 0.95);
       L.label('bleed', T('bleeding'), 588, 56, { size: 24, al: 0, a: 0.6 + 0.4 * pu, col: '#ff8a7a' }); }
     /* the backpack button under the coins: used slots / all slots; bumps when something lands in it (willy.md §13p) */
-    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), BC = SIM.bagCap(ST), full = used >= BC.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
+    if (!FARM) {
+      const capacity = (b, icon, n, cap) => {
+        const a = ASSETS[icon], k = 62 / Math.max(a.w, a.h);
+        L.sprite(icon, b.x - 30 - a.w*k/2, b.y - a.h*k/2, { w:a.w*k, h:a.h*k });
+        L.label('capacity_' + icon, n + '/' + cap, b.x + 27, b.y, { size: 29, al: 0.5, col:n >= cap ? '#ff9675' : '#fff2ce' });
+      };
+      capacity(B.bag, 'backpack', SIM.bagSlots(ST), SIM.bagCap(ST).slots);
+      if (SIM.GEAR) capacity(B.gear, 'g_armyhelm', (ST.pocket || []).length, SIM.GEAR.POCKET);
+    } else {
+    { const b = B.bag, used = SIM.bagSlots(ST), BC = SIM.bagCap(ST), full = used >= BC.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
         A = ASSETS.backpack, ih = 92 * (got ? 1.12 : 1), iw = ih * A.w / A.h;
       btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
       L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
       L.label('bagn', used + '/' + BC.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
-    if (SIM.GEAR && !ST.menu && !ST.mapOpen) { const b = SIM.GEAR_BTN, n = (ST.pocket || []).length, full = n >= SIM.GEAR.POCKET, A = ASSETS.g_armyhelm;   /* the equipment button (willy.md §13w) */
+    if (SIM.GEAR && !ST.menu && !ST.mapOpen) { const b = SIM.controlsFor(ST).gear, n = (ST.pocket || []).length, full = n >= SIM.GEAR.POCKET, A = ASSETS.g_armyhelm;   /* the equipment button (willy.md §13w) */
       const got = ST.ev.some((e) => e.k === 'collect' && e.gear && GT - e.t < 0.6), best = (ST.pocket || []).reduce((m, it) => Math.max(m, it.rar), -1);
       btn(b, true, full ? [1, 0.4, 0.25] : best >= 2 ? SIM.GEAR.RAR[best].col : null);
       if (A) { const ih = 74 * (got ? 1.15 : 1), iw = ih * A.w / A.h; L.sprite('g_armyhelm', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); }
       L.rrect(b.x - 36, b.y + 26, 72, 32, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
       L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 28, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
+    }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (SIM.editOn && SIM.editOn(ST)) { const b = SIM.EDIT_BTN; btn(b, true, [0.6, 0.85, 1]); L.label('ed_btn', 'EDIT', b.x, b.y, { size: 26, al: 0.5 }); }
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);

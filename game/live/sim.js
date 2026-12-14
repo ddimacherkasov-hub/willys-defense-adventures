@@ -848,10 +848,19 @@
     for (const k of [190, 160, 130, 100, 70]) { const o = { x: g.door[0] + nx * k, y: g.door[1] + ny * k }; collide(o, 24); if (inBld(o.x, o.y) < 0) { S.x = o.x; S.y = o.y; break; } }
     S.vx = S.vy = 0; if (S.dog) { const d = { x: S.x + 70, y: S.y + 25 }; collide(d, 20); S.dog.x = d.x; S.dog.y = d.y; } };
   const hudHit = (S, x, y) => { if (!S) return false; if (S.menu || S.mapOpen || S.brief || S.edit) return true;
+    const b = controlsFor(S);
+    if (onBtn(b.band, x, y) || onBtn(b.med, x, y) || onBtn(b.food, x, y) || onBtn(b.gear, x, y) || onBtn(b.bag, x, y)) return true;
     const near = (b) => Math.hypot(x - b.x, y - b.y) < b.hit; if ((S.loc === 'farm' && near(BUILD_BTN)) || (S.dev && near(EDIT_BTN)) || near(LV_BTN)) return true;
     return Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2; };
   /* ---- equipment (willy.md §13w): worn slots, a pocket of 3, a chest of 12 at the base ---- */
   const GEAR_BTN = { x: VIEW.W - 285, y: 380, r: 52, hit: 70 };
+  // Keep raid hit targets and drawing positions together. The farm retains its original layout.
+  const farmHud = { ...BTN, bag: BAG_BTN, gear: GEAR_BTN };
+  const supply = i => ({ x: VIEW.W / 2 + i * 150, y: VIEW.H - 110, r: 56, hit: 74 });
+  const raidHud = { ...BTN, band: supply(-1), med: supply(0), food: supply(1),
+    bag: { x: VIEW.W - 384, y: 324, r: 48, hit: 65 },
+    gear: { x: VIEW.W - 526, y: 324, r: 48, hit: 65 } };
+  const controlsFor = S => !S.loc || S.loc === 'farm' ? farmHud : raidHud;
   const GEAR_UI = (() => { const W2 = VIEW.W / 2, worn = {}, pocket = [], stash = [];
     (GEAR ? GEAR.SLOTS : []).forEach((sl, i) => { worn[sl] = { w: 'worn', s: sl, x: W2 - 560, y: 200 + i * 104, w: 300, h: 92 }; });   // x: room on the left for the slot names on 4:3 screens
     for (let j = 0; j < 3; j++) pocket.push({ w: 'pocket', i: j, x: W2 - 200 + j * 190, y: 290, w: 170, h: 150 });
@@ -1037,8 +1046,8 @@
     if (!S.mapOpen && !S.travel && (tapped(inp, PAUSE_BTN) || inp.menuKey)) { S.menu = 'pause'; return S; }
     const up = S.hp > 0;   // a fallen hero opens no HERO / BAG / GEAR / TASKS (a Health point would lift him: willy.md §13ac)
     if (up && !S.mapOpen && !S.travel && (tapped(inp, LV_BTN) || inp.heroKey)) { S.menu = 'hero'; S.heroScroll = 0; return S; }
-    if (up && !S.mapOpen && !S.travel && (tapped(inp, BAG_BTN) || inp.bagKey)) { S.menu = 'bag'; S.bagSel = -1; return S; }
-    if (up && GEAR && !S.mapOpen && !S.travel && (tapped(inp, GEAR_BTN) || inp.gearKey)) { S.menu = 'gear'; S.gsel = null; S.pocket = S.pocket || []; S.stash = S.stash || []; S.gear = S.gear || {}; return S; }
+    if (up && !S.mapOpen && !S.travel && (tapped(inp, controlsFor(S).bag) || inp.bagKey)) { S.menu = 'bag'; S.bagSel = -1; return S; }
+    if (up && GEAR && !S.mapOpen && !S.travel && (tapped(inp, controlsFor(S).gear) || inp.gearKey)) { S.menu = 'gear'; S.gsel = null; S.pocket = S.pocket || []; S.stash = S.stash || []; S.gear = S.gear || {}; return S; }
     if (up && !S.mapOpen && !S.travel && buildOn(S) && (tapped(inp, BUILD_BTN) || inp.buildKey)) { S.menu = 'build'; return S; }
     if (editOn(S) && (tapped(inp, EDIT_BTN) || inp.editKey)) { ED.enter(S); return S; }
     if (up && !S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { if (!(inp.click && claimQ(S, t))) S.menu = 'quests'; return S; }   // a finished task: the tap claims it
@@ -1080,12 +1089,12 @@
     if (placing) inp = { jx: 0, jy: 0 };
     const fire = !down && !((S.floor || 1) > 1 || S.climb) && firePressed(inp); S.firing = fire ? 1 : 0;
     // quick slots and reload: a tap on the button, or keys 1 medkit, 2 food, 3 reload
-    if (!down && (tapped(inp, BTN.med) || inp.slot === 1) && S.med > 0 && S.hp < maxHP(S)) { S.med--; const mh = medHeal(S); S.hp = Math.min(maxHP(S), S.hp + mh); S.healT = t;
+    if (!down && (tapped(inp, controlsFor(S).med) || inp.slot === 1) && S.med > 0 && S.hp < maxHP(S)) { S.med--; const mh = medHeal(S); S.hp = Math.min(maxHP(S), S.hp + mh); S.healT = t;
       S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: mh }); }
-    if (!down && (tapped(inp, BTN.band) || inp.slot === 8) && (S.band || 0) > 0 && (S.hp < maxHP(S) || S.bleed > t)) { S.band--; S.hp = Math.min(maxHP(S), S.hp + bandHeal(S)); S.bleed = 0; S.healT = t;   // a bandage: +10 and the bleeding stops (willy.md §13v)
+    if (!down && (tapped(inp, controlsFor(S).band) || inp.slot === 8) && (S.band || 0) > 0 && (S.hp < maxHP(S) || S.bleed > t)) { S.band--; S.hp = Math.min(maxHP(S), S.hp + bandHeal(S)); S.bleed = 0; S.healT = t;   // a bandage: +10 and the bleeding stops (willy.md §13v)
       S.ev.push({ k: 'heal', t, x: S.x, y: S.y - 90, n: bandHeal(S), band: 1 }); }
     if (S.bleed > t && S.hp > 1 && !down) { S.hp = Math.max(1, S.hp - K.BLEED.dps * DT); if (Math.floor(t * 2.5) !== Math.floor((t - DT) * 2.5)) S.ev.push({ k: 'drip', t, x: S.x + (h1(t * 7.7) - 0.5) * 30, y: S.y - 50 }); }   // bleeding: never below 1 HP
-    if (!down && (tapped(inp, BTN.food) || inp.slot === 2) && S.food > 0) { S.food--; const fx = SFX(S), fh = K.FOOD.heal * (fx.foodK || 1); S.hp = Math.min(maxHP(S), S.hp + fh);   // the Farmer set: food heals double, the buff lasts longer
+    if (!down && (tapped(inp, controlsFor(S).food) || inp.slot === 2) && S.food > 0) { S.food--; const fx = SFX(S), fh = K.FOOD.heal * (fx.foodK || 1); S.hp = Math.min(maxHP(S), S.hp + fh);   // the Farmer set: food heals double, the buff lasts longer
       S.mob = Math.min(K.MOB, S.mob + K.FOOD.mob); S.buffT = t + K.FOOD.buff * (fx.buffK || 1); S.healT = t; S.ev.push({ k: 'eat', t, x: S.x, y: S.y - 90, n: fh }); }
     if (!down && (tapped(inp, BTN.reload) || inp.slot === 3) && S.relT <= 0 && S.wpn !== 'bat' && canReload(S, FA(S))) startReload(S, t, FA(S));
     if (S.relT > 0) { S.relT -= DT; if (S.relT <= 0) { S.relT = 0;
@@ -1462,7 +1471,7 @@
   }
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
-  root.SIM = { DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
+  root.SIM = { DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, controlsFor, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
     SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, hudHit, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, people, workK, unhappy, daysLeft, breakfast, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
