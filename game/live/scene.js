@@ -114,7 +114,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       else a = (o.arm || 0) * fwd - 0.22 * Math.sin(2 * Math.PI * ph) * run + lean;
       part('arm' + as, sh0, a, shP);
       if (o.gun) { const hand = [shP[0] + rot2(sub(hd0, sh0), a)[0], shP[1] + rot2(sub(hd0, sh0), a)[1]], hp = P(hand), G = ASSETS[o.gun];
-        const bat = o.gun === 'bat', sg = o.gun === 'shotgun', gw = R.h * (bat ? 0.42 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
+        const bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle', gw = R.h * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
         L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) { L.joint(o.id, 'grip', hp); } }
       if (L.TRACE) L.joint(o.id, 'sh' + as, P(shP)); }
@@ -205,6 +205,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
+  const gIcon = (it) => { const k = SIM.GEAR.kindOf(it).icon; return ASSETS[k] ? k : it.slot === 'weapon' ? 'pistol' : 'backpack'; };   // equipment icon (willy.md §13w)
+  const rgb = (c) => '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
   // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
   const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
     cabinet: ['cabinet', 'crate', 0, [0.7, 0.5, 0.35, 0.5]], toolbox: ['toolbox', 'crate', 0, [0.9, 0.22, 0.18, 0.55]], arcade: ['arcade', 'crate', 0, [0.6, 0.3, 0.95, 0.55]],
@@ -359,6 +361,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const x = l.x + (l.x1 - l.x) * u, y = l.y + (l.y1 - l.y) * u, z = 120 * 4 * u * (1 - u) + (u >= 1 ? 6 + 4 * Math.sin(t * 4 + l.id) : 0);
       Y.push([y, () => { L.shadow(sx(x), sy(y), 16, 6, 0.35); L.glow(sx(x), sy(y) - z - 18, 44, [1, 0.75, 0.25], 0.25, 3.5);
         if (l.k === 'coin') L.sprite('coin', 0, 0, { m: M.of(M.t(sx(x), sy(y) - z - 18), M.s(Math.cos(t * 3 + l.id), 1)), w: 36, h: 36, pivot: [18, 18] });
+        else if (l.k === 'gear' && l.item) { const it = l.item, R = SIM.GEAR.RAR[it.rar], ic = gIcon(it), A = ASSETS[ic], hh = 58, ww = Math.min(110, hh * A.w / A.h), h2 = ww * A.h / A.w, cy = sy(y) - z - 26;   /* equipment (willy.md §13w) */
+          if (it.rar >= 3) L.solid(sx(x) - 7, cy - 260, 14, 260, R.col, 0, 0, 7, 0.25 + 0.1 * Math.sin(t * 3 + l.id));
+          L.glow(sx(x), cy, 70 + 10 * it.rar, R.col, 0.35 + 0.1 * it.rar, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - h2 / 2, { w: ww, h: h2 }); }
         else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
           L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
@@ -598,7 +603,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       const swA = sw >= 0 ? Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))) + (-1.7 + 2.6 * Math.min(1, sw / 0.45) ** 2) : 0;
       const ra = sw >= 0 ? (ST.faceX > 0 ? swA : Math.PI - swA) : aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
-        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : 'pistol',
+        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind === 'rifle' && ASSETS.g_rifle ? 'g_rifle' : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
@@ -652,7 +657,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
     /* popups over the hero never sit on each other (willy.md §13j playtest fixes): each live one moves up by one line per newer
        popup near it; while the hero is down only the big «bitten» line shows */
-    const POPK = { bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
+    const POPK = { pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
     { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
       for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
         for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
@@ -698,6 +703,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'bagfull' && a < 1.4) { const q = a / 1.4; L.label('bagfull', T('bag_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
       if (e.k === 'dropped' && a < 1.2) { const q = a / 1.2; L.puff(ex, ey + 110, 40 + 30 * q, DUST, 0.5 * (1 - q), e.t);
         L.label('dr' + e.n + e.item, '-' + e.n + ' ' + T('m_' + e.item), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffd9a0' }); }
+      if (e.k === 'collect' && e.gear && a < 1.8) { const q = a / 1.8, it = e.gear;   /* equipment picked up: its rarity and name (willy.md §13w) */
+        L.label('gget', '+ ' + T('r_' + SIM.GEAR.RAR[it.rar].id) + ' ' + T('gk_' + it.kind), ex, ey - 110 - 50 * q, { size: 36, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: rgb(SIM.GEAR.RAR[it.rar].col), out: '#1a1008' }); }
+      if ((e.k === 'pocketfull' || e.k === 'chestfull') && a < 1.4) { const q = a / 1.4; L.label('pfull', T(e.k === 'pocketfull' ? 'pocket_full' : 'chest_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
+      if (e.k === 'scrapped' && a < 1.6) { const q = a / 1.6; L.label('gscrap', Object.keys(e.m).map((k) => '+' + e.m[k] + ' ' + T('m_' + k)).join('  '), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#8dff8a' }); }
       if (e.k === 'collect' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 14 + 44 * (1 - (1 - q) ** 2); L.star(ex + Math.cos(an) * d, ey + Math.sin(an) * d, 10, [1, 0.9, 0.45], 1 - q); } }
       if (e.k === 'bark' && a < 0.5) L.ring(ex + 20, ey, 20 + 40 * a, 14 + 26 * a, [1, 1, 1], 0.6 * (1 - a / 0.5), 0.12);
       if ((e.k === 'heal' || e.k === 'eat') && a < 0.9) L.label('heal' + (Math.floor(e.t * 10) % 3), '+' + e.n, ex, ey - 70 * a, { size: 42, al: 0.5, a: 1 - a / 0.9, col: '#8dff8a' });
@@ -864,19 +873,19 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     L.label('fire', T(ST.wpn === 'bat' ? 'hit' : 'fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
     const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
       L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
-    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : K.GUN.mag, am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
+    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : SIM.gunOf(ST).mag, gunIc = SIM.gunOf(ST).rifle && ASSETS.g_rifle ? 'g_rifle' : 'pistol', am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
     { const b = B.reload, low = (fw === 'sg' ? am + ST.shells <= 2 : am <= 3) && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
-      if (rel) { const q = 1 - ST.relT / (ST.relDur || K.GUN.reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
+      if (rel) { const q = 1 - ST.relT / (ST.relDur || SIM.gunOf(ST).reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
       else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', am + ' / ' + (fw === 'sg' ? ST.shells : '∞'), b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
     /* weapon condition under RELOAD: pistol and bat wear bars (willy.md §8a) */
     { const b = B.reload, bar = (y, c, lab) => { const col = c > 0.5 ? [0.5, 0.9, 0.4] : c > 0.25 ? [1, 0.8, 0.3] : [1, 0.35, 0.25];
-        const ic = lab === 'GUN' ? 'pistol' : lab === 'SG' ? 'shotgun' : 'bat', A = ASSETS[ic], iw = ic === 'pistol' ? 40 : 64;
+        const ic = lab === 'GUN' ? gunIc : lab === 'SG' ? 'shotgun' : 'bat', A = ASSETS[ic], iw = ic === 'pistol' ? 40 : 64;
         L.sprite(ic, 0, 0, { m: M.of(M.t(b.x - 92, y + 7)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
         L.rrect(b.x - 58, y, 116, 14, 7, dim, dim, 0.8); L.rrect(b.x - 56, y + 2, 112 * Math.max(0.03, c), 10, 5, col, col, 1); };
       bar(b.y - b.r - 52, fw === 'sg' ? ST.sgCond : ST.cond, fw === 'sg' ? 'SG' : 'GUN'); bar(b.y - b.r - 30, ST.batCond, 'BAT'); }
     /* SWAP: shows the weapon you switch to */
-    { const b = B.swap, nx = ST.wpn === 'gun' ? (ST.hasSg ? 'shotgun' : 'bat') : ST.wpn === 'sg' ? 'bat' : 'pistol', A = ASSETS[nx], iw = nx === 'pistol' ? 86 : 120;
+    { const b = B.swap, nx = ST.wpn === 'gun' ? (ST.hasSg ? 'shotgun' : 'bat') : ST.wpn === 'sg' ? 'bat' : gunIc, A = ASSETS[nx], iw = nx === 'pistol' ? 86 : 120;
       btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
       L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
       L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
@@ -892,6 +901,12 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
       L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
       L.label('bagn', used + '/' + BC.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
+    if (SIM.GEAR && !ST.menu && !ST.mapOpen) { const b = SIM.GEAR_BTN, n = (ST.pocket || []).length, full = n >= SIM.GEAR.POCKET, A = ASSETS.g_armyhelm;   /* the equipment button (willy.md §13w) */
+      const got = ST.ev.some((e) => e.k === 'collect' && e.gear && GT - e.t < 0.6), best = (ST.pocket || []).reduce((m, it) => Math.max(m, it.rar), -1);
+      btn(b, true, full ? [1, 0.4, 0.25] : best >= 2 ? SIM.GEAR.RAR[best].col : null);
+      if (A) { const ih = 74 * (got ? 1.15 : 1), iw = ih * A.w / A.h; L.sprite('g_armyhelm', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); }
+      L.rrect(b.x - 36, b.y + 26, 72, 32, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
+      L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
         L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); }
@@ -1024,7 +1039,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
         L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' ? 0.92 : 0.78);
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' || ST.menu === 'gear' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
@@ -1104,6 +1119,41 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
             L.label('bupt', T('bag_up') + '  ' + BN.slots + '×' + BN.stack, U.x, U.y - 14, { size: 28, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' });
             L.label('bupc', Object.keys(BN.cost).map((k) => BN.cost[k] + ' ' + T('m_' + k)).join(' · '), U.x, U.y + 22, { size: 20, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' }); } }
         rb(SIM.BAG_CLOSE, T('m_resume'), true); }
+      if (ST.menu === 'gear' && SIM.GEAR) { const GR = SIM.GEAR, U = SIM.GEAR_UI, base = FARM, sel = ST.gsel, cur = SIM.gearAt(ST, sel), gear = ST.gear || {};   /* the equipment window (willy.md §13w) */
+        L.label('gtitle', T('gear_title'), W / 2, 86, { size: 66, al: 0.5, col: '#ffe27a' });
+        const isSel = (r) => sel && sel.w === r.w && (r.w === 'worn' ? sel.s === r.s : sel.i === r.i);
+        const card = (r, it, key) => { const on = isSel(r), wide = r.w > 200;
+          L.rrect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 22, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.55);
+          if (on) L.ring(r.x, r.y, r.w / 2 + 8, r.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
+          if (!it) return; const c = GR.RAR[it.rar].col, ic = gIcon(it), A = ASSETS[ic], ih = r.h * (wide ? 0.72 : 0.58), iw = Math.min(r.w * (wide ? 0.34 : 0.7), ih * A.w / A.h), ih2 = iw * A.h / A.w;
+          L.rrect(r.x - r.w / 2 + 10, r.y + r.h / 2 - 14, r.w - 20, 8, 4, c, c.map((v) => v * 0.7), 1);   // the rarity stripe
+          const ix = wide ? r.x - r.w / 2 + 18 + iw / 2 : r.x; L.sprite(ic, ix - iw / 2, r.y - (wide ? 4 : 14) - ih2 / 2, { w: iw, h: ih2 });
+          if (wide) { L.label('gn' + key, T('gk_' + it.kind), r.x - r.w / 2 + 40 + iw, r.y - 18, { size: 26, al: 0, col: rgb(c.map((v) => v * 0.75)), out: '#fff4d8' });
+            L.label('gr' + key, T('r_' + GR.RAR[it.rar].id) + ' · ' + T('lv_short') + ' ' + it.lv, r.x - r.w / 2 + 40 + iw, r.y + 14, { size: 20, al: 0, col: '#6a4a30', out: '#fff4d8' }); }
+          else L.label('gr' + key, T('lv_short') + ' ' + it.lv, r.x, r.y + r.h / 2 - 32, { size: 20, al: 0.5, col: '#3a2418', out: '#fff4d8' }); };
+        GR.SLOTS.forEach((sl) => { const r = U.worn[sl]; L.label('gsl' + sl, T('sl_' + sl), r.x - r.w / 2 - 14, r.y, { size: 22, al: 1, col: '#d8c8a8' });
+          card(r, gear[sl], 'w' + sl); if (!gear[sl]) L.label('gse' + sl, sl === 'weapon' ? T('gk_pistol') : T('empty'), r.x, r.y, { size: 24, al: 0.5, a: 0.6 }); });
+        L.label('gpk', T('pocket') + '  ' + (ST.pocket || []).length + '/' + GR.POCKET, U.pocket[1].x, U.pocket[0].y - 102, { size: 28, al: 0.5, col: '#d8c8a8' });
+        U.pocket.forEach((r, i) => card(r, (ST.pocket || [])[i], 'p' + i));
+        if (base) { L.label('gch', T('chest') + '  ' + (ST.stash || []).length + '/' + GR.STASH, U.stash[1].x + 80, U.stash[0].y - 90, { size: 28, al: 0.5, col: '#d8c8a8' }); U.stash.forEach((r, i) => card(r, (ST.stash || [])[i], 's' + i)); }
+        else L.label('gbo', T('base_only'), U.stash[1].x + 80, U.stash[4].y, { size: 26, al: 0.5, a: 0.6 });
+        { const D = U.detail; L.rrect(D.x - D.w / 2, D.y - D.h / 2, D.w, D.h, 26, [0.16, 0.12, 0.09], [0.12, 0.09, 0.07], 0.92);   // what it does, against what is worn now
+          if (!cur) L.label('gdt', T('tap_item'), D.x, D.y, { size: 26, al: 0.5, a: 0.6 });
+          else { const c = GR.RAR[cur.rar].col, ic = gIcon(cur), A = ASSETS[ic], ih = 130, iw = Math.min(260, ih * A.w / A.h), ih2 = iw * A.h / A.w, y0 = D.y - D.h / 2;
+            L.glow(D.x, y0 + 100, 130, c, 0.35, 2.6); L.sprite(ic, D.x - iw / 2, y0 + 100 - ih2 / 2, { w: iw, h: ih2 });
+            L.label('gdn', T('gk_' + cur.kind), D.x, y0 + 200, { size: 34, al: 0.5, col: rgb(c), out: '#1a1008' });
+            L.label('gdr', T('r_' + GR.RAR[cur.rar].id) + ' · ' + T('sl_' + cur.slot) + ' · ' + T('lv_short') + ' ' + cur.lv, D.x, y0 + 242, { size: 22, al: 0.5, col: '#d8c8a8' });
+            const p = GR.pts(cur), worn = sel.w !== 'worn' && gear[cur.slot] ? GR.pts(gear[cur.slot]) : null, keys = Object.keys(p).concat(worn ? Object.keys(worn).filter((k) => !(k in p)) : []);
+            keys.forEach((k, j) => { const v = p[k] || 0, pc = k === 'dmg' || k === 'dur', y = y0 + 296 + j * 40, nm = T(k === 'dmg' ? 'st_dmg' : k === 'dur' ? 'st_dur' : 's_' + k);
+              L.label('gdk' + j, nm, D.x - D.w / 2 + 30, y, { size: 24, al: 0, col: '#d8c8a8' }); L.label('gdv' + j, '+' + v + (pc ? ' %' : ''), D.x + 70, y, { size: 26, al: 0, col: '#fff4d8' });
+              if (worn) { const d = v - (worn[k] || 0); if (d) L.label('gdd' + j, (d > 0 ? '▲' : '▼') + Math.abs(d), D.x + 160, y, { size: 24, al: 0, col: d > 0 ? '#8dff8a' : '#ff7a6a' }); } });
+            if (cur.slot === 'weapon' && cur.kind === 'rifle') L.label('gdw', '30 / ∞ · 7/s', D.x, y0 + D.h - 40, { size: 22, al: 0.5, a: 0.7 });
+            if (sel.w === 'worn') L.label('gdx', T('worn_now'), D.x, y0 + D.h - 40, { size: 22, al: 0.5, col: '#ffe27a', a: 0.8 }); } }
+        const gb = (b, label, on, warn) => { if (!on) { L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, [0.45, 0.4, 0.35], [0.35, 0.3, 0.26], 0.6); L.label('mb_' + b.id, label, b.x, b.y, { size: 34, al: 0.5, a: 0.5 }); } else rb(b, label, true, warn); };
+        gb(U.wear, cur && sel.w === 'worn' ? T('b_off') : T('b_wear'), !!cur);
+        gb(U.move, sel && sel.w === 'stash' ? T('b_topocket') : T('b_tochest'), !!cur && base && sel.w !== 'worn');
+        gb(U.scrap, T('b_scrap'), !!cur && base && sel.w !== 'worn', true);
+        rb(U.close, T('m_resume'), true); }
       if (ST.menu === 'build') { L.label('bmt', T('build_menu'), W / 2, 130, { size: 70, al: 0.5, col: '#ffe27a' });
         const busy = (ST.buildT || []).length > 0, cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
         for (const b of SIM.BUILD_ROWS(ST)) { const can = !busy && Object.keys(b.p.cost).every((k) => (ST.store[k] || 0) >= b.p.cost[k]);

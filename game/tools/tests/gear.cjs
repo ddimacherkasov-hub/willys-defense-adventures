@@ -1,0 +1,47 @@
+// tools/tests/gear.cjs — equipment with rarity (willy.md §13w).   cd game && node tools/tests/gear.cjs [path to sim.js]
+const SIM = require(process.argv[2] || require('path').join(__dirname, '..', '..', 'live', 'sim.js'));
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+const G = SIM.GEAR; ok(!!G, 'gear.js is loaded');
+// rolls: deterministic, rarer and higher with the tier
+ok(JSON.stringify(G.roll(42, { tier: 2 })) === JSON.stringify(G.roll(42, { tier: 2 })), 'the same seed gives the same item');
+const avg = (tier, f) => { let s = 0; for (let i = 0; i < 400; i++) s += f(G.roll(i * 3.7 + 1, { tier })); return s / 400; };
+const r1 = avg(1, (it) => it.rar), r4 = avg(4, (it) => it.rar), l1 = avg(1, (it) => it.lv), l4 = avg(4, (it) => it.lv);
+ok(r4 > r1 + 0.6 && l4 > l1 + 4, 'tier 4 is rarer and higher than tier 1 (rarity ' + r1.toFixed(2) + ' → ' + r4.toFixed(2) + ', level ' + l1.toFixed(1) + ' → ' + l4.toFixed(1) + ')');
+ok([...Array(300)].every((_, i) => { const it = G.roll(i, { tier: 2, minRar: 2 }); return it.rar >= 2 && it.bon.length >= G.RAR[it.rar].n; }), 'minRar holds; every item has its bonuses');
+ok([...Array(300)].every((_, i) => G.roll(i, { tier: 0, slot: 'weapon' }).kind !== 'rifle'), 'no rifle in the suburb tier');
+// a fresh hero at the base
+let S = SIM.spawn(0); S.clearT = 0; S.z.forEach((z) => { z.deadT = 0; }); SIM.step(S, {});
+const helm = G.roll(7, { tier: 3, slot: 'head', minRar: 3 }); S.pocket = [helm]; S.menu = 'gear'; S.gsel = { w: 'pocket', i: 0 };
+const U = SIM.GEAR_UI, tap = (b) => SIM.step(S, { click: 1, cx: b.x, cy: b.y });
+tap(U.wear); ok(S.gear.head === helm && S.pocket.length === 0, 'EQUIP puts the helmet on');
+const pts = G.pts(helm); ok(Object.keys(pts).length >= 2 && (pts.toughness || 0) > 0, 'the helmet gives Toughness and a bonus (' + JSON.stringify(pts) + ')');
+// agility: running is faster with sneakers
+const shoes = G.roll(11, { tier: 4, slot: 'shoes', minRar: 4 }); S.pocket.push(shoes); S.gsel = { w: 'pocket', i: 0 }; tap(U.wear);
+S.menu = null; Object.assign(S, { x: 900, y: 1200, vx: 0, vy: 0 }); for (let i = 0; i < 120; i++) SIM.step(S, { jx: 1, jy: 0 }); const vFast = S.vx;
+const T = JSON.parse(JSON.stringify(S)); T.gear.shoes = null; Object.assign(T, { x: 900, y: 1200, vx: 0, vy: 0 }); for (let i = 0; i < 120; i++) SIM.step(T, { jx: 1, jy: 0 });
+ok(vFast > T.vx * 1.03, 'sneakers make the hero faster (' + Math.round(T.vx) + ' → ' + Math.round(vFast) + ')');
+// the rifle: 30 rounds, own condition
+const rifle = G.roll(5, { tier: 3, slot: 'weapon', minRar: 2 }); rifle.kind = 'rifle'; S.cond = 0.4; S.pocket.push(rifle); S.menu = 'gear'; S.gsel = { w: 'pocket', i: S.pocket.length - 1 }; tap(U.wear);
+ok(SIM.gunOf(S).mag === 30 && SIM.gunOf(S).rate === 7 && S.ammo === 30 && S.cond === 1, 'the rifle: 30 rounds, 7 shots/s, its own condition (1)');
+S.gsel = { w: 'worn', s: 'weapon' }; tap(U.wear); ok(!S.gear.weapon && S.cond === 0.4 && SIM.gunOf(S).mag === 12, 'taking it off: the pistol back with its own wear');
+// dismantle at the base
+const st0 = Object.assign({}, S.store); S.gsel = { w: 'pocket', i: S.pocket.length - 1 }; const it = S.pocket[S.gsel.i], m = G.dismantle(it); tap(U.scrap);
+ok(Object.keys(m).every((k) => S.store[k] - (st0[k] || 0) === m[k]) && !S.pocket.includes(it), 'DISMANTLE: Mac turns it into ' + JSON.stringify(m));
+// the chest
+const c0 = G.roll(99, { tier: 1 }); S.pocket = [c0]; S.gsel = { w: 'pocket', i: 0 }; tap(U.move); ok(S.stash.includes(c0) && !S.pocket.length, 'into the chest at the base');
+// pocket full in a raid: the item stays on the ground
+let R = JSON.parse(JSON.stringify(S)); R.menu = null; R.pocket = [G.roll(1), G.roll(2), G.roll(3)]; R.travel = { to: 'suburb', t0: R.t }; for (let i = 0; i < 360; i++) SIM.step(R, {});
+SIM.dropGear(R, R.x + 30, R.y + 10, R.t, 77, 0); const l = R.loot[R.loot.length - 1]; for (let i = 0; i < 240; i++) SIM.step(R, {});
+ok(l.got < 0 && R.pocket.length === 3, 'pocket full: the item stays on the ground');
+R.pocket.pop(); for (let i = 0; i < 120; i++) SIM.step(R, {}); ok(l.got >= 0 && R.pocket.length === 3, 'room again: picked up');
+// a boss always drops Rare+
+const n0 = R.loot.length; const bz = R.z.find((z) => z.boss); if (bz) { bz.hp = 1; R.x = bz.x - 200; R.y = bz.y; for (let i = 0; i < 120 * 4 && bz.hp > 0; i++) SIM.step(R, { fire: 1 }); }
+const bg = R.loot.slice(n0).find((q) => q.k === 'gear'); ok(bz && bg && bg.item.rar >= 2, 'the boss drops ' + (bg ? G.RAR[bg.item.rar].id : 'nothing'));
+// containers sometimes hold gear
+let drops = 0; for (let trip = 0; trip < 6; trip++) { const Q = SIM.spawn(0); Q.clearT = 0; Q.trip = trip * 5; Q.travel = { to: 'park', t0: Q.t }; for (let i = 0; i < 360; i++) SIM.step(Q, {}); Q.z.forEach((z) => { z.deadT = 0; });
+  const V = SIM.LOCS.park; V.CONT.forEach(([t, x, y], i) => { if (SIM.CT(t).search) return; Object.assign(Q, { x, y: y + 200, vx: 0, vy: 0 }); for (let k = 0; k < 120 * 6 && Q.cont[i].brokeT < 0; k++) SIM.step(Q, { fire: 1 }); });
+  drops += Q.loot.filter((q) => q.k === 'gear').length; }
+ok(drops >= 3 && drops <= 40, 'funfair containers: ' + drops + ' items in 6 trips');
+// survives death
+S.hp = 0; S.downT = S.t; for (let i = 0; i < 300; i++) SIM.step(S, {}); const N = SIM.respawn(S, 0);
+ok(N.gear.head && N.gear.shoes && N.stash.length === 1, 'gear, chest and pocket survive death');
