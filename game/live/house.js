@@ -42,7 +42,12 @@
       if (ch === 'O' && (alongP ? isGap(at(i - 1, j)) : isGap(at(i, j - 1)))) continue;
       let n = 1; if (ch === 'O') while (alongP ? at(i + n, j) === 'O' : at(i, j + n) === 'O') n++;
       const sp = (a, b) => at(a, b) === ' ', out = alongP ? (sp(i, j + 1) ? 1 : sp(i, j - 1) ? -1 : 0) : (sp(i + 1, j) ? 1 : sp(i - 1, j) ? -1 : 0);   // an outside door: which side is the street
-      F.doors.push({ i, j, n, o: alongP ? 'p' : 'q', leaf: ch === 'D', out, front: out !== 0, c: alongP ? [i + n / 2, j + 0.5] : [i + 0.5, j + n / 2] }); }
+      const d = { i, j, n, o: alongP ? 'p' : 'q', leaf: ch === 'D', out, front: out !== 0, c: alongP ? [i + n / 2, j + 0.5] : [i + 0.5, j + n / 2], jambs: [] }; F.doors.push(d);
+      /* a door ('D') is one cell wide: the walls on both sides come in to it as jambs (the gap between two wall runs is 2 − TW wide,
+         an 'O' doorway keeps all of it) */
+      if (d.leaf) { const s = alongP ? i : j, c = (alongP ? j : i) + 0.5;
+        for (const [a0, a1] of [[s - 0.5 + TW / 2, s], [s + 1, s + 1.5 - TW / 2]]) { const r = alongP ? { p0: a0, p1: a1, q0: c - TW / 2, q1: c + TW / 2 } : { q0: a0, q1: a1, p0: c - TW / 2, p1: c + TW / 2 };
+          d.jambs.push({ a0, a1 }); F.rects.push(r); F.wallR.push(r); } } }
     // stairs: the digits, two cells wide; the axis runs from the lowest digit to the highest
     const sc = []; for (let j = 0; j < NJ; j++) for (let i = 0; i < NI; i++) if (isStair(at(i, j))) sc.push([i, j, +at(i, j)]);
     if (sc.length) { const n = Math.max(...sc.map((c) => c[2])), lo = sc.filter((c) => c[2] === 1), hi = sc.filter((c) => c[2] === n);
@@ -388,7 +393,7 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
             const g = (a, cc) => along ? [a, cc] : [cc, a], gy = Math.max(Hs.W(...g(a0, fc))[1], Hs.W(...g(a1, fc))[1]), key = KY(gy + 0.3);
             const kk = 'f' + F.f + r.o + i + '_' + j, h = mode === 'out' ? F.wh : hOf(kk, F, rc || (mode === 'in' && F.f === hf && ext)), win = F.at(i, j) === 'W', kd = kindAt(F, along ? i : i + (vs || 1), along ? j + (vs || 1) : j);
             const mat = kd && !ext ? 1 : Hs.ext === 'brick' ? 2 : 0, tint = kd && !ext ? PAPER[kd] : Hs.tint, sh = along ? 0.88 : 1;
-            const endA = ve > 0 && k === (along ? r.i1 : r.j1) ? a1 : ve < 0 && k === (along ? r.i0 : r.j0) ? a0 : null;
+            const endA = (along ? F.at(i + ve, j) : F.at(i, j + ve)) === 'D' ? null : ve > 0 && k === (along ? r.i1 : r.j1) ? a1 : ve < 0 && k === (along ? r.i0 : r.j0) ? a0 : null;   // (a door's jamb carries on past this end)
             Y.push([key, () => { if (vs) face(Hs, g(a0, fc), g(a1, fc), z, h, { u_mat: mat, u_tint: tint, u_off: a0 * CELL, u_len: (a1 - a0) * CELL, u_win: win ? 1 : 0, u_full: F.wh, u_shade: sh });
               if (endA !== null) face(Hs, g(endA, c - TW / 2), g(endA, c + TW / 2), z, h, { u_mat: 4, u_tint: shade(tint, 0.75) });
               flat(CAP, S2(Hs, ...g(a0, bc), z + h), S2(Hs, ...g(a1, bc), z + h), S2(Hs, ...g(a0, fc), z + h)); }]); } }
@@ -400,9 +405,17 @@ void main(){ vec2 p = v_uv * u_sz; float rh = 18.0, r = floor(p.y / rh), bx = (p
            someone on this floor is near: it never hangs across whoever walks through */
         const who = [[ST.x, ST.y, hf], ...(ST.dog ? [[ST.dog.x, ST.dog.y, ST.dog.fl || 1]] : []), ...ST.z.filter((q) => q.deadT < 0).map((q) => [q.x, q.y, q.fl || 1])];
         F.doors.forEach((d, di) => { const seen = d.out !== 0 && d.out === vis(d.o); if (mode === 'out' && !seen) return;
-          const along = d.o === 'p', line = along ? d.j + 0.5 : d.i + 0.5, s0 = (along ? d.i : d.j) - 0.5 + TW / 2, s1 = (along ? d.i : d.j) + d.n + 0.5 - TW / 2, P = (a, cc) => along ? [a, cc] : [cc, a];
+          const along = d.o === 'p', line = along ? d.j + 0.5 : d.i + 0.5, s0 = d.leaf ? (along ? d.i : d.j) : (along ? d.i : d.j) - 0.5 + TW / 2, s1 = d.leaf ? s0 + 1 : (along ? d.i : d.j) + d.n + 0.5 - TW / 2, P = (a, cc) => along ? [a, cc] : [cc, a];
           const vs = vis(d.o) || 1, far = -vs, fc = line + vs * TW / 2, bc = line - vs * TW / 2, [dx, dy] = Hs.W(...d.c), kk = 'f' + F.f + 'd' + di;
           const gy = Math.max(Hs.W(...P(s0, fc))[1], Hs.W(...P(s1, fc))[1]), c = mode === 'in' && F.f === hf && (d.out !== 0 && d.out === vis(d.o) || cut(F, gy, quadPts(P(s0, fc), P(s1, fc), z, F.wh))), lh = hOf(kk + 'l', F, c);
+          // the jambs: short pieces of wall either side of a door, drawn like the wall (they come down with it)
+          { const ext = d.out !== 0 && d.out === vis(d.o), jh = mode === 'out' ? F.wh : hOf(kk + 'j', F, c), kd = kindAt(F, along ? d.i : d.i + vs, along ? d.j + vs : d.j);
+            const mat = kd && !ext ? 1 : Hs.ext === 'brick' ? 2 : 0, tint = kd && !ext ? PAPER[kd] : Hs.tint;
+            for (const jb of d.jambs) { const A = P(jb.a0, fc), B = P(jb.a1, fc), ky = Math.max(Hs.W(...A)[1], Hs.W(...B)[1]) + 0.3;
+              Y.push([KY(ky), () => { if (vis(d.o)) face(Hs, A, B, z, jh, { u_mat: mat, u_tint: tint, u_off: jb.a0 * CELL, u_len: (jb.a1 - jb.a0) * CELL, u_win: 0, u_full: F.wh, u_shade: along ? 0.88 : 1 });
+                const e = jb.a0 > s0 ? jb.a0 : jb.a1;   // the end that faces into the doorway, if the camera sees it
+                if ((jb.a0 > s0 ? -1 : 1) === vis(along ? 'q' : 'p')) face(Hs, P(e, line - TW / 2), P(e, line + TW / 2), z, jh, { u_mat: 4, u_tint: shade(tint, 0.75) });
+                flat(CAP, S2(Hs, ...P(jb.a0, bc), z + jh), S2(Hs, ...P(jb.a1, bc), z + jh), S2(Hs, ...P(jb.a0, fc), z + jh)); }]); } }
           // the doorway stays an empty gap in the wall (no lintel); an outside door gets a lamp beside it
           if (seen && d.leaf && lh > F.wh * 0.9) Y.push([KY(gy + 0.3), () => { const lp = S2(Hs, ...P(s1 + 0.25, fc + vs * 0.02), z + F.wh * 0.78); L.glow(lp[0], lp[1], 90, [1, 0.8, 0.45], 0.35, 3); L.solid(lp[0] - 5, lp[1] - 8, 10, 14, [1, 0.92, 0.7]); }]);
           if (!d.leaf) return;
