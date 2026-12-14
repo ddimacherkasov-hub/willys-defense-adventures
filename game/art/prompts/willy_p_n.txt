@@ -1,0 +1,13 @@
+A game art PART SHEET (cut-out puppet parts for animation) of WILLY exactly as in Image 2, seen from the SAME camera and the SAME view as Image 2: BACK view: facing straight away from the viewer, we see his back (as Image 2), three-quarter top-down game camera (looking down about 40 degrees).
+Draw the character taken apart into EIGHT separate pieces, laid out on the sheet with WIDE empty magenta gaps between them, nothing touching or overlapping, each piece complete (also the areas normally hidden under other pieces), same scale as each other, same colours, thick dark outline and painted cel style as Image 2:
+TOP ROW, left to right:
+1) CAP: only his red baseball cap worn backwards, alone, seen from straight behind (worn backwards: the curved brim points straight back towards us).
+2) HEAD: his head WITHOUT the cap, as seen from this view (mostly the back of his messy brown hair, ears), and a short neck stub at the bottom.
+3) BACKPACK: only the small dark green backpack, alone, seen from straight behind: the whole back of the backpack with its pocket.
+BOTTOM ROW, left to right:
+4) TORSO: the orange hoodie body WITHOUT arms and WITHOUT head: the back of the hoodie with the hood lying on the shoulders, the dark green backpack straps over the shoulders, round shoulder ends where the arms attach, the hem at the hips, the top of the jeans waistband peeking below.
+5) ARM: ONE complete arm hanging straight down: the orange hoodie sleeve from the round shoulder to the cuff at the wrist, NO hand.
+6) HAND: ONE relaxed hand with the wrist seen from the back of the hand, fingers pointing down, alone.
+7) LEG: ONE complete leg standing straight: blue jeans from the hip down to the rolled cuff at the ankle, NO shoe.
+8) FOOT: ONE white-and-red sneaker seen from the front with a little of the sock above it, alone.
+No ground, no shadow, no text, no labels, plain flat magenta (#FF00FF) background.

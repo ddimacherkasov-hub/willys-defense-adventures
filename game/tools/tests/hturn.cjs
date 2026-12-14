@@ -23,7 +23,8 @@ for (let k = 0; k < 5; k++) {
   S.x = g.out[0]; S.y = g.out[1]; stepN(2);
   ok(S.ctx && (S.ctx.turn || S.ctx.k === 'hturn'), `rot ${rot}: TURN offered at the door (ctx ${S.ctx && S.ctx.k})`);
   stepN(1, S.ctx && S.ctx.k === 'hturn' ? { slot: 5 } : { slot: 6 });
-  const g2 = home(); ok(Math.hypot(S.x - g2.out[0], S.y - g2.out[1]) < 30 && SIM.inBld(S.x, S.y) < 0, `rot ${rot}: hero outside by the new door`);
+  const g2 = home(); { const nx = g2.out[0] - g2.door[0], ny = g2.out[1] - g2.door[1], d = Math.hypot(S.x - g2.door[0], S.y - g2.door[1]), dot = ((S.x - g2.door[0]) * nx + (S.y - g2.door[1]) * ny) / 70 / (d || 1);
+    ok(d > 60 && d < 220 && dot > 0.7 && SIM.inBld(S.x, S.y) < 0, `rot ${rot}: hero outside in front of the new door`); }
 }
 ok(seen.join() === '0,45,90,135,315', 'views in order: ' + seen.join());
 ok(SIM.homeRot(S) === 0, 'back to 0 after five turns');

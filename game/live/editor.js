@@ -63,15 +63,23 @@
         add('home', c[0], c[1], m[0], m[1] - 120, 260, { fr: 300, fx: m[0], fy: m[1], frr: 300, turn: F.turns('home' + Math.max(1, F.homeLv(S))) && F.homeLv(S) > 0 ? 'view' : null });
         const T = F.STOREH, d = [(T.L[0] + T.R[0]) / 2, (T.F[1] + T.B[1]) / 2]; add('store', d[0], d[1], d[0], d[1] - 80, 150, { fr: 140 });
         add('tower', F.WATER_TOWER[0], F.WATER_TOWER[1], F.WATER_TOWER[0], F.WATER_TOWER[1] - 250, 200, { fr: 180 });
-        for (const p of V.PLOTS) if ((p.lv || 1) <= (S.baseLv || 1)) add('plot:' + p.id, p.x, p.y, p.x, p.y - 80, 150, { fr: p.flat ? 130 : p.r || 120 });
+        for (const p of V.PLOTS) if ((p.lv || 1) <= (S.baseLv || 1) && (S.built[p.id] || (S.buildT || []).some((b) => b.id === p.id))) {   // an unbuilt plot is just grass (willy.md §13uf)
+          const g2 = F.BGEO.find((q) => q.dyn && q.plot === p.id), m = g2 && [(g2.L[0] + g2.R[0]) / 2, (g2.F[1] + g2.B[1]) / 2];
+          add('plot:' + p.id, p.x, p.y, g2 ? m[0] : p.x, (g2 ? m[1] : p.y) - 80, g2 ? 220 : 150, g2 ? { fr: 120, fx: m[0], fy: m[1], frr: 230, poly: [g2.L, g2.F, g2.R, g2.B] } : { fr: p.flat ? 130 : p.r || 120 }); }
         add('spawn', 730, 1000, 730, 1000, 0, { fr: 50 }); add('dogspot', 640, 1040, 640, 1040, 0, { fr: 40 });   // where Willy and the dog wake up after a death: kept free
         F.BLDS.forEach((b, i) => { const g = F.BGEO.find((q) => !q.dyn && q.id === b.id); if (!g) return; const m = [(g.L[0] + g.R[0]) / 2, (g.F[1] + g.B[1]) / 2]; add('bld:' + i, b.x, b.y, m[0], m[1] - 120, 220, { fr: 0, fx: m[0], fy: m[1], frr: 230 }); }); }
       return out; };
     /* two things may not stand on each other: footprints (fr, around the ground point; a building around its middle) must not overlap */
     const clash = (S, V, key) => { const L = things(S, V), o = L.find((q) => q.key === key); if (!o) return null; const R = (q) => q.frr || q.fr, P = (q) => q.frr ? [q.fx, q.fy] : [q.x, q.y];
-      if (!R(o)) return null; const [ox, oy] = P(o); return L.find((q) => q !== o && R(q) && Math.hypot(P(q)[0] - ox, (P(q)[1] - oy) * 1.25) < (R(q) + R(o)) * 0.9) || null; };
+      if (!R(o)) return null; const [ox, oy] = P(o);
+      const inQ = (Q, x, y, m) => { let pos = 0, neg = 0; for (let i = 0; i < Q.length; i++) { const a = Q[i], c = Q[(i + 1) % Q.length], cr = (c[0] - a[0]) * (y - a[1]) - (c[1] - a[1]) * (x - a[0]); if (cr > 0) pos++; else if (cr < 0) neg++; }
+        return !pos || !neg || Q.some((a, i) => I.segDist({ a, b: Q[(i + 1) % Q.length] }, x, y) < m); };
+      const hit = (q, a) => q.poly ? inQ(q.poly, a.frr ? a.fx : a.x, a.frr ? a.fy : a.y, (a.poly ? 0 : a.fr) * 0.8) || (a.poly && a.poly.some(([x, y]) => inQ(q.poly, x, y, 0))) : false;   // a level-2 walk-in: its real floor, not a circle
+      return L.find((q) => q !== o && R(q) && (Math.hypot(P(q)[0] - ox, (P(q)[1] - oy) * 1.25) < (R(q) + R(o)) * 0.9 || hit(q, o) || hit(o, q))) || null; };
     const BASEK = /^(home|store|truck|plot:.*)$/;
     const fits = (S, V, key, was) => { const c = clash(S, V, key); if (c && (!was || c.key !== was)) return false;
+      if (isFarm(V) && /^(add|decor):/.test(key)) { const o = things(S, V).find((q) => q.key === key);   // a prop in a fence gap would be a free wall that zombies never break (willy.md §13uf)
+        if (o && !o.zone && !o.tiny && (V.FENCE || []).some((f) => I.segDist(f, o.x, o.y) < 90)) return false; }
       if (isFarm(V) && I.inBase && BASEK.test(key)) { const o = things(S, V).find((q) => q.key === key); if (!o) return true;
         const hg = key === 'home' && F.BGEO.find((q) => q.home), Q = hg ? [hg.L, hg.F, hg.R, hg.B] : null;
         const pts = Q ? Q.concat(Q.map((p, i) => [(p[0] + Q[(i + 1) % 4][0]) / 2, (p[1] + Q[(i + 1) % 4][1]) / 2]), [[o.fx, o.fy]]) : [[o.frr ? o.fx : o.x, o.frr ? o.fy : o.y]];
@@ -128,7 +136,7 @@
       F.rebuildStatic(); };
 
     // ---------- input (the world is frozen while editing) ----------
-    const enter = (S) => { S.edit = { tool: 'move', sel: null, cam: S.cam.slice(), u: [], path: null, psel: null, inB: I.inBld ? I.inBld(S.x, S.y) : -1 }; S.cam = S.edit.cam; };
+    const enter = (S) => { S.edit = { tool: 'move', sel: null, cam: S.cam.slice(), u: [], path: null, psel: null, inB: I.inBld ? I.inBld(S.x, S.y) : -1 }; { const g0 = S.edit.inB >= 0 && F.BGEO[S.edit.inB]; S.edit.inQ = g0 ? JSON.stringify([g0.L, g0.F, g0.R, g0.B]) : null; } S.cam = S.edit.cam; };
     const snapU = (S) => JSON.stringify({ lay: S.lay || {}, plotPos: S.plotPos || {}, rot: S.rot || {} });
     const pushU = (S) => { const e = S.edit; e.u.push(snapU(S)); if (e.u.length > 40) e.u.shift(); };
     const E0 = (S) => lay(S, LOCS[S.loc] || F.FARM);
@@ -144,6 +152,14 @@
     const remove = (S, o) => { const E = E0(S);
       if (o.key.startsWith('add:')) { E.add.splice(+o.key.slice(4), 1); return; }
       E.del = E.del || {}; E.del[o.key] = 1; if (E.mv) delete E.mv[o.key]; };
+    /* paths are erased a piece at a time (willy.md §13yc): the tap point's place along the path (arc length), and the path cut around it */
+    const CUT = 75, PW = 0.6;   // half the erased piece; the width of a drawn path (1 = the farm's own dirt roads)
+    const along = (P, x, y) => { let s = 0, best = 1e9, at = 0; for (let j = 1; j < P.length; j++) { const [ax, ay] = P[j - 1], [bx, by] = P[j], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (l * l))), d = Math.hypot(ax + dx * u - x, ay + dy * u - y);
+      if (d < best) { best = d; at = s + u * l; } s += l; } return at; };
+    const ptAt = (P, s0) => { let s = 0; for (let j = 1; j < P.length; j++) { const a = P[j - 1], b = P[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (s + l >= s0) { const u = (s0 - s) / l, p = [Math.round(a[0] + (b[0] - a[0]) * u), Math.round(a[1] + (b[1] - a[1]) * u)]; if (a[2] != null) p.push(a[2]); return [p, j]; } s += l; } const q = P[P.length - 1]; return [q.slice(), P.length - 1]; };
+    const plen = (P) => { let s = 0; for (let j = 1; j < P.length; j++) s += Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]); return s; };
+    const piece = (P, s0, s1) => { const [a, ja] = ptAt(P, s0), [b, jb] = ptAt(P, s1); return [a, ...P.slice(ja, jb).map((q) => q.slice()), b]; };
+    const cutPath = (P, s0) => { const L = plen(P), out = []; if (s0 - CUT > 30) out.push(piece(P, 0, s0 - CUT)); if (L - (s0 + CUT) > 30) out.push(piece(P, s0 + CUT, L)); return out; };
     const pathNear = (V, x, y) => { let best = -1, bd = 46; (V.PATHS || []).forEach((P, i) => { for (let j = 1; j < P.length; j++) { const d = I.segDist({ a: P[j - 1], b: P[j] }, x, y); if (d < bd) { bd = d; best = i; } } }); return best; };
     const step = (S, inp, t) => { const e = S.edit, V = LOCS[S.loc] || F.FARM, B = ui(S), W = VIEW.W, H = VIEW.H; S.cam = e.cam;
       // pan with the keys / a stick
@@ -155,13 +171,14 @@
           if (id.startsWith('t_')) { e.tool = id.slice(2); e.sel = null; e.path = null; e.psel = null; }
           else if (id === 'done') { S.edit = null; if ((S.floor || 1) > 1 || S.climb) { S.floor = 1; S.lift = 0; S.climb = null; }   // never left upstairs in a moved home (willy.md §13ac)
             const bi = I.inBld ? I.inBld(S.x, S.y) : -1, g = bi >= 0 && F.BGEO[bi];
-            if (g && g.out && (bi !== e.inB || e.moved)) { S.x = g.out[0]; S.y = g.out[1]; if (S.dog) { S.dog.x = g.out[0] + 60; S.dog.y = g.out[1] + 30; } }   // a building put over Willy: out by its door
+            if (g && g.out && JSON.stringify([g.L, g.F, g.R, g.B]) !== e.inQ) { S.x = g.out[0]; S.y = g.out[1]; if (S.dog) { S.dog.x = g.out[0] + 60; S.dog.y = g.out[1] + 30; } }   // a building put over Willy: out by its door
             I.unstick(S); return; }
           else if (id === 'undo') { const u = e.u.pop(); if (u) { const o = JSON.parse(u); S.lay = o.lay; S.plotPos = o.plotPos; S.rot = o.rot; e.sel = null; e.psel = null; } }
           else if (id === 'export') e.out = JSON.stringify(exportOf(S, V), null, 1);
           else if (id === 'turn') { const o = find(S, e.sel); if (o) { const was = (clash(S, V, o.key) || {}).key; pushU(S); turn(S, o); e.moved = 1;
             if (o.turn === 'view') { apply(S, V); if (I.sync && isFarm(V)) I.sync(S); if (!fits(S, V, o.key, was)) { undo1(S); apply(S, V); if (I.sync && isFarm(V)) I.sync(S); e.bump = { t, key: o.key }; } } } }
-          else if (id === 'del') { if (e.tool === 'path' && e.psel != null) { pushU(S); const E = E0(S); E.paths = (E.paths || JSON.parse(JSON.stringify(snap(V).PATHS))).filter((_, i) => i !== e.psel); e.psel = null; }
+          else if (id === 'del') { if (e.tool === 'path' && e.psel != null) { pushU(S); const E = E0(S); const base = E.paths || JSON.parse(JSON.stringify(snap(V).PATHS)), P = base[e.psel];
+              if (P) { const cut = cutPath(P, along(P, e.ppt[0], e.ppt[1])); E.paths = base.slice(0, e.psel).concat(cut, base.slice(e.psel + 1)); } e.psel = null; }   // erase the picked piece only
             else { const o = find(S, e.sel); if (o) { pushU(S); remove(S, o); e.sel = null; } } }
           else if (id === 'finish') { if (e.path && e.path.length > 1) { pushU(S); const E = E0(S); E.paths = (E.paths || JSON.parse(JSON.stringify(snap(V).PATHS))).concat([e.path]); } e.path = null; }
           else if (id === 'cancel') e.path = null;
@@ -183,7 +200,7 @@
           if (!ok) { undo1(S); e.bump = { t, key: d.o }; } }
         if (!d.far) { const x = wx(d.x), y = wy(d.y);
           if (e.tool === 'move') e.sel = d.o;
-          else if (e.tool === 'path') { if (e.path) e.path.push([Math.round(x), Math.round(y)]); else { const i = pathNear(V, x, y); if (i >= 0) e.psel = e.psel === i ? null : i; else if (e.psel != null) e.psel = null; else e.path = [[Math.round(x), Math.round(y)]]; } } } }
+          else if (e.tool === 'path') { if (e.path) e.path.push([Math.round(x), Math.round(y), PW]); else { const i = pathNear(V, x, y); if (i >= 0 && !(e.psel === i && Math.hypot(x - e.ppt[0], y - e.ppt[1]) < CUT)) { e.psel = i; e.ppt = [x, y]; } else if (e.psel != null) e.psel = null; else e.path = [[Math.round(x), Math.round(y), PW]]; } } } }
       apply(S, V); pkSync(S, V); };
     const exportOf = (S, V) => { const o = { id: V.id, WORLD: V.WORLD, START: V.START, TRUCK: V.TRUCK, truckFlip: V.truckFlip || 0, BAY: V.BAY, PADS: V.PADS, TREES: V.TREES, ROCKS: V.ROCKS, BALES: V.BALES,
         TRACTOR: V.TRACTOR, DECOR: V.DECOR.filter((d) => d[0]), ZONES: V.ZONES, PATHS: V.PATHS, SOLIDS: V.SOLIDS.filter((q) => !q.gen && !q.dyn) };
@@ -192,13 +209,14 @@
 
     // ---------- drawing (scene.js hands over its helpers) ----------
     const LABEL = { t_move: 'MOVE', t_path: 'PATHS', t_add: 'ADD', undo: 'UNDO', done: 'DONE', export: 'EXPORT', turn: 'TURN', del: 'DELETE', finish: 'FINISH', cancel: 'CANCEL', clear: 'ERASE ALL' };
-    const HINT = { move: 'Tap a thing to pick it, drag it to move. Drag the ground to look around.', path: 'Tap the ground: points of a new path, FINISH keeps it. Tap a path to pick it, tap again to let go.', add: 'Pick what to add: it appears in the middle.' };
+    const HINT = { move: 'Tap a thing to pick it, drag it to move. Drag the ground to look around.', path: 'Tap the ground: points of a new path, FINISH keeps it. Tap a path: DELETE erases the red piece.', add: 'Pick what to add: it appears in the middle.' };
     const draw = (L, S, V, ASSETS, W, H) => { const e = S.edit, cam = S.cam, sx = (x) => x - cam[0], sy = (y) => y - cam[1];
       L.rrect(0, 0, W, 70, 0, [0.08, 0.06, 0.04], [0.08, 0.06, 0.04], 0.55); L.label('ed_title', (S.dev ? 'EDIT ' + (V.name || V.id) : 'EDIT BASE') + '  ·  ' + HINT[e.tool], W / 2, 36, { size: 30, al: 0.5, col: '#ffe9b0' });
       // the world overlay: zones, paths, the pick
       if (S.dev && V.ZONES) V.ZONES.forEach((z) => L.ring(sx(z[0]), sy(z[1]), z[2], z[2] * 0.8, [1, 0.35, 0.3], 0.5, 0.03));
-      if (e.tool === 'path') (V.PATHS || []).forEach((P, i) => { const col = i === e.psel ? [1, 0.85, 0.3] : [1, 1, 1], a = i === e.psel ? 0.95 : 0.45;
-        for (let j = 1; j < P.length; j++) seg(L, sx(P[j - 1][0]), sy(P[j - 1][1]), sx(P[j][0]), sy(P[j][1]), i === e.psel ? 10 : 5, col, a); });
+      if (e.tool === 'path') (V.PATHS || []).forEach((P, i) => { const col = i === e.psel ? [1, 0.85, 0.3] : [1, 1, 1], a = i === e.psel ? 0.7 : 0.45;
+        for (let j = 1; j < P.length; j++) seg(L, sx(P[j - 1][0]), sy(P[j - 1][1]), sx(P[j][0]), sy(P[j][1]), i === e.psel ? 8 : 5, col, a);
+        if (i === e.psel && e.ppt) { const s0 = along(P, e.ppt[0], e.ppt[1]), Q = piece(P, Math.max(0, s0 - CUT), Math.min(plen(P), s0 + CUT)); for (let j = 1; j < Q.length; j++) seg(L, sx(Q[j - 1][0]), sy(Q[j - 1][1]), sx(Q[j][0]), sy(Q[j][1]), 16, [1, 0.3, 0.2], 0.95); } });   // the piece DELETE takes away
       if (e.path) { for (let j = 1; j < e.path.length; j++) seg(L, sx(e.path[j - 1][0]), sy(e.path[j - 1][1]), sx(e.path[j][0]), sy(e.path[j][1]), 12, [0.85, 0.6, 0.3], 0.95);
         for (const p of e.path) L.rrect(sx(p[0]) - 10, sy(p[1]) - 10, 20, 20, 10, [1, 0.9, 0.5], [0.8, 0.5, 0.2], 1); }
       if (e.tool === 'move') for (const o of things(S, V)) { const sel = o.key === e.sel;

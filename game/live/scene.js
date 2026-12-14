@@ -150,6 +150,77 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (L.TRACE) { L.joint(o.id, 'grip', hp); } }
       if (L.TRACE) L.joint(o.id, 'sh' + as, P(shP)); }
   }
+  /* Willy the paper doll in 8 directions (willy.md §13uh): 5 drawn views (s, se, e, ne, n) + 3 mirrors; each view is a stack of
+     layers (cap, head, pack, torso, arm, hand, leg, foot) from live/rig8.js, so the gear can swap a layer later.
+     o.hd = the heading on screen [dx, dy] (the move, or the aim while shooting); the rest of o is the same as rig(). */
+  const V8 = ['e', 'se', 's', 'se', 'e', 'ne', 'n', 'ne'], M8 = [1, 1, 1, -1, -1, -1, 1, 1];   // sector (0 = east, 45° steps clockwise on screen) → view, mirror
+  const GUN8 = { s: 'L', se: 'L', e: 'L', ne: 'L', n: 'R' }, SW8 = { s: 0, se: 0.75, e: 1, ne: 0.75, n: 0 }, DP8 = { s: 1, se: 0.55, e: 0, ne: -0.55, n: -1 };
+  const OLDRIG = typeof location !== 'undefined' && /[?&]rig=old/.test(location.search);
+  /* the view: from the heading hd (aim / swing target) if given, else the sector the sim keeps (ST.look8); no render-time memory, so any
+     state draws the same, in any order */
+  const sector8 = (hd, keep) => Math.hypot(hd[0], hd[1]) < 1e-3 ? (keep ?? 2) : ((Math.round(Math.atan2(hd[1], hd[0]) / (Math.PI / 4)) % 8) + 8) % 8;
+  function rig8(key, gx, gy, Hpx, o) {
+    const RG = window.RIG8, sec = sector8(o.hd || [0, 0], o.sec), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
+    const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k * sq, k), M.t(0, -H)), P = (q) => M.ap(Mw, q);
+    const mir = R.mir || {}, near = R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
+    const run = Math.min(1, (o.run || 0) * 1.2), ph = o.p || 0, tt = o.t !== undefined ? o.t : RT, sd = seedOf(key), idl = (o.idle !== undefined ? o.idle : 1) * (1 - run);
+    const br = 0.6 * Math.sin(2 * Math.PI * tt / 3.3 + sd) + 0.4 * Math.sin(2 * Math.PI * tt / 2.05 + sd * 1.7);
+    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.034 * Math.min(1, run * 3) + 0.012 * run * (1 + Math.cos(4 * Math.PI * ph)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
+    const dark = (s) => farS === s ? Object.assign({}, o.u, { tint: [0.72, 0.72, 0.8, 0.32] }) : o.u;
+    /* one layer: r = its rest data, at = where its pivot goes (rig units), a = its angle (0 = as at rest; + turns the tip left),
+       mm = mirrored drawing, sy = vertical stretch, src = a slice of the drawing (the thigh / shin halves) */
+    const lay = (r, at, a, mm, u, sy, src) => { const nm = r.img, A = ASSETS[nm]; if (!A) return; const c = A.crop, s = r.s * k, pp = P(at), m1 = mm ? -1 : 1;
+      const sv = src || [0, 0, 1, 1], w = (c[2] - c[0]) * s, h = (c[3] - c[1]) * s * (sy || 1), hh = h * (sv[3] - sv[1]);
+      L.sprite(nm, 0, 0, { m: M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq * m1, 1), M.r(a * m1)), w, h: hh, src: sv,
+        pivot: [(r.piv[0] - c[0]) * s, ((r.piv[1] - c[1]) * s * (sy || 1)) - sv[1] * h], u: u || o.u }); };
+    /* planted feet (like rig()): in stance a foot slides back along the real move at body speed, in swing it lifts and reaches forward;
+       the leg is a two-bone IK to that foot. Side-on views bend the knee; facing / back views mostly shorten the leg instead (the bend is in depth) */
+    const mv = o.mv || [0, 0], mvl = Math.hypot(mv[0], mv[1]), dir = mvl > 1 ? [mv[0] * f / mvl, mv[1] / mvl] : [0, 0], STR = (o.cyc || 62) / 2 / k;   // stride: half a cycle, in rig units
+    const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = 0.25 + 0.75 * swK;
+    const legOf = (s) => { let u = (ph + (s === 'L' ? 0 : 0.5)) % 1; if (u < 0) u += 1; let st, lift = 0;
+      if (u < 0.5) st = 0.5 - 2 * u; else { const v = (u - 0.5) / 0.5, e = v * v * (3 - 2 * v); st = -0.5 + e; lift = Math.sin(Math.PI * v); }
+      const rr = Math.min(1, run * 3);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
+      return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * 22, fw: st * 2, sw: lift }; };
+    const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = dark(s), A = ASSETS[r.img]; if (!A) return;
+      const at = [r.at[0], r.at[1] + drop], c = A.crop, L1 = r.len * 0.5;
+      const T = [r.at[0] + g.off[0], r.at[1] + r.len + g.off[1] - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
+      const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw, sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
+      const th = aT - al * fs, sa = aT + al * fs;
+      const kv = Math.min(0.8, Math.max(0.2, (r.piv[1] + L1 / r.s - c[1]) / (c[3] - c[1])));   // the knee as a fraction of the drawing's height
+      const knee = [at[0] - Math.sin(th) * L1 * sy, at[1] + Math.cos(th) * L1 * sy], ank = [knee[0] - Math.sin(sa) * L1 * sy, knee[1] + Math.cos(sa) * L1 * sy];
+      const vh = [knee[0] + Math.sin(sa) * L1 * sy, knee[1] - Math.cos(sa) * L1 * sy];   // the shin is drawn as if its hip were here, so the knee lands on the knee
+      lay(r, vh, sa - a0, mm, u, sy, [0, kv - 0.03, 1, 1]);   // the shin first (the thigh overlaps it at the knee)
+      lay(r, at, th - a0, mm, u, sy, [0, 0, 1, kv + 0.03]);
+      lay(ft, ank, -0.35 * swK * g.sw * run * fs, mm, u);
+      if (L.TRACE) { L.joint(o.id, 'hip' + s, P(at)); L.joint(o.id, 'knee' + s, P(knee)); L.joint(o.id, 'ankle' + s, P(ank)); } };
+    const gunS = GUN8[vw], tor = R.torso;
+    const armOf = (s) => { const r = R['arm' + s], mm = mir.arm === s, a0 = (mm ? -1 : 1) * r.a0, opp = legOf(s === 'L' ? 'R' : 'L');
+      let g = (s === 'L' ? 1 : -1) * (R.armA || 0) * (1 - 0.6 * run) - fs * swK * 0.45 * run * opp.fw + idl * 0.05 * Math.sin(2 * Math.PI * tt / 2.7 + sd + (s === 'L' ? 0 : 1)) + lean;
+      let sy = 1 - 0.14 * Math.abs(dpK) * run * Math.abs(opp.fw), lf = 1, up = 0;
+      if (s === gunS && o.aim !== null && o.aim !== undefined) {   /* the arm held out level at the aim: toward or away from the camera it is foreshortened to half */
+        const wx = Math.cos(o.aim) * f, wy = Math.sin(o.aim), wl = Math.hypot(wx, wy) || 1, ax = wx / wl, ay = wy / wl * (o.gun === 'bat' ? 1 : 0.5),   /* a bat swing is already an arc drawn on screen */ aw = o.aimW !== undefined ? o.aimW : 1;
+        const ga = Math.atan2(-ax, ay) - (o.kick || 0) * 0.25; lf = Math.hypot(ax, ay); up = Math.max(0, -ay) * 2 * aw;
+        let d = ga - g; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); g += d * aw; sy = sy * (1 - aw) + lf * aw; lf = 1 - (1 - lf) * aw; }
+      else if (s === gunS) g += (o.arm || 0);
+      const at = [r.at[0] + lean * 20, r.at[1] + drop];
+      return { r, mm, a0, g, at, sy, lf, up, tip: [at[0] - Math.sin(g) * r.len * sy, at[1] + Math.cos(g) * r.len * sy] }; };
+    const arm = (s) => { const A = armOf(s), u = dark(s); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, A.mm, u);
+      if (s === gunS && o.gun && ASSETS[o.gun]) { const G = ASSETS[o.gun], hp = P(A.tip), bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer';
+        const gw = H * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k * A.lf, gh = gw * G.h / G.w / A.lf, ga = Math.PI / 2 + A.g;
+        L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f * sq, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
+        if (L.TRACE) L.joint(o.id, 'grip', hp); }
+      if (L.TRACE) L.joint(o.id, 'sh' + s, P(A.at)); };
+    const body = () => { lay(tor, [tor.at[0] + lean * 10, tor.at[1] + drop], lean * 0.5, false, o.u, 1 + 0.008 * br * idl);
+      const hd = R.head, ha = lean * 0.6 + idl * 0.02 * Math.sin(2 * Math.PI * tt / 4.1 + sd), hat = [hd.at[0] + lean * 25, hd.at[1] + drop - 0.6 * br * idl];
+      lay(hd, hat, ha, false, o.u); const cp = R.cap, rel = [cp.at[0] - hd.at[0], cp.at[1] - hd.at[1]], rc = rot2(rel, ha); lay(cp, [hat[0] + rc[0], hat[1] + rc[1]], ha, false, o.u);
+      if (L.TRACE) { L.joint(o.id, 'head', P(hat)); L.joint(o.id, 'top', P([hat[0], 8 + drop])); } };   /* top: the crown of the cap (the doll's full height) */
+    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12, R.pack.at[1] + drop], lean * 0.5, false, o.u);
+    if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([0, tor.at[1] + drop])); }
+    if (R.pack.z === 'back') pk();
+    const back = armOf(gunS).up > 0.5;   /* aimed away from the camera: the gun arm is beyond the body, drawn behind it */
+    if (farS) { leg(farS); leg(near); arm(farS); if (back && gunS === near) arm(near); body(); if (R.pack.z === 'front') pk(); if (!(back && gunS === near)) arm(near); }
+    else { leg('L'); leg('R'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
+  }
   // the dog: hind and fore leg strips swing about their hip/shoulder line in alternation, body rides the stride
   function dog(x, y, face, ph, run, bark, sq, t) {
     const A = ASSETS.dog_anchor, h = 82, w = h * A.w / A.h, cut = 0.70, mid = 0.52, st = 1 - Math.min(1, run * 3);
@@ -171,15 +242,15 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     for (let P of V.PATHS) { for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
         Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; }   /* Chaikin corners */
       const R = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = R[R.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
-        for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } out.push(R); }
+        for (let k = 1; k <= n; k++) R.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); } R.wk = (V.PATHS[out.length] && V.PATHS[out.length][0] && V.PATHS[out.length][0][2]) || 1; out.push(R); }   // wk: a path drawn in the editor is narrower (its points carry a width)
     PATHC.set(V, { k: V.pathsKey, out }); return out; };
   const PMASK = new Map();   /* per location: distance to the nearest path line, 1/4 of the world size, 0..128 world px in R */
   const pathMask = (V) => { const mk = PMASK.get(V); if (mk && mk.k === V.pathsKey) return mk; const Wd = V.WORLD, K = 4, RM = 128, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K), D = new Float32Array(w * h).fill(RM);
-    for (const P of pathLines(V)) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+    for (const P of pathLines(V)) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, wk = P.wk || 1;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - RM - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + RM - Wd.x0) / K));
       const j0 = Math.max(0, Math.floor((Math.min(ay, by) - RM - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + RM - Wd.y0) / K));
       for (let gy = j0; gy <= j1; gy++) { const y = Wd.y0 + (gy + 0.5) * K; for (let gx = i0; gx <= i1; gx++) { const x = Wd.x0 + (gx + 0.5) * K;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.hypot(ax + dx * t - x, ay + dy * t - y), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.min(RM, Math.hypot(ax + dx * t - x, ay + dy * t - y) / wk), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
     for (const [ax, ay, bx, by, e] of V.PADS || []) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;   /* parking spots: a fat segment */
       for (let gy = 0; gy < h; gy++) { const y = Wd.y0 + (gy + 0.5) * K; if (Math.abs(y - (ay + by) / 2) > Math.abs(dy) / 2 + e + RM) continue;
         for (let gx = 0; gx < w; gx++) { const x = Wd.x0 + (gx + 0.5) * K, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.max(0, Math.hypot(ax + dx * t - x, ay + dy * t - y) - e), i = gy * w + gx; if (d < D[i]) D[i] = d; } } }
@@ -215,7 +286,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   const smooth = (P0) => { let P = P0; for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
       Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; } return P; };
   const GMASK = new Map();
-  const groundMask = (V) => { const mk = GMASK.get(V); if (mk && mk.k === V.pathsKey) return mk; const Wd = V.WORLD, K = 4, RM = 128, RD = 256, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K);   // the editor redraws a raid's paths (willy.md §13yc)
+  const groundMask = (V) => { const mk = GMASK.get(V); if (mk && mk.k === V.pathsKey) return mk;   // the editor redraws a raid's paths (willy.md §13yc)
+    const Wd = V.WORLD, K = 4, RM = 128, RD = 256, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K);
     const D = new Float32Array(w * h).fill(RM), E = new Float32Array(w * h).fill(RD), Sg = new Float32Array(w * h).fill(1);
     const run = (P, R, cb) => { for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + R - Wd.x0) / K));
@@ -248,6 +320,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   const itemIcon = (k, x, y, s) => { if (k === 'shells') { const q = s / 40; for (let i = 0; i < 3; i++) { const bx = x - 17 * q + i * 12 * q, by = y - 13 * q;
       L.rrect(bx, by, 10 * q, 26 * q, 4 * q, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18 * q, 10 * q, 8 * q, 3 * q, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); } return; }
     const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
+  /* the doll lab (?doll in the url, willy.md §13uh): Willy's paper doll in all 8 directions, still / walking / aiming, on plain grass */
+  S.dollLab = (t, o = {}) => { RT = t; const rows = o.rows || ['idle', 'walk', 'walk2', 'aim'], DIRS = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
+    const hp = o.h || 150, cw = W / 8.4, rh = H / (rows.length + 0.4);
+    L.beginBG([0.45, 0.62, 0.25, 1]); L.sprite('ground_tex', 0, 0, { w: W, h: H, src: [0, 0, W / 640, H / 640] }); L.beginComp();
+    rows.forEach((row, j) => DIRS.forEach(([dx, dy], i) => { const x = cw * (i + 0.7), y = rh * (j + 1) + 10, wk = row.startsWith('walk');
+      const ph = (o.ph !== undefined ? o.ph : t * 200 / 62) + (row === 'walk2' ? 0.25 : 0), ra = row === 'aim' ? Math.atan2(dy, dx) : null;
+      L.shadow(x + 5, y + 1, 44, 14, 0.6);
+      L.inked(() => rig8('lab' + i + row, x, y, hp, { p: wk ? ph : 0, run: wk ? 0.77 : 0, cyc: 62, mv: wk ? [dx * 200, dy * 200] : [0, 0], hd: [dx, dy], aim: ra, aimW: 1,
+        idle: 1, gun: o.gun || 'pistol', u: { tint: [1, 1, 1, 0] }, id: 'lab' }), { r: 1.8, col: INK }); }));
+    L.finish(t, { bloom: [0.16, 0.14], vignette: 0.5 }); };
   /* the farm's map picture (willy.md §13ad): the farm changes (buildings, levels, the editor, the home's turn), so the game renders it itself,
      like tools/minimap_bake.mjs does for the raids — the world only, by day, no actors, one screen tile a frame into bg_mm_farm (1/4 scale);
      redone when the layout changes, the old picture stays until the new one is done */
@@ -645,15 +727,16 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
           L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]); }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
-        Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);
+        if (bt > 0) Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);   // no empty plots: the player puts buildings anywhere (willy.md §13ud)
         if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
         Y.push([p.y + 60, () => {
           if (bt > 0) { L.rrect(sx(p.x) - 80, sy(p.y) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8);   /* at the site's feet, not across the tarp */
             L.rrect(sx(p.x) - 77, sy(p.y) + 45, 154 * bt, 12, 6, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1); } }]); } }
     /* build menu placement (willy.md §13p): the building's ghost, green where it fits, red where it does not */
     if (FARM && ST.place) { const pl = ST.place, hh = BH[pl.id] || 300, w = L.hsz(pl.id, hh), col = pl.ok ? [0.55, 1, 0.5] : [1, 0.42, 0.36];
-      Y.push([pl.y - 90, () => { L.shadow(sx(pl.x), sy(pl.y + 25), w * 0.46, w * 0.15, 0.3); L.ring(sx(pl.x), sy(pl.y + 20), w * 0.5, w * 0.17, col, 0.9, 0.05); }]);
-      Y.push([pl.y + 30, () => base(pl.id, pl.x, pl.y + 30, hh, { u: { alpha: 0.72 + 0.08 * Math.sin(t * 5), tint: [col[0], col[1], col[2], 0.6] } })]); }
+      /* drawn after the whole world (game critic r3): a red ghost behind the house was lost, and only the text said why */
+      Y.push([1e9, () => { L.shadow(sx(pl.x), sy(pl.y + 25), w * 0.46, w * 0.15, 0.3); L.ring(sx(pl.x), sy(pl.y + 20), w * 0.5, w * 0.17, col, 0.9, 0.05); }]);
+      Y.push([1e9 + 1, () => base(pl.id, pl.x, pl.y + 30, hh, { u: { alpha: 0.72 + 0.08 * Math.sin(t * 5), tint: [col[0], col[1], col[2], pl.ok ? 0.6 : 0.8] } })]); }
     // the cornfield (willy.md §13p): tall stalks sway; whoever walks in them is hidden, the hero's own clump turns see-through
     if (V.CORN) V.CORN.forEach(([x, y, k], i) => { if (!on(x, y, 300)) return; const h = 250 * k, dx = Math.abs(ST.x - x), dy = y - ST.y;
       const al = dx < 160 && dy > -20 && dy < h * 0.95 ? 0.25 + 0.75 * Math.min(1, Math.max(0, (dx - 50) / 110)) : 1;   // every clump in front of the hero thins out around him (willy.md §13ac)
@@ -683,7 +766,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       quad([O[0], O[1] - 71], [wv[0], wv[1]], [0, 4], WOOD.rail, al); quad([side[0], side[1] - 71], [U[0] * 0.9, U[1] * 0.9], [0, 4], WOOD.rail, al); };
     /* a piece of furniture turned with its house (willy.md §13yb): its angle = its own facing (0, or 90 when flipped) + the house's turn;
        fu_<n>_r<angle> where drawn (90 / 270 / 315 mirror 0 / 180 / 135), else the plain sprite as before */
-    const furnSprite = (f, rot) => { if (!rot) return { n: f.n, flip: !!f.flip }; const a = ((f.flip ? 90 : 0) + rot) % 360, [b, m] = { 90: [0, 1], 270: [180, 1], 315: [135, 1] }[a] || [a, 0];
+    const furnSprite = (f, rot) => { if (!rot) return { n: f.n, flip: !!f.flip }; const a = ((f.flip ? 90 : 0) + rot) % 360, [b, m] = { 45: [135, 0], 135: [45, 0], 90: [0, 1], 270: [180, 1], 315: [45, 1] }[a] || [a, 0];   // the turnaround sheet's angles run a quarter turn from the house views: at 45 the bed lies along the back wall (side-on), at 135 it runs into the room (end-on)
       const n = b === 0 && !ASSETS[f.n + '_r0'] ? f.n : f.n + '_r' + b; return ASSETS[n] ? { n, flip: !!m } : { n: f.n, flip: !!f.flip }; };
     // walk-in buildings (willy.md §13p): the outside view with a door that swings open; inside, the roof and front walls fade
     if (V.BLDS) V.BLDS.forEach((g, bi) => { if (!on(g.x, g.y - 250, 900)) return;
@@ -767,9 +850,14 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (dodge) { lean -= 0.3 * fl; crouch += 0.08 * Math.max(0, fl); } else { lean -= 0.2 * fl; crouch += 0.05 * Math.max(0, fl); }
       /* death: the knees buckle, then a fall with gravity and one bounce on the ground */
       const dt0 = GT - ST.downT, fall = down ? -fx * fallA(dt0 - 0.06, 1.4, 0.42) : 0; if (down) { crouch += 0.18 * sstep(dt0 / 0.12); ra = null; aimW = 0; }
-      L.inked(() => rig('willy_anchor', hx, hy, 142, fx, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean, crouch, fall, idle: down ? 0 : 1, sq: turnSq(ST, fx, GT),
+      /* the 8-direction paper doll (willy.md §13uh) faces where Willy aims while shooting, else where he walks; ?rig=old draws the old side-view rig */
+      const ho = { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean, crouch, fall, idle: down ? 0 : 1, sq: turnSq(ST, fx, GT),
         aim: ra, aimW, kick, arm: down ? 0.4 * sstep((dt0 - 0.4) / 0.3) : 0.5 * Math.max(0, fl) - 2.0 * thr, gun: sw || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : gun,
-        u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
+        u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' };
+      if (window.RIG8 && !OLDRIG) { ho.sq = 1; ho.mv = [ST.vx, ST.vy]; const hA = down ? null : sw ? ST.swAim : ST.wpn !== 'bat' && ra !== null ? ST.aim : rdy > 0.3 ? batA(rBase, 0) : null;   /* with the bat: turn to the nearest zombie before the swing */   /* the target's direction, not the swing's arc */
+        ho.hd = hA !== null && hA !== undefined ? [Math.cos(hA), Math.sin(hA)] : [0, 0]; ho.sec = ST.look8;
+        L.inked(() => rig8('hero', hx, hy, 150, ho), { r: 1.8, col: INK }); S.heroAt = [hx, hy]; }
+      else L.inked(() => rig('willy_anchor', hx, hy, 142, fx, ho), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13ya)
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
@@ -1081,7 +1169,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (V.BLDS) for (const g of V.BLDS) { const xs = [g.L[0], g.F[0], g.R[0], g.B[0]], x0 = Math.min(...xs); L.rrect(px(x0), py(g.yB), (Math.max(...xs) - x0) * sx2, Math.max(8 * k, (g.yF - g.yB) * sy2), 3 * k, [0.7, 0.5, 0.35], [0.5, 0.32, 0.2], 1); }
       for (const H of [V.HOME, V.STOREH]) if (H) { const x0 = H.L[0], x1 = H.R[0], y0 = H.B[1]; L.rrect(px(x0), py(y0), (x1 - x0) * sx2, (H.F[1] - y0) * sy2, 3 * k, H === V.HOME ? [0.95, 0.8, 0.45] : [0.75, 0.2, 0.15], [0.45, 0.25, 0.12], 1); }
       if (V.BARN) { const b = V.BARN; L.rrect(px(b.x), py(b.y - 120), b.w * sx2, 18 * k, 3 * k, [0.75, 0.2, 0.15], [0.55, 0.12, 0.1], 1); }
-      for (const p of V.PLOTS) if (FARM && ST.clearT >= 0) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
+      // the minimap shows only what stands or is going up: an unbuilt plot is grass (willy.md §13uf)
+      for (const p of V.PLOTS) if (FARM && ST.clearT >= 0 && ((ST.built && ST.built[p.id]) || (ST.buildT || []).some((b) => b.id === p.id))) { const done = ST.built && ST.built[p.id]; L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, done ? [0.75, 0.6, 0.4] : [0.55, 0.45, 0.3], done ? [0.55, 0.4, 0.25] : [0.45, 0.35, 0.22], done ? 1 : 0.6); }
       if (FARM && V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec) continue; const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]);
         const ln = Math.hypot(x1 - x0, y1 - y0); L.solid((x0 + x1) / 2 - ln / 2, (y0 + y1) / 2 - 1.5 * k, ln, 3 * k, sec.hp > 0 ? [0.55, 0.38, 0.2] : [0.85, 0.3, 0.2], Math.atan2(y1 - y0, x1 - x0), ln / 2, 1.5 * k, 1); }
       for (const [x, y, q] of V.TREES) dot(x, y, 6 * (q || 1), [0.18, 0.36, 0.14], [0.12, 0.28, 0.1]);
@@ -1487,7 +1576,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const worst = Object.assign(run(10, () => ({})), { coins: 999999, hp: 7 });
     const cleared = run(10, () => ({})); cleared.z.forEach((z) => { z.deadT = 0; }); cleared.t = 5;
     // hero walk cycle (one cycle = 160 px of travel), 8 frames, steady speed, no fire
-    const hw = [], s1 = run(240, () => ({ jx: 1, jy: 0 })); const per = 1, hn = Math.round(HCYC / SIM.K.RUN / SIM.DT), cam0 = s1.cam.slice();
+    const hw = [], s1 = run(342, () => ({ jx: 1, jy: 0 }));   /* past the shoves at zombies on the way: a clean walk, no swing or shot in the cycle */ const per = 1, hn = Math.round(HCYC / SIM.K.RUN / SIM.DT), cam0 = s1.cam.slice();
     for (let i = 0; i < hn; i++) { hw.push(Object.assign(clone(s1), { cam: cam0 })); for (let k = 0; k < per; k++) SIM.step(s1, { jx: 1, jy: 0 }); }
     // zombie walk cycle: the hero waits inside zombie 0's aggro radius; one cycle = 150 px at its speed
     const s2 = run(5, () => ({})); const z0 = s2.z[0], ZN0 = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'][z0.kind]; s2.x = z0.x - 420; s2.y = z0.y; s2.cam = [s2.x - W / 2 + 200, s2.y - H / 2];
@@ -1504,7 +1593,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const living = { loops: { hero_idle, zombie_idle: [...Array(16)].map((_, i) => zAt(i * 0.31, (z) => { z.dist += 14 * i * 0.31; z.x += 14 * i * 0.31; })) },   /* idle zombies shuffle about at ~14 px/s */
       transitions: {
         hero_death: fr(-0.05, 0.9, (q, d) => { if (d >= 0) { q.hp = 0; q.downT = t0; } }),
-        hero_aim_out: fr(0.3, 0.7, (q) => { q.shotT = t0; q.aim = -0.4; }),
+        hero_aim_out: fr(0.3, 0.7, (q) => { q.shotT = t0; q.aim = -0.4; q.look = -0.4; q.look8 = 7; }),   /* as the sim leaves it after a shot: he keeps facing the target */
         hero_bat: fr(-0.03, 0.6, (q, d) => { q.wpn = 'bat'; q.z.forEach((zz, i) => { if (i) zz.deadT = 0; }); Object.assign(q.z[0], { x: q.x + 110, y: q.y + 20, deadT: -1, m: 'chase' }); if (d >= 0) { q.swingT = t0; q.swAim = Math.atan2(20, 110); } }),
         hero_throw: fr(-0.03, 0.55, (q, d) => { if (d >= 0) q.thrT = t0; }),
         hero_hit: fr(-0.03, 0.6, (q, d) => { if (d >= 0) q.hurtT = t0; }),
