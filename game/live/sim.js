@@ -38,7 +38,7 @@
     act1: { x: VIEW.W / 2 + 60, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act2: { x: VIEW.W / 2 + 250, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act3: { x: VIEW.W / 2 + 155, y: VIEW.H / 2 - 130, r: 66, hit: 78 },
     throw: { x: VIEW.W - 660, y: VIEW.H - 300, r: 66, hit: 86 }, tnext: { x: VIEW.W - 730, y: VIEW.H - 372, r: 34, hit: 46 } };   // THROW and the next-kind arrow (willy.md §13y)   // context buttons: MAP / BUILD / SHELLS / REPAIR
   const onBtn = (b, x, y) => Math.hypot(x - b.x, y - b.y) < b.hit;
-  const inSmall = (x, y) => onBtn(BUILD_BTN, x, y) || onBtn(PLACE_BTN, x, y) || onBtn(CANCEL_BTN, x, y) || onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.band, x, y) || onBtn(BTN.food, x, y) || onBtn(BTN.swap, x, y) || onBtn(BTN.throw, x, y) || onBtn(BTN.tnext, x, y) || onBtn(BTN.act1, x, y) || onBtn(BTN.act2, x, y) || onBtn(PAUSE_BTN, x, y) || onBtn(LV_BTN, x, y) || onBtn(BAG_BTN, x, y) || (Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2);
+  const inSmall = (x, y) => onBtn(BUILD_BTN, x, y) || onBtn({ x: 110, y: 470, hit: 72 }, x, y) || onBtn(PLACE_BTN, x, y) || onBtn(CANCEL_BTN, x, y) || onBtn(BTN.reload, x, y) || onBtn(BTN.med, x, y) || onBtn(BTN.band, x, y) || onBtn(BTN.food, x, y) || onBtn(BTN.swap, x, y) || onBtn(BTN.throw, x, y) || onBtn(BTN.tnext, x, y) || onBtn(BTN.act1, x, y) || onBtn(BTN.act2, x, y) || onBtn(PAUSE_BTN, x, y) || onBtn(LV_BTN, x, y) || onBtn(BAG_BTN, x, y) || (Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2);
   const tapped = (inp, b) => !!inp.click && onBtn(b, inp.cx ?? inp.px ?? -1e4, inp.cy ?? inp.py ?? -1e4);
   const HINT = (typeof T === 'function') ? T('hint') : 'WASD move, Space fire';
 
@@ -107,14 +107,15 @@
       DECOR: [], TUFTS: [], PLOTS: [], CONT: [], tier: 0, ground: 'ground_tex', TRUCK: null, WORLD: { x0: 0, y0: 0, x1: 4200, y1: 2700 }, START: [600, 1400] }, d);
     if (!d.ZS) V.ZS = zsOf(V.ZONES);
     if (V.MIX && ZT) V.ZS = V.ZS.map((z, i) => Object.assign({}, z, { t: ZT.pickType(V.MIX, h1(i * 13.7 + 0.31)) }));
-    V.SOLIDS = d.SOLIDS_DONE ? [...d.SOLIDS] : [...(d.SOLIDS || []),
-      ...V.BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...V.TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
-      ...V.ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * (s || 1) })), ...V.TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * (s || 1) })),
-      ...V.DECOR.filter((e) => !e[5] && BLOCK[e[0]]).map(([n, x, y]) => ({ x, y: y - 8, r: BLOCK[n] }))];
-    if (V.TRUCK) { const [tx, ty] = V.TRUCK, f = 1;   /* the truck's ground footprint, as a convex polygon */
-      let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); V.SOLIDS.push({ poly: P }); V.truckFlip = f < 0 ? 1 : 0; }
+    V.SOLIDS = d.SOLIDS_DONE ? [...d.SOLIDS] : [...(d.SOLIDS || [])]; if (!d.SOLIDS_DONE) regenRaid(V, V.SOLIDS);   // gen: rebuilt by the editor (willy.md §13yc)
+    if (V.TRUCK) truckSolid(V, V.SOLIDS);
     if (V.HOUSES && HOUSE) { V.CONT = [...V.CONT]; HOUSE.attach(V); }   // walls, furniture, searchable furniture as containers, the way through the doors (willy.md §13ya)
     return V; };
+  const truckSolid = (V, into) => { const [tx, ty] = V.TRUCK, f = V.truckFlip ? -1 : 1;   /* the truck's ground footprint, as a convex polygon */
+    let P = [[-150, -50], [-5, 12], [150, -95], [30, -150]].map(([px, py]) => [tx + f * px, ty + py]); if (f < 0) P = P.reverse(); into.push({ poly: P, gen: 1 }); };
+  const regenRaid = (V, into) => { for (const s of [...V.BALES.map(([x, y]) => ({ x, y: y - 10, r: 52 })), ...V.TRACTOR.map(([x, y]) => ({ x, y: y - 10, r: 90 })),
+      ...V.ROCKS.map(([x, y, s]) => ({ x, y: y - 10, r: 56 * (s || 1) })), ...V.TREES.map(([x, y, s]) => ({ x, y: y - 6, r: 30 * (s || 1) })),
+      ...V.DECOR.filter((e) => e[0] && !e[5] && BLOCK[e[0]]).map(([n, x, y]) => ({ x, y: y - 8, r: BLOCK[n] }))]) { s.gen = 1; into.push(s); } };
   /* the base fence (willy.md §13m): sections on the north, east and south sides of x 40…1800, y 300…1640, two open gaps */
   const FENCE = (() => { const out = [], run = (ax, ay, bx, by, n) => { for (let i = 0; i < n; i++) out.push({ a: [ax + (bx - ax) * i / n, ay + (by - ay) * i / n], b: [ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n] }); };
     const ex = (y) => 1800 + 300 * (y - 300) / (1640 - 300);   // the east side leans out to the south-east (a straight vertical line reads as a pole)
@@ -253,7 +254,7 @@
       const at = (k) => [Math.round(g.door[0] + n[0] * k), Math.round(g.door[1] + n[1] * k)];
       let best = null, bd = 520; for (const P of PATHS) { const q = P[P.length - 1], dd = Math.hypot(q[0] - g.door[0], q[1] - g.door[1]); if (dd < bd) { bd = dd; best = P; } }
       if (best) { best.pop(); best.push(at(150), at(40)); } }
-    LOCS.farm.pathsKey = key; };
+    LOCS.farm.pathsKey = key + '|e' + (LOCS.farm.layN || 0); };
   { const [x, y] = WATER_TOWER; SOLIDS.push({ poly: [[x - 200, y - 101], [x, y + 12], [x + 200, y - 101], [x, y - 210]] }); }   // the water tower: its four legs and the bracing between them
   /* the farm's new half (willy.md §13p): dirt paths between the buildings, the cornfield, trees, rocks, bushes and litter.
      Appended after the old decor, so saved CLEAR indices (S.clean) still point at the same things. */
@@ -304,6 +305,23 @@
       { id: 'doghouse', x: 560, y: 1110, lv: 2, r: 40, cost: { plank: 2, nail: 1 } }] });   // base plots (willy.md §13h, §13j)
   FARM.PLOTS.forEach((p) => { p.x0 = p.x; p.y0 = p.y; });   // where each building stands by default; S.plotPos moves it (build menu, willy.md §13p)
   const LOCS = { farm: FARM };
+  /* the base / location editor (willy.md §13yc): live/editor.js, handed the farm's insides */
+  const EDK = root.EDITOR || (typeof require === 'function' ? (() => { try { return require('./editor.js'); } catch (e) { return null; } })() : null);
+  const regenFarm = (V, into) => { const push = (s) => { s.gen = 1; into.push(s); };
+    V.BALES.forEach(([x, y]) => push({ x, y: y - 10, r: 52 })); V.TRACTOR.forEach(([x, y]) => push({ x, y: y - 10, r: 90 }));
+    V.ROCKS.forEach(([x, y, s]) => push({ x, y: y - 10, r: 56 * (s || 1) })); V.TREES.forEach(([x, y, s]) => push({ x, y: y - 6, r: 30 * (s || 1) }));
+    push({ poly: STOREH.poly }); V.DECOR.forEach(([n, x, y, , , flat], di) => { if (n && BLOCK[n] && !flat) push({ x, y: y - 8, r: BLOCK[n], di }); });
+    { const [x, y] = WATER_TOWER; push({ poly: [[x - 200, y - 101], [x, y + 12], [x + 200, y - 101], [x, y - 210]] }); }
+    const tmp = []; BGEO.filter((g) => !g.dyn).forEach((g) => geoSolids(g, 0, tmp)); tmp.forEach(push); if (V.TRUCK) truckSolid(V, into); };
+  const rebuildStatic = () => { for (let i = BGEO.length - 1; i >= 0; i--) if (!BGEO[i].dyn) BGEO.splice(i, 1);
+    BLDS.filter((b) => BLD_ART[b.id]).map(mkGeo).reverse().forEach((g) => { geoWay(g); BGEO.unshift(g); });
+    const C = [['crate', WATER_TOWER[0] + 130, WATER_TOWER[1] + 40, 0]].concat(BGEO.filter((g) => !g.dyn).flatMap((g) => g.furn.filter((f) => f.ty).map((f) => [f.ty, f.x, f.y - f.r * 0.5, 0])));
+    C.forEach((c, i) => { if (FARM.CONT[i]) FARM.CONT[i] = c; }); };
+  const ED = EDK ? EDK.make({ VIEW, LOCS, BLOCK, DT, segDist: (f, x, y) => segDist(f, x, y), unstick: (S) => { for (let i = 0; i < 12; i++) collide(S, 34); },
+    regen: (V, into) => (V === FARM ? regenFarm : (W, o) => { regenRaid(W, o); if (W.TRUCK) truckSolid(W, o); })(V, into),
+    farm: { FARM, HOME, STOREH, WATER_TOWER, BLDS, BGEO, PATHS0, VIEWS, homeRot, homeLv, turns, rebuildStatic, resetDyn: () => { DYNKEY = ''; } } }) : null;
+  const EDIT_BTN = { x: 110, y: 470, r: 54, hit: 72 };
+  const editOn = (S) => !!ED && !S.menu && !S.mapOpen && !S.travel && !S.place && !S.edit && (S.dev || (S.loc === 'farm' && S.clearT >= 0));
   if (typeof window === 'undefined' && typeof require === 'function') {   // node (qa, pack): load every live/loc_*.js next to this file
     try { const fs = require('fs'), path = require('path'); for (const f of fs.readdirSync(__dirname)) if (/^loc_\w+\.js$/.test(f)) require(path.join(__dirname, f)); } catch (e) { /* no files */ } }
   /* raid locations' dirt paths (willy.md §13j «стежки»): the same pathMask as the farm's. Where each building's door is on its sprite:
@@ -414,7 +432,7 @@
     if (S.clearT < 0) return n;                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'lay', 'rot', 'dev', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -853,6 +871,7 @@
       for (let i = S.z.length; i < FARM.ZS.length; i++) S.z.push(mkZ(FARM.ZS[i], i));
       if (S.cont) for (let i = S.cont.length; i < FARM.CONT.length; i++) S.cont.push(mkCont({ CONT: [FARM.CONT[i]] })[0]); }
     if (S.splats && S.splats.length && (t - S.splats[0][2] > K.SPLAT || S.splats.some((q) => q[2] > t))) S.splats = S.splats.filter((q) => q[2] <= t && t - q[2] <= K.SPLAT);
+    if (ED && (S.lay || LV.__layK)) ED.apply(S, LV);   // the player's layout (willy.md §13yc)
     if (LV === FARM) for (const p of FARM.PLOTS) { const q = S.plotPos && S.plotPos[p.id]; p.x = q ? q[0] : p.x0; p.y = q ? q[1] : p.y0; }
     if (LV === FARM) syncDyn(S, FARM.PLOTS);
     EXTRA = S.loc === 'farm' ? LV.PLOTS.filter((p) => S.built[p.id] && !p.flat && !BGEO.some((g) => g.plot === p.id)).map((p) => ({ x: p.x, y: p.y - 10, r: p.r || 85 })) : [];
@@ -861,6 +880,7 @@
     if (S.travel) { const a = t - S.travel.t0;                             // loading screen: the world waits
       if (!S.travel.done && a >= 1.0) { S.travel.done = 1; enterLoc(S, S.travel.to); }
       if (a >= 2.4) S.travel = null; S.t = t; S.steps++; return S; }
+    if (S.edit && ED) { ED.step(S, inp, t); if (LV === FARM) syncDyn(S, FARM.PLOTS); S.steps++; return S; }   // the editor: the world waits (willy.md §13yc)
     if (S.menu) {                                                           // frozen: time does not move while a menu is open
       if (S.menu === 'pause') { for (const b of MENU()) if (inRect(inp, b)) {
           if (b.id === 'resume') S.menu = null; else if (b.id === 'map') S.menu = 'bigmap'; else if (b.id === 'newgame') S.menu = 'confirm';
@@ -900,6 +920,7 @@
     if (!S.mapOpen && !S.travel && (tapped(inp, BAG_BTN) || inp.bagKey)) { S.menu = 'bag'; S.bagSel = -1; return S; }
     if (GEAR && !S.mapOpen && !S.travel && (tapped(inp, GEAR_BTN) || inp.gearKey)) { S.menu = 'gear'; S.gsel = null; S.pocket = S.pocket || []; S.stash = S.stash || []; S.gear = S.gear || {}; return S; }
     if (!S.mapOpen && !S.travel && buildOn(S) && (tapped(inp, BUILD_BTN) || inp.buildKey)) { S.menu = 'build'; return S; }
+    if (editOn(S) && (tapped(inp, EDIT_BTN) || inp.editKey)) { ED.enter(S); return S; }
     if (!S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { if (!(inp.click && claimQ(S, t))) S.menu = 'quests'; return S; }   // a finished task: the tap claims it
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
     if (S.mapOpen) { const go = (id) => { S.mapOpen = 0; S.brief = null; S.travel = { to: id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: id }); };
@@ -1112,7 +1133,7 @@
           S.ev.push({ k: 'hturn', t, x: S.x, y: S.y - 160, rot: S.rot.home }); }
         else if (S.ctx && S.ctx.k === 'upgrade' && act1) { if (S.ctx.ok) { pay(S.store, baseCost(S.baseLv)); S.baseLv++; S.ev.push({ k: 'baseup', t, x: hstep[0] + 150, y: hstep[1] - 420, lv: S.baseLv }); } else S.ev.push({ k: 'need', t, x: S.x, y: S.y - 160 }); } }
       if (!S.ctx && S.loc === 'farm' && S.clearT >= 0) { let best = null;   // CLEAR clutter at the base: bushes, crates, junk (willy.md §13o)
-        for (const i of V.CLEAN) { if ((S.clean || {})[i]) continue; const [n, x, y] = V.DECOR[i], r = n[0] === 'j' ? 80 : 130, d = Math.hypot(S.x - x, (S.y - y) * 1.2); if (d < r && (!best || d < best.d)) best = { i, d }; }
+        for (const i of V.CLEAN) { if ((S.clean || {})[i] || !V.DECOR[i][0]) continue; const [n, x, y] = V.DECOR[i], r = n[0] === 'j' ? 80 : 130, d = Math.hypot(S.x - x, (S.y - y) * 1.2); if (d < r && (!best || d < best.d)) best = { i, d }; }
         if (best) { const [n, x, y] = V.DECOR[best.i], g = CLEAN_GIVES[n]; S.ctx = { k: 'clean', i: best.i, n, x, y, give: g || null };
           if (act1) { S.clean = S.clean || {}; S.clean[best.i] = 1; const gg = g && bagRoom(S, g) > 0 ? g : null; if (gg) S.bag[gg]++; else if (g) S.ev.push({ k: 'bagfull', t, x: S.x, y: S.y - 190 }); S.ev.push({ k: 'cleaned', t, x, y, n, give: gg }); } } }
       if (S.loc === 'farm') for (const p of V.PLOTS) if (S.built[p.id]) {
@@ -1296,6 +1317,6 @@
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
   root.SIM = { DT, L, K, VIEW, WORLD, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
-    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
+    SG_SPOT, NPCS, FA, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);

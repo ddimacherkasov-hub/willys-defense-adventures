@@ -277,7 +277,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (V.HOUSES && window.HOUSE) HOUSE.floors(V, ST, { L, G, sx, sy, cx, cy, W, H });   // house floors (willy.md §13ya)
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
-    const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
+    const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (n && flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
     // blood / slime decals: they stay on the ground (code-drawn; willy.md §2 blood toggle)
     for (const [x, y, t0, i] of ST.splats) { const a = GT - t0; if (a < 0) continue; const g = Math.min(1, a / 0.25), dry = Math.max(0, Math.min(1, (SIM.K.SPLAT - a) / 6));   /* dries up over the last 6 s */
       for (let j = 0; j < 4; j++) L.puff(sx(x) + (rnd(i, j) - 0.5) * 70, sy(y) + (rnd(i, j + 5) - 0.5) * 26, (14 + 22 * rnd(i, j + 9)) * g * (0.6 + 0.4 * dry), BL, 0.85 * dry, i + j); }
@@ -372,7 +372,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     V.TRACTOR.forEach(([x, y]) => { if (on(x, y, 430)) { const w = L.hsz('tractor', 230);   /* the big rear wheel stands further back */
       L.shadow(sx(x) + w * 0.18, sy(y) - 230 * 0.14, w * 0.45, 40, 0.6); L.shadow(sx(x) + w * 0.38, sy(y) - 230 * 0.24, w * 0.22, 18, 0.75); L.shadow(sx(x) - w * 0.33, sy(y) - 230 * 0.2, w * 0.15, 13, 0.7); } prop('tractor', x, y, 230, 120); });
     V.ROCKS.forEach(([x, y, s]) => prop('boulder', x, y, 100 * s, 66 * s));
-    V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (!flat && !(FARM && (ST.clean || {})[di])) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f }); });
+    V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (n && !flat && !(FARM && (ST.clean || {})[di])) prop(n, x, y, ASSETS[n].h * k, ASSETS[n].w * k * 0.4, { flip: !!f }); });
     V.TREES.forEach(([x, y, s], i) => { if (!on(x, y, 600)) return; const h = 420 * s, w = L.hsz('tree', h);
       L.shadow(sx(x) + 70 * s, sy(y) - 8, 150 * s, 55 * s, 0.32);
       const behind = Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 10 && ST.y > y - h * 0.9;          // fade when the hero walks behind it
@@ -868,6 +868,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9 });
 
     // ===== HUD (screen space; text only through T()); willy.md §4 layout =====
+    if (ST.edit && SIM.ED) { SIM.ED.draw(L, ST, V, ASSETS, W, H); return; }   // the editor's own screen (willy.md §13yc)
     const K = SIM.K, B = SIM.BTN, SAFE = 110, dim = [0.1, 0.06, 0.05];
     // top left: health, mobility (glows while the food buff runs), level badge
     { const lx = SAFE + 124, hp = Math.max(0, ST.hp) / SIM.maxHP(ST), mob = Math.max(0, ST.mob) / K.MOB, buff = GT < ST.buffT, heal = GT - ST.healT < 0.6;
@@ -1069,6 +1070,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.rrect(b.x - 36, b.y + 26, 72, 32, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
       L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
+    if (SIM.editOn && SIM.editOn(ST)) { const b = SIM.EDIT_BTN; btn(b, true, [0.6, 0.85, 1]); L.label('ed_btn', 'EDIT', b.x, b.y, { size: 26, al: 0.5 }); }
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
         L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); }
       if (ST.place) { const pb = SIM.PLACE_BTN, cb = SIM.CANCEL_BTN, ok = ST.place.ok && !(ST.buildT || []).length;
