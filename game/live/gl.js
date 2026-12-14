@@ -27,7 +27,7 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
       const wr = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr);
-      texs[name] = { t, w: im.width, h: im.height }; res(texs[name]);
+      texs[name] = { t, w: im.width, h: im.height, im }; res(texs[name]);   // im: kept for shadows made from the silhouette (scene.js)
     };
     im.onerror = () => rej(new Error('failed to load ' + url)); im.src = url;
   });

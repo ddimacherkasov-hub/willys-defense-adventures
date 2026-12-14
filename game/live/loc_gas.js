@@ -2,8 +2,9 @@
 // A forecourt with pumps (lots of gas cans: chain explosions), the shop's shelves behind it, a repair garage on the right,
 // cars and trailers along the highway at the bottom, a gold stash in the garage. Loot focus: scrap, shells, coins.
 (function (root) {
-  const def = ({ h1, door, wavy }) => {
+  const def = ({ h1, door, wavy, roadY, kerb }) => {
     const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
+    const RP = [[-300, 2290], [800, 2195], [1800, 2310], [2800, 2190], [3800, 2300], [5100, 2215]], ry = (x) => Math.round(roadY(RP, x));   // the highway bends a little (ROADP)
     const HWY = 2250;                                                         // the highway: a long dirt strip at the bottom
     const DIRT = [[2400, 1250, 1.6], [4000, 950, 0.8]];                     // the forecourt and the garage yard (asphalt)
     const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33, f = 0) => { DECOR.push([n, x, y, k, f ? 1 : 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 });
@@ -29,10 +30,10 @@
     [[1000, 800], [1160, 830]].forEach(([x, y]) => CONT.push(['toolbox', x, y, 0])); CONT.push(['crate', 900, 1020, 0]);   // the shed
     prop('p_airpump', 2950, 1330, 150, 24); prop('p_barrels', 700, 950, 120, 55);
     // forecourt and highway cars; bins and boxes everywhere people dropped them
-    [[1880, 1520], [2920, 1520], [1200, HWY], [2450, HWY + 40], [3650, HWY + 30], [4350, HWY]].forEach(([x, y], i) => CONT.push(['car', x, y, i % 2]));
+    [[1880, 1520], [2920, 1520], [1200, ry(1200)], [2450, ry(2450) + 40], [3650, ry(3650) + 30], [4350, ry(4350)]].forEach(([x, y], i) => CONT.push(['car', x, y, i % 2]));
     [[1800, 950], [3020, 930], [2420, 1640], [1580, 1760], [3320, 1780], [4520, 1520]].forEach(([x, y]) => CONT.push(['trash', x, y, 0]));
     [[1700, 1160], [3120, 1170], [1980, 1060], [2820, 1060], [600, 1900], [4500, 700], [1300, 1320], [3330, 1300]].forEach(([x, y]) => CONT.push(['box', x, y, 0]));
-    [[1400, 1500], [3400, 1050], [2780, 2050], [800, 2000], [4400, 1900]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
+    [[1400, 1500], [3400, 1050], [2780, ry(2780) - 210], [800, ry(800) - 210], [4400, 1900]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));   // off the bending highway
     // along the highway: billboards and signs; the desert beyond it
     prop('p_billboard', 1550, 2020, 380, 30); prop('p_billboard', 3950, 2030, 380, 30, 1); prop('p_roadsign', 1000, 2050, 230, 14); prop('p_roadsign', 4600, 2480, 230, 14, 1);
     prop('p_tyres', 2100, 2560, 110, 50); prop('p_barrels', 3300, 2600, 120, 55); put('p_pallets', 600, 2550, 100, 1); prop('p_vending', 2900, 2520, 200, 40, 1);
@@ -45,7 +46,18 @@
     P([[2980, 1010], [3040, 950], diner(150), diner(40)], 25);
     P([[3110, 1260], [3380, 1200], [3560, 1090], [3760, 960], garage(150), garage(40)]);
     P([[4380, 1120], [4560, 1230], [4800, 1330], [5050, 1420]]);
-    P([[2470, 1610], [2420, 1850], [2480, 2080]], 30);
+    P([[2470, 1610], [2420, 1850], [2480, ry(2480) - 150]], 30);
+    // the highway after the end (willy.md §13j «загородження»): a roadblock of concrete blocks and cones, sandbags, a burnt-out wreck,
+    // concrete rubble, a spilled drum, a fallen pole; oil and soot on the asphalt, dry weeds in the cracks, tumbleweed scrub all over
+    const STAINS = [];
+    prop('r_barrier', 2040, ry(2040) - 45, 140, 52); prop('r_barrier', 2175, ry(2175) + 45, 140, 52, 1); put('r_cones', 2290, ry(2290) - 10, 78); put('r_cones', 1960, ry(1960) + 105, 72, 1);
+    prop('r_sandbags', 1780, ry(1780) + 110, 90, 62); prop('r_wreck', 3100, ry(3100) + 55, 160, 85); STAINS.push([3100, ry(3100) + 60, 180, 0.55], [3020, ry(3020) + 10, 80, 0.4]);
+    prop('r_rubble2', 4000, ry(4000) + 120, 95, 50); prop('r_rubble', 520, ry(520) + 130, 85, 45); prop('r_drum', 900, ry(900) - 85, 82, 32, 1); STAINS.push([860, ry(860) - 65, 80, 0.55]);
+    put('r_pole', 3420, ry(3420) - 150, 110);
+    [[1450, 30, 50], [2600, -60, 45], [3800, 70, 55], [4600, -20, 40]].forEach(([x, dy, r]) => STAINS.push([x, ry(x) + dy, r, 0.35]));
+    for (const [n, x, y, H, f] of kerb(RP, 340, 60, 4760, ['t_straw', 't_drygrass', 't_thorn', 't_crackweed'], 5)) put(n, x, y, H, f);
+    for (let i = 0; i < 34; i++) { const x = 150 + h1(i * 3.3 + 0.2) * 4500, y = 420 + h1(i * 3.3 + 0.7) * 2300; if (Math.abs(y - ry(x)) < 250 || (Math.abs(x - 2400) < 800 && Math.abs(y - 1250) < 450)) continue;
+      put(['t_shrub', 't_straw', 't_drygrass', 't_thorn'][i % 4], Math.round(x), Math.round(y), 45 + 35 * h1(i + 0.3), i % 2); }   // scrub over the sand, not on the forecourt
     const JUNK = ['j_can', 'j_can2', 'j_tyre', 'j_scrap', 'j_wrench', 'j_bag', 'j_plank'];
     for (let i = 0; i < 150; i++) DECOR.push([JUNK[Math.floor(h1(i * 11 + 0.3) * JUNK.length)], 200 + h1(i * 11 + 1) * 4400, 500 + h1(i * 11 + 2) * 2100, 0.16 + 0.08 * h1(i * 11 + 3), h1(i * 11 + 4) > 0.5 ? 1 : 0, 1]);
     return {
@@ -59,7 +71,8 @@
       ROCKS: [[300, 2500, 1.0], [4650, 2550, 0.9], [2600, 2700, 0.8], [1150, 2560, 0.9], [3600, 430, 0.8]],
       TREES: [[250, 600, 1.0], [4650, 450, 1.1], [1500, 450, 0.9], [3300, 420, 0.9], [600, 1550, 0.85], [4650, 1700, 0.9], [1500, 2700, 1.0], [3800, 2720, 0.9]],
       GAS: [[2100, 1260], [2300, 1250], [2500, 1260], [2700, 1250], [3600, 960], [1450, 2000]],   // the pumps: one shot sets off the row
-      ROADS: [[-2000, 6800, HWY, 340]],                                          // the highway
+      ROADP: [{ P: RP, rh: 340 }], STAINS,                                       // the highway (scene.js groundMask); oil and soot on it
+      TUFTSET: ['t_drygrass', 't_straw', 't_shrub', 't_thorn', 't_deadweed'], GROUND2: { tex: 'sand_track_tex', ts: 520, tint: [0.95, 0.9, 0.82], rim: [0.5, 0.4, 0.26] },
       DIRT, DECOR, CONT, SOLIDS, PATHS, PADS,
     };
   };

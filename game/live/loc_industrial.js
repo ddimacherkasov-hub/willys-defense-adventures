@@ -2,7 +2,8 @@
 // Four fenced storage yards (pallets of crates, toolbox rows, an office with cabinets), barrels between them, and a far
 // yard with two gold stashes behind the biggest group. Loot focus: scrap, nails, planks.
 (function (root) {
-  const def = ({ h1, door, wavy }) => {
+  const def = ({ h1, door, wavy, roadY, kerb }) => {
+    const RP = [[-300, 1680], [700, 1600], [1700, 1700], [2600, 1600], [3500, 1690], [4200, 1640]], ry = (x) => Math.round(roadY(RP, x));   // the service road (ROADP)
     const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
     const DIRT = [[1600, 900, 1.0], [3000, 900, 1.0], [1600, 2300, 1.0], [3000, 2300, 1.0], [4600, 1650, 1.2], [2330, 1300, 0.55]];   // yards; the far yard ends the road; the office lot
     const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33, f = 0) => { DECOR.push([n, x, y, k, f ? 1 : 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 });
@@ -28,7 +29,7 @@
     [[1000, 1250], [3700, 1300], [3700, 2050], [2100, 2950]].forEach(([x, y], i) => CONT.push(['car', x, y, i % 2]));
     [[1150, 1700], [3600, 700], [4200, 2700], [2000, 600]].forEach(([x, y]) => CONT.push(['trash', x, y, 0]));
     [[900, 2000], [2560, 1260], [3500, 1600], [4100, 900]].forEach(([x, y]) => CONT.push(['box', x, y, 0]));
-    [[1200, 1450], [2600, 1900], [3900, 1600], [2300, 1050]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));
+    [[1200, 1450], [2600, 1900], [3880, 1470], [2300, 1050]].forEach(([x, y]) => DECOR.push(['lamp_post', x, y, 0.55, 0]));   // off the road
     const wh = bld('warehouse', 4650, 1180, 0.667, 782, 520);                       // the warehouse behind the far yard
     bld('shipcont_a', 900, 2550, 0.46, 245, 240, 0.4); bld('shipcont_b', 3950, 2620, 0.46, 266, 240, 0.4); bld('shipcont_a', 2300, 560, 0.46, 245, 240, 0.4);
     bld('shipcont_b', 1700, 2950, 0.46, 266, 240, 0.4); bld('shipcont_a', 2600, 2950, 0.46, 245, 240, 0.4); bld('shipcont_b', 3300, 2950, 0.46, 266, 240, 0.4);   // the container stack along the south edge
@@ -42,12 +43,23 @@
     // every yard, to the office, the workshop and the warehouse doors, and out of the far yard past the water tower off the east edge
     const PATHS = [], PADS = [[145, 1455, 400, 1305, 70]], P = (pts, amp = 45) => PATHS.push(wavy(pts, amp, PATHS.length * 6.1));
     P([[160, 1450], [60, 1390], [-60, 1330], [-220, 1290]], 0);
-    P([[1620, 1530], [1560, 1320], [1610, 1110]], 30); P([[3000, 1530], [3060, 1310], [2990, 1110]], 30);
-    P([[1600, 1770], [1650, 1950], [1590, 2090]], 30); P([[3000, 1770], [2950, 1950], [3010, 2090]], 30);
-    P([[2300, 1530], [2290, 1420], office(150), office(40)], 0);
-    P([[3700, 1530], [3550, 1330], [3510, 1000], shop(150), shop(40)], 35);
+    P([[1620, ry(1620) - 115], [1560, 1320], [1610, 1110]], 30); P([[3000, ry(3000) - 115], [3060, 1310], [2990, 1110]], 30);
+    P([[1600, ry(1600) + 115], [1650, 1950], [1590, 2090]], 30); P([[3000, ry(3000) + 115], [2950, 1950], [3010, 2090]], 30);
+    P([[2300, ry(2300) - 115], [2290, 1420], office(150), office(40)], 0);
+    P([[3700, ry(3700) - 115], [3550, 1330], [3510, 1000], shop(150), shop(40)], 35);
     P([[4650, 1440], [4700, 1350], wh(150), wh(40)], 0);
     P([[5100, 1760], [5300, 1830], [5600, 1880]], 30);
+    // the road after the end (willy.md §13j «загородження»): a burnt-out wreck, a checkpoint of concrete blocks, a sawhorse and cones,
+    // sandbags at the workshop, rubble, a spilled drum, a fallen pole; oil and soot, weeds breaking the concrete
+    const STAINS = [];
+    prop('r_wreck', 760, ry(760) + 55, 150, 80); STAINS.push([760, ry(760) + 60, 170, 0.55]);
+    prop('r_barrier', 2600, ry(2600) - 50, 125, 48); prop('r_barrier', 2730, ry(2730) - 30, 125, 48, 1); prop('r_sawhorse', 2690, ry(2690) + 75, 110, 40); put('r_cones', 2830, ry(2830) + 25, 72);
+    prop('r_rubble', 3300, ry(3300) + 100, 90, 48); prop('r_rubble2', 950, ry(950) - 115, 90, 48, 1); prop('r_drum', 4020, ry(4020) - 70, 80, 32); STAINS.push([4060, ry(4060) - 50, 80, 0.55]);
+    put('r_pole', 2050, ry(2050) + 125, 105, 1); prop('r_sandbags', 3320, ry(3320) - 100, 88, 60);
+    [[600, 20, 50], [1900, -40, 60], [3150, 30, 45], [3900, 10, 70]].forEach(([x, dy, r]) => STAINS.push([x, ry(x) + dy, r, 0.4]));
+    for (const [n, x, y, H, f] of kerb(RP, 260, 60, 4100, ['t_crackweed', 't_deadweed', 't_dock', 't_rubble'], 7)) put(n, x, y, H, f);
+    for (let i = 0; i < 34; i++) { const x = 150 + h1(i * 2.9 + 0.1) * 5100, y = 420 + h1(i * 2.9 + 0.6) * 2700; if (Math.abs(y - ry(x)) < 220) continue;
+      put(['t_crackweed', 't_deadweed', 't_rubble', 't_dock', 't_thorn'][i % 5], Math.round(x), Math.round(y), 42 + 32 * h1(i + 0.9), i % 2); }   // nature takes the yard back
     const JUNK = ['j_scrap', 'j_wrench', 'j_tyre', 'j_planks', 'j_plank', 'j_can', 'j_bag'];
     for (let i = 0; i < 170; i++) DECOR.push([JUNK[Math.floor(h1(i * 13 + 0.4) * JUNK.length)], 200 + h1(i * 13 + 1) * 5000, 500 + h1(i * 13 + 2) * 2500, 0.16 + 0.09 * h1(i * 13 + 3), h1(i * 13 + 4) > 0.5 ? 1 : 0, 1]);
     return {
@@ -55,13 +67,14 @@
       ground: has('ground_industrial') ? 'ground_industrial' : 'ground_tex', patch: 'concrete_patch',   // yard floors
       WORLD: { x0: 0, y0: 0, x1: 5400, y1: 3200 },
       START: [520, 1620], TRUCK: [300, 1460],
-      MIX: { shambler: 40, crawler: 10, runner: 25, fatty: 25 },   // zombie types in % (zombies.js; willy.md §13j step 6)
+      MIX: { shambler: 30, crawler: 10, runner: 22, fatty: 23, shooter: 15 },   // zombie types in % (zombies.js; willy.md §13j step 6)
       BOSS: { t: 'foreman', x: 4600, y: 1650 },   // the mini-boss (zombies.js; willy.md §13j 6d): the Foreman guards the two stashes in the far yard
       ZONES: [[1600, 1150, 280, 7], [3000, 1150, 300, 8], [1600, 1950, 280, 8], [3000, 1950, 300, 8], [4600, 1650, 360, 9]],
       ROCKS: [[700, 700, 1.0], [5100, 600, 1.1], [600, 2800, 0.9], [5150, 2900, 1.0]],
       TREES: [[250, 500, 0.9], [5200, 2300, 1.0], [250, 2950, 0.9], [5150, 3050, 1.0], [2950, 420, 0.85]],
       GAS: [[2300, 1300], [2950, 1650], [4100, 1150], [4100, 2150], [1950, 1650]],   // barrels between the yards
-      ROADS: [[-2000, 4200, 1650, 260]],                                          // the service road ends at the far yard                                         // the service road between the yards
+      ROADP: [{ P: RP, rh: 260 }], STAINS,
+      TUFTSET: ['t_crackweed', 't_rubble', 't_deadweed', 't_dock', 't_thorn'], GROUND2: { tex: 'gravel_tex', ts: 420, tint: [1.4, 1.36, 1.3], sat: 0.7, rim: [0.42, 0.4, 0.36] },                                          // the service road ends at the far yard                                         // the service road between the yards
       DIRT, DECOR, CONT, SOLIDS, PATHS, PADS,
     };
   };

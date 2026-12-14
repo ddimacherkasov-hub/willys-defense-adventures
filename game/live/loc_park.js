@@ -2,9 +2,11 @@
 // The entrance with a car park, two arcade halls (rows of machines full of coins), food stalls with cabinets and boxes,
 // bins along the paths, crates behind the stalls, two gold stashes (behind each hall). Loot focus: coins, cloth.
 (function (root) {
-  const def = ({ h1, door, wavy }) => {
+  const def = ({ h1, door, wavy, roadY, kerb }) => {
+    const RP = [[-300, 2465], [500, 2385], [1100, 2460], [1600, 2410]], ry = (x) => Math.round(roadY(RP, x));   // the entrance road (ROADP)
     const DECOR = [], CONT = [], has = (n) => typeof ASSETS !== 'undefined' && !!ASSETS[n];
-    const DIRT = [[1400, 1600, 1.2], [2600, 900, 1.3], [2600, 2250, 1.3], [4000, 1000, 1.2], [4000, 2300, 1.2], [3250, 1650, 0.9], [1800, 2430, 0.75, 'asphalt_patch']];   // plazas, the carousel square, the car park
+    const PLAZA = [[1400, 1600, 1.2], [2600, 900, 1.3], [2600, 2250, 1.3], [4000, 1000, 1.2], [4000, 2300, 1.2], [3250, 1650, 0.9]];   // trodden plazas: drawn as wide path pads (PADS)
+    const DIRT = [[1800, 2430, 0.75, 'asphalt_patch']];   // plazas, the carousel square, the car park
     const SOLIDS = [], bld = (n, x, y, k, w, h, d = 0.33, f = 0) => { DECOR.push([n, x, y, k, f ? 1 : 0]); SOLIDS.push({ rect: 1, x0: x - w * 0.42, x1: x + w * 0.42, y0: y - h * d, y1: y - 8 });
       return door(n, x, y, w, h, f); };   // a building: sprite + footprint; returns its door (sim.js door(): the point k px out of it)
     const A = (n) => (typeof ASSETS !== 'undefined' && ASSETS[n]) || null;   // props (willy.md §13j «огляд локацій»): H = height in world px
@@ -38,14 +40,25 @@
     // to the ticket booth under the wheel, round to the carousel's front, the circus tent's flap, down to the car park and off the east edge
     const PATHS = [], PADS = [[175, 1455, 430, 1305, 70]], P = (pts, amp = 50) => PATHS.push(wavy(pts, amp, PATHS.length * 4.7));
     P([[190, 1450], [80, 1390], [-50, 1330], [-220, 1300]], 0);
+    PLAZA.forEach(([x, y, k], i) => { const w = 900 * k * 0.86, h = w / 1.71, l = (w - h) / 2, t = (h1(i * 4.1) - 0.5) * 50; PADS.push([x - l, y - t, x + l, y + t, h / 2 - 50]); });
     P([[420, 1500], [700, 1570], [900, 1600]]);
     P([[1520, 1320], [1600, 1230], wheel(150), wheel(40)], 20);
     P([[1860, 1660], [2200, 1770], [2550, 1750], [2880, 1800], [3080, 1900], caro(150), caro(40)]);
     P([[3120, 1420], [3010, 1240], [2860, 1160]], 30); P([[3480, 1480], [3680, 1380], [3800, 1290]], 30);
     P([[3480, 1850], [3580, 1980], [3660, 2060]], 30); P([[2980, 1880], [2900, 1960], [2850, 2020]], 20);
     P([[1500, 1890], [1580, 2120], [1700, 2290]], 30);
-    P([[4430, 2660], [4600, 2830], [4760, 2840], tent(150), tent(40)], 20);   // round the tent's front, not under it
+    P([[4440, 2650], [4620, 2735], tent(150), tent(40)], 20);   // round the tent's front, not under it
     P([[4540, 1080], [4800, 1180], [5050, 1230], [5400, 1260]]);
+    // the fair after the end (willy.md §13j «загородження»): the entrance road closed by a sawhorse and cones, a burnt-out wreck,
+    // a fallen pole by the fence, spilled drums; soot, weeds and wild grass everywhere
+    const STAINS = [];
+    prop('r_sawhorse', 1330, ry(1330) + 35, 110, 40); put('r_cones', 1440, ry(1440) - 40, 72); put('r_cones', 1250, ry(1250) - 60, 68, 1);
+    prop('r_wreck', 420, ry(420) - 30, 150, 80, 1); STAINS.push([420, ry(420) - 25, 170, 0.55]);
+    put('r_pole', 980, 720, 105); prop('r_drum', 2480, 1540, 80, 32); STAINS.push([2440, 1560, 75, 0.5]); prop('r_drum', 4560, 1560, 80, 32, 1); prop('r_rubble', 1150, 1950, 85, 45);
+    [[900, 10, 45], [3000, 1400, 0, 60], [4300, 1900, 0, 70]].forEach(([x, dy, r, r2]) => STAINS.push(r2 ? [x, dy, r2, 0.35] : [x, ry(x) + dy, r, 0.35]));
+    for (const [n, x, y, H, f] of kerb(RP, 240, 60, 1550, ['t_grass', 't_dandelion', 't_crackweed', 't_dock'], 9)) put(n, x, y, H, f);
+    for (let i = 0; i < 40; i++) { const x = 150 + h1(i * 3.7 + 0.3) * 4900, y = 420 + h1(i * 3.7 + 0.9) * 2700; if (Math.abs(y - ry(x)) < 200 && x < 1700) continue;
+      put(['t_grass', 't_dock', 't_dandelion', 't_flowers', 't_deadweed'][i % 5], Math.round(x), Math.round(y), 45 + 35 * h1(i + 0.7), i % 2); }   // the grass grows wild
     const JUNK = ['j_can', 'j_can2', 'j_bag', 'j_shoe', 'j_feather', 'j_straw', 'j_plank'];
     for (let i = 0; i < 170; i++) DECOR.push([JUNK[Math.floor(h1(i * 17 + 0.5) * JUNK.length)], 200 + h1(i * 17 + 1) * 4800, 500 + h1(i * 17 + 2) * 2500, 0.16 + 0.08 * h1(i * 17 + 3), h1(i * 17 + 4) > 0.5 ? 1 : 0, 1]);
     return {
@@ -53,14 +66,15 @@
       ground: has('ground_park') ? 'ground_park' : 'ground_tex', patch: 'gravel_patch',   // plazas
       WORLD: { x0: 0, y0: 0, x1: 5200, y1: 3200 },
       START: [560, 1620], TRUCK: [330, 1460],
-      MIX: { shambler: 30, crawler: 10, runner: 20, fatty: 15, spitter: 25 },   // zombie types in % (zombies.js; willy.md §13j step 6)
+      MIX: { shambler: 25, crawler: 10, runner: 20, fatty: 12, spitter: 20, shooter: 13 },   // zombie types in % (zombies.js; willy.md §13j step 6)
       BOSS: { t: 'bongo', x: 4240, y: 2580 },   // the mini-boss (zombies.js; willy.md §13j 6d): Bongo the clown guards the stash behind the far hall
       ZONES: [[1450, 1650, 280, 7], [2600, 1050, 320, 9], [2600, 2000, 320, 9], [4000, 1250, 320, 9], [4000, 2050, 340, 10]],
       ROCKS: [],
       TREES: [[250, 800, 1.0], [300, 2800, 1.1], [5000, 600, 1.0], [5000, 2950, 1.1], [1800, 2900, 1.0], [3500, 400, 1.0], [2600, 2950, 0.95], [3500, 2950, 1.05],
         [4300, 420, 0.95], [2300, 400, 1.0], [5050, 1900, 0.9], [1250, 2850, 0.9]],
       GAS: [[1800, 1250], [3400, 1400], [2300, 1700], [4500, 1550]],
-      ROADS: [[-2000, 1550, 2420, 240]],                                          // the entrance road ends at the car park                                         // the entrance road from the car park
+      ROADP: [{ P: RP, rh: 240 }], STAINS,
+      TUFTSET: ['t_grass', 't_dandelion', 't_flowers', 't_dock', 't_deadweed'], GROUND2: { tex: 'dirt_tex', ts: 640, tint: [0.9, 0.84, 0.74], sat: 0.62, rim: [0.3, 0.24, 0.16] },                                          // the entrance road ends at the car park                                         // the entrance road from the car park
       DIRT, DECOR, CONT, SOLIDS, PATHS, PADS,
     };
   };

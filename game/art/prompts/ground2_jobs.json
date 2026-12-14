@@ -1,0 +1,6 @@
+[
+ { "name": "road_props", "prompt": "art/prompts/road_props.txt", "size": "1536x1024", "alpha": "key" },
+ { "name": "ground_tufts", "prompt": "art/prompts/ground_tufts.txt", "size": "1536x1024", "alpha": "key" },
+ { "name": "sand_track_tex", "prompt": "art/prompts/sand_track_tex.txt", "size": "1024x1024", "alpha": "none" },
+ { "name": "gravel_tex", "prompt": "art/prompts/gravel_tex.txt", "size": "1024x1024", "alpha": "none" }
+]

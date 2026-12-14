@@ -3,7 +3,7 @@
 // shadows → Y-SORTED objects (barn, bales, tractor, rocks, trees, gas cans, loot, zombies, dog, hero) → canopies → FX → HUD.
 (function () {
   const S = (window.SCENE = {}), L = LIB, M = L.M, W = SIM.VIEW.W, H = SIM.VIEW.H;
-  S.REPEAT = ['ground_tex', 'dirt_tex', ...Object.keys(window.ASSETS || {}).filter((n) => /^(ground_|road_)/.test(n) && n !== 'ground_tex')];   // every location's ground tiles and road strips (willy.md §13j)
+  S.REPEAT = ['ground_tex', 'dirt_tex', ...Object.keys(window.ASSETS || {}).filter((n) => (/^(ground_|road_)/.test(n) || /_tex$/.test(n)) && n !== 'ground_tex' && n !== 'dirt_tex')];   // every location's ground tiles and road strips (willy.md §13j)
   const ASSETS = window.ASSETS;
   /* dirt paths (willy.md §13p): a distance mask of the path lines + the seamless dirt_tex, both in world space, so joins have no seams */
   const PATHFS = `
@@ -14,7 +14,40 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
   float sh = clamp(1.0 - abs(e + 4.0) / 7.0, 0.0, 1.0) * 0.2;   // soft shade on the grass just outside
   vec3 c = texture(u_dirt, w / u_ts).rgb * (0.92 + 0.08 * inner); c = mix(c, vec3(0.35, 0.24, 0.12), 0.45 * rim);
   o = vec4(c * m, m + sh * (1.0 - m)); }`;
-  S.programs = () => { L.init(W, H, { paths: PATHFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  /* raid locations (willy.md §13j «приземлення»): paths AND roads in one pass over one mask. R = distance to a path line (as above),
+     G = distance to the road's centre line, B = its side (signed: one switch at the centre, where the distance is 0, so filtering never mixes far values). The road strip (road_h) is laid along the curve: u runs with x
+     (roads run left → right and bend gently), v across the road, so the dashes and kerbs follow every bend. The path uses the
+     location's own surface (sand, gravel, dirt); where it runs onto the asphalt it crosses the kerb strip and its dirt breaks into crumbs that thin out on the asphalt. */
+  const GROUNDFS = `
+uniform sampler2D u_dirt, u_mask, u_road; uniform vec2 u_cam, u_wo, u_wsz; uniform float u_ts, u_hw, u_rh, u_rtw, u_hasr, u_sat; uniform vec3 u_rim, u_tint;
+void main(){ vec2 w = v_px + u_cam, mu = (w - u_wo) / u_wsz; vec4 mk = texture(u_mask, mu); float d = mk.r * 128.0, dr = mk.g * 256.0 * (mk.b > 0.5 ? 1.0 : -1.0);
+  float R = u_hw + (vnoise(w / 30.0) - 0.5) * 18.0 + (vnoise(w / 8.0) - 0.5) * 5.0, e = R - d;
+  float m = clamp(e / 2.0 + 0.5, 0.0, 1.0), rim = clamp(1.0 - abs(e - 3.0) / 3.5, 0.0, 1.0), inner = clamp(e / 20.0, 0.0, 1.0);
+  float sh = clamp(1.0 - abs(e + 4.0) / 7.0, 0.0, 1.0) * 0.1;
+  vec3 dirt = texture(u_dirt, w / u_ts).rgb * u_tint * (0.92 + 0.08 * inner); dirt = mix(vec3(dot(dirt, vec3(0.3, 0.55, 0.15))), dirt, u_sat); vec3 c = mix(dirt, u_rim, 0.45 * rim);
+  vec4 col = vec4(c * m, m + sh * (1.0 - m));
+  if (u_hasr > 0.5) { float v = 0.5 + (dr + (vnoise(w / 22.0) - 0.5) * 10.0) / u_rh;   // a little wobble: crumbling kerbs
+    vec4 rd = (v > 0.0 && v < 1.0) ? texture(u_road, vec2(w.x / u_rtw, v)) : vec4(0.0);
+    // the path crosses the kerb strip as itself, then its dirt is carried onto the asphalt as crumbs that thin out within ~70 px
+    float deep = u_rh * 0.42 - abs(dr), near = clamp((u_hw + 14.0 - d) / 44.0, 0.0, 1.0), cover = near * (1.0 - smoothstep(-4.0, 48.0, deep));
+    float gr = vnoise(w / 7.0) * 0.5 + vnoise(w / 2.6) * 0.3 + vnoise(w / 20.0) * 0.2, crumb = smoothstep(1.02 - cover - 0.07, 1.02 - cover + 0.07, gr);
+    vec3 rc = rd.a > 0.0 ? rd.rgb / rd.a : vec3(0.0);
+    if (deep < 0.0) rc = mix(rc, c, m); else rc = mix(rc, dirt * 0.88, crumb * 0.9);
+    col = vec4(rc * rd.a + col.rgb * (1.0 - rd.a), rd.a + col.a * (1.0 - rd.a));}
+  o = col; }`;
+  /* the night (willy.md §13j playtest fixes): a veil with the light cut out of it, not glows on top. The flashlight is a long,
+     wide beam on the ground from the hero to where he looks or aims (soft edges, fading with distance); round the hero only
+     a faint pool, so he stays sharp and in his own colours. The beam also warms the ground a little. */
+  const NIGHTFS = `
+uniform vec2 u_hero, u_dir; uniform float u_len, u_tan, u_dark, u_pool; uniform vec3 u_col, u_warm;
+void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x * u_dir.y - d.y * u_dir.x);
+  float wid = 34.0 + along * u_tan, edge = smoothstep(wid, wid * 0.62, perp) * step(0.0, along);
+  float reach = smoothstep(u_len, u_len * 0.45, along) * smoothstep(-20.0, 60.0, along);
+  float beam = edge * reach * (0.78 + 0.22 * (vnoise(v_px / 90.0)));   // a touch uneven, like a real torch
+  float pool = u_pool * smoothstep(170.0, 40.0, length(d * vec2(1.0, 1.6)));
+  float light = clamp(max(beam, pool), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
+  o = vec4(u_col * a + u_warm * beam * u_dark * 0.10, a); }`;
+  S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -81,7 +114,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       else a = (o.arm || 0) * fwd - 0.22 * Math.sin(2 * Math.PI * ph) * run + lean;
       part('arm' + as, sh0, a, shP);
       if (o.gun) { const hand = [shP[0] + rot2(sub(hd0, sh0), a)[0], shP[1] + rot2(sub(hd0, sh0), a)[1]], hp = P(hand), G = ASSETS[o.gun];
-        const bat = o.gun === 'bat', sg = o.gun === 'shotgun', gw = R.h * (bat ? 0.42 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
+        const bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer', gw = R.h * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k, gh = gw * G.h / G.w, ga = rest + a;
         L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) { L.joint(o.id, 'grip', hp); } }
       if (L.TRACE) L.joint(o.id, 'sh' + as, P(shP)); }
@@ -121,10 +154,59 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
     for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 3] = 255; }
     c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('pathmask_' + (V.id || 'farm'), cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K], k: V.pathsKey }; PMASK.set(V, r); return r; };
+  /* raid locations (willy.md §13j «приземлення»): a prop's shadow is made from its own silhouette. Each column's pixels cast from
+     that column's ground line (the sprite's bottom contour) up and to the right, flattened, plus a dark contact band along the
+     contour itself, so the thing sits on the ground instead of hovering over a round blob. Built once per sprite (and mirror). */
+  const SHC = {}, SH_NH = 64, SH_X = 0.55, SH_Y = 0.3, SH_PAD = 8;
+  const blur = (D, w, h, r) => { const T = new Float32Array(D.length);
+    for (let y = 0; y < h; y++) { let s = 0; for (let x = -r; x <= r; x++) s += D[y * w + Math.max(0, Math.min(w - 1, x))];
+      for (let x = 0; x < w; x++) { T[y * w + x] = s / (2 * r + 1); s += D[y * w + Math.min(w - 1, x + r + 1)] - D[y * w + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += T[Math.max(0, Math.min(h - 1, y)) * w + x];
+      for (let y = 0; y < h; y++) { D[y * w + x] = s / (2 * r + 1); s += T[Math.min(h - 1, y + r + 1) * w + x] - T[Math.max(0, y - r) * w + x]; } } };
+  const silShadow = (n, f) => { const key = n + (f ? '~f' : ''); if (key in SHC) return SHC[key];
+    let T; try { T = G.tex(n); } catch (e) { T = null; } if (!T || !T.im) return (SHC[key] = null);
+    const sh = SH_NH, sw = Math.max(4, Math.round(SH_NH * T.w / T.h)), c0 = document.createElement('canvas'); c0.width = sw; c0.height = sh;
+    const g0 = c0.getContext('2d'); if (f) { g0.translate(sw, 0); g0.scale(-1, 1); } g0.drawImage(T.im, 0, 0, sw, sh);
+    const A = g0.getImageData(0, 0, sw, sh).data, al = (i, j) => A[(j * sw + i) * 4 + 3] / 255, P = SH_PAD;
+    const cw = sw + Math.ceil(sh * SH_X) + 2 * P, ch = sh + 2 * P, C = new Float32Array(cw * ch), O = new Float32Array(cw * ch), bot = new Array(sw).fill(-1);
+    for (let i = 0; i < sw; i++) for (let j = sh - 1; j >= 0; j--) if (al(i, j) > 0.5) { bot[i] = j; break; }
+    for (let i = 0; i < sw; i++) { const b = bot[i]; if (b < 0) continue;
+      for (let j = 0; j <= b; j++) { const a = al(i, j); if (a < 0.3) continue; const hh = b - j, gx = i + hh * SH_X + P, gy = b - hh * SH_Y + P, q = a * (1 - 0.45 * hh / sh);
+        for (const dx of [0, 1]) { const k = Math.round(gy) * cw + Math.floor(gx) + dx; if (q > C[k]) C[k] = q; } }
+      for (let d = -1; d <= 2; d++) { const k = (b + d + P) * cw + i + P; O[k] = 1; } }
+    blur(C, cw, ch, 3); blur(C, cw, ch, 2); blur(O, cw, ch, 1);
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d'), im = g.createImageData(cw, ch);
+    for (let k = 0; k < cw * ch; k++) { const v = 1 - (1 - Math.min(1, C[k] * 1.3) * 0.5) * (1 - Math.min(1, O[k] * 1.6) * 0.62); im.data[k * 4 + 3] = Math.round(v * 255); }
+    g.putImageData(im, 0, 0); G.canvasTex('sil_' + key, cv);
+    return (SHC[key] = { n: 'sil_' + key, sw, sh, cw, ch, bot }); };
+  /* raid locations: the path mask plus the roads' signed distance in G (see GROUNDFS); roads: V.ROADP = [{ P: [[x, y]…], rh }] */
+  const smooth = (P0) => { let P = P0; for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
+      Q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } Q.push(P[P.length - 1]); P = Q; } return P; };
+  const GMASK = new Map();
+  const groundMask = (V) => { const mk = GMASK.get(V); if (mk) return mk; const Wd = V.WORLD, K = 4, RM = 128, RD = 256, w = Math.ceil((Wd.x1 - Wd.x0) / K), h = Math.ceil((Wd.y1 - Wd.y0) / K);
+    const D = new Float32Array(w * h).fill(RM), E = new Float32Array(w * h).fill(RD), Sg = new Float32Array(w * h).fill(1);
+    const run = (P, R, cb) => { for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - Wd.x0) / K)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + R - Wd.x0) / K));
+      const j0 = Math.max(0, Math.floor((Math.min(ay, by) - R - Wd.y0) / K)), j1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) + R - Wd.y0) / K));
+      for (let gy = j0; gy <= j1; gy++) { const y = Wd.y0 + (gy + 0.5) * K; for (let gx = i0; gx <= i1; gx++) { const x = Wd.x0 + (gx + 0.5) * K;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); cb(gy * w + gx, Math.hypot(ax + dx * t - x, ay + dy * t - y), (dx * (y - ay) - dy * (x - ax)) < 0 ? -1 : 1); } } } };
+    if (V.PATHS) for (const P of pathLines(V)) run(P, RM, (i, d) => { if (d < D[i]) D[i] = d; });
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, hh = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+      const sx2 = fx * fx * (3 - 2 * fx), sy2 = fy * fy * (3 - 2 * fy), a = hh(xi, yi) + (hh(xi + 1, yi) - hh(xi, yi)) * sx2, b = hh(xi, yi + 1) + (hh(xi + 1, yi + 1) - hh(xi, yi + 1)) * sx2; return a + (b - a) * sy2; };
+    for (const [ax, ay, bx, by, e] of V.PADS || []) run([[ax, ay], [bx, by]], RM + e * 1.25, (i, d) => {   /* a wide pad: its rim wanders (large-scale noise), never a perfect oval */
+      const x = (i % w) * K + Wd.x0, y = Math.floor(i / w) * K + Wd.y0, ee = e > 120 ? e * (0.82 + 0.36 * vn(x / 230, y / 230)) : e; d = Math.max(0, d - ee); if (d < D[i]) D[i] = d; });
+    for (const r of V.ROADP || []) { const P = smooth(r.P), Q = [P[0]]; for (let i = 1; i < P.length; i++) { const [ax, ay] = Q[Q.length - 1], [bx, by] = P[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 55);
+        for (let k = 1; k <= n; k++) Q.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); }
+      run(Q, RD, (i, d, sg) => { if (d < E[i]) { E[i] = d; Sg[i] = sg; } }); }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'), im = c2.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) { im.data[i * 4] = Math.round(D[i] / RM * 255); im.data[i * 4 + 1] = Math.round(E[i] / RD * 255); im.data[i * 4 + 2] = Sg[i] > 0 ? 255 : 0; im.data[i * 4 + 3] = 255; }
+    c2.putImageData(im, 0, 0); const r = { t: G.canvasTex('groundmask_' + V.id, cv), o: [Wd.x0, Wd.y0], sz: [w * K, h * K] }; GMASK.set(V, r); return r; };
   const SCENE_BLD = {};   /* per walk-in building: r = how far the roof is gone (hero inside), d = how far the door is open */
   const SCENE_GATE = {};   /* how far each gate is swung open (eased per frame) */
   const BV = { workshop: [-0.44, 0.24, -0.01, 0.02, 0.43, 0.22], hospital: [-0.44, 0.29, 0.06, 0, 0.49, 0.32] };   /* the V of each building's base, measured on the art */   /* drawn heights of the base buildings */
   const MATTX = { plank: 'mat_planks', scrap: 'mat_scrap', nail: 'mat_nails', cloth: 'mat_cloth' };
+  const gIcon = (it) => { const k = SIM.GEAR.kindOf(it).icon; return ASSETS[k] ? k : it.slot === 'weapon' ? 'pistol' : 'backpack'; };   // equipment icon (willy.md §13w)
+  const rgb = (c) => '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
   // raid containers (willy.md §13j): [own art, stand-in, unused, stand-in tint] and the drawn height in world px
   const CART = { box: ['box', 'crate', 0, [0.95, 0.82, 0.6, 0.45]], trash: ['trash_can', 'bucket', 0, [0.55, 0.62, 0.68, 0.55]], crate: ['crate_big', 'crate', 0, null],
     cabinet: ['cabinet', 'crate', 0, [0.7, 0.5, 0.35, 0.5]], toolbox: ['toolbox', 'crate', 0, [0.9, 0.22, 0.18, 0.55]], arcade: ['arcade', 'crate', 0, [0.6, 0.3, 0.95, 0.55]],
@@ -168,9 +250,19 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a || sy(y) < -rh || sy(y) > H + rh) continue;
       L.sprite(n, sx(a), sy(y) - rh / 2, { w: b - a, h: rh, src: [(a - x0) / tw, 0, (b - x0) / tw, 1] }); }
     /* ground patches: [x, y, scale, asset?] — the location's own patch (V.patch: asphalt, concrete, gravel; willy.md §13j) or farm dirt */
+    /* parking lots (willy.md §13x): asphalt laid in strips from the road texture's middle band, faded bay lines, a crumbling edge */
+    if (ASSETS.road_h) for (const [x0, y0, x1, y1] of V.LOTS || []) { if (sx(x1) < -50 || sx(x0) > W + 50 || sy(y1) < -50 || sy(y0) > H + 50) continue; const RA = ASSETS.road_h, sh = 96, tw = sh / 0.18 * RA.w / RA.h;
+      for (let y = y0; y < y1; y += sh - 2) { const a = Math.max(x0, cx - 60), b = Math.min(x1, cx + W + 60); if (b <= a) continue; L.sprite('road_h', sx(a), sy(y), { w: b - a, h: Math.min(sh, y1 - y + 2), src: [(a - x0 + y * 0.37) / tw, 0.24, (b - x0 + y * 0.37) / tw, 0.42] }); }
+      for (let bx = x0 + 160; bx < x1 - 60; bx += 230) for (const by of [y0 + 40, (y0 + y1) / 2 + 40]) if (rnd(bx, by) > 0.18) L.solid(sx(bx) + (rnd(bx, 3) - 0.5) * 6, sy(by), 140, 7, [0.95, 0.93, 0.85], Math.PI / 2, 0, 3.5, 0.35 + 0.25 * rnd(bx, by + 1));   // bay lines
+      for (let ex = x0; ex < x1; ex += 70) for (const ey of [y0, y1]) L.puff(sx(ex + rnd(ex, ey) * 40), sy(ey), 22 + 16 * rnd(ex, ey + 2), [0.34, 0.33, 0.33], 0.55, ex + ey); }   // ragged edge
     for (const [x, y, k, pn] of V.DIRT) if (on(x, y, 900)) { const n = ASSETS[pn] ? pn : ASSETS[V.patch] ? V.patch : 'dirt_patch', w = 900 * k, h = L.hsz(n, 1) ? w / L.hsz(n, 1) : w * 0.6; L.sprite(n, sx(x) - w / 2, sy(y) - h / 2, { w, h, u: { alpha: 0.95 } }); }
-    if (V.PATHS && V.PATHS.length) { const pm = pathMask(V);   /* dirt paths (willy.md §13p): one shader pass over the screen, no strips, no seams */
+    if (!FARM && (V.ROADP || V.PATHS)) { const gm = groundMask(V), r = (V.ROADP || [])[0], RA = ASSETS.road_h, GT2 = V.GROUND2 || {};   /* raid locations: paths + curved roads (willy.md §13j) */
+      G.full(L.P.ground, { u_dirt: G.tex(ASSETS[GT2.tex] ? GT2.tex : 'dirt_tex'), u_road: G.tex('road_h'), u_mask: gm.t, u_cam: [cx, cy], u_wo: gm.o, u_wsz: gm.sz, u_ts: GT2.ts || 640, u_hw: 56,
+        u_rh: r ? r.rh : 300, u_rtw: r ? r.rh * RA.w / RA.h : 600, u_hasr: r ? 1 : 0, u_rim: GT2.rim || [0.35, 0.24, 0.12], u_tint: GT2.tint || [1, 1, 1], u_sat: GT2.sat || 1 }); }
+    else if (V.PATHS && V.PATHS.length) { const pm = pathMask(V);   /* dirt paths (willy.md §13p): one shader pass over the screen, no strips, no seams */
       G.full(L.P.paths, { u_dirt: G.tex('dirt_tex'), u_mask: pm.t, u_cam: [cx, cy], u_wo: pm.o, u_wsz: pm.sz, u_ts: 640, u_hw: 56 }); }
+    for (const [x, y, r, a] of V.STAINS || []) if (on(x, y, r + 60)) {   /* oil and soot on the ground: three soft blots, never a perfect oval */
+      L.shadow(sx(x), sy(y), r, r * 0.42, a); L.shadow(sx(x) + r * 0.38, sy(y) + r * 0.1, r * 0.55, r * 0.24, a * 0.8); L.shadow(sx(x) - r * 0.42, sy(y) - r * 0.06, r * 0.42, r * 0.2, a * 0.7); }
     L.beginComp();
     // flat litter (lies on the ground: drawn before everything that stands)
     const GONE = FARM && ST.clean || {}; V.DECOR.forEach(([n, x, y, k, f, flat], di) => { if (flat && !GONE[di] && on(x, y)) base(n, x, y, (ASSETS[n].h) * k, { flip: !!f }); });
@@ -201,7 +293,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       for (const l of ST.lobs || []) { const q = Math.min(1, (GT - l.t0) / l.dur); disc(sx(l.x1), sy(l.y1), l.r, q, 1); } }
 
     // ===== shadows, then the Y-sorted world =====
-    const Y = [];
+    const Y = [], NOTUFT = { lamp_post: 1, p_roadsign: 1, p_billboard: 1, p_striker: 1, car: 1, car2: 1, truck: 1, truck_home: 1 };   // cars stand on the asphalt: no grass round their wheels
     const prop = (n, x, y, h, sh, o) => { if (!on(x, y, h + 200)) return; const w = L.hsz(n, h);   /* contact shadow: centred under the footprint, a soft wide pool + a dark core where it touches */
       const fy = Math.min(h * 0.16, w * 0.14);   /* the footprint reaches back up the screen (3/4 view) */
       if (o && o.building) {   /* the base is drawn as a V: front wall from the left corner down to the near corner, side wall back up */
@@ -209,6 +301,14 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         const V3 = o.building === 1 ? [-0.45, 0.15, 0.1, 0, 0.48, 0.22] : o.building;   /* [left x, left up, front x, front up, right x, right up] in sprite widths / heights */
         L.shadow(sx(x) + w * V3[2], sy(y) - h * (V3[1] + V3[5]) * 0.3, w * 0.42, h * (V3[1] + V3[5]) * 0.3 + 10, 0.55);
         seg(V3[0], V3[1], V3[2], V3[3]); seg(V3[2], V3[3], V3[4], V3[5]); }
+      else if (!FARM && silShadow(n, o && o.flip)) { const Q = silShadow(n, o && o.flip), kx = w / Q.sw, ky = h / Q.sh, sink = Math.min(6, 2 + h * 0.012);   /* raid locations: the silhouette's own shadow */
+        L.sprite(Q.n, sx(x) - w / 2 - SH_PAD * kx, sy(y) - h + sink - SH_PAD * ky, { w: Q.cw * kx, h: Q.ch * ky, u: { alpha: o && o.u && o.u.alpha < 1 ? 0.6 : 1 } });
+        if (h >= 200 && V.TUFTSET && !NOTUFT[n]) {   /* tall things: weeds, grass and rubble along the bottom edge hide where the art's base meets the ground */
+          const TS = V.TUFTSET, step = Math.max(3, Math.round(Q.sw * 62 / w)), seed = x * 0.013 + y * 0.007;
+          for (let i = 1; i < Q.sw - 1; i += step) { const j = Math.min(Q.sw - 2, i + Math.floor(rnd(seed, i) * step * 0.6)), b = Q.bot[j]; if (b < 0 || rnd(seed, i + 50) < 0.3) continue;
+            const tn = TS[Math.floor(rnd(seed, i + 90) * TS.length)]; if (!ASSETS[tn]) continue;
+            const tx = x - w / 2 + (j + 0.5) * kx, ty = y - h + sink + (b + 1) * ky + 3, th = 38 + 34 * rnd(seed, i + 7);
+            Y.push([y + 0.5 + i * 0.001, () => base(tn, tx, ty, th, { flip: rnd(seed, i + 3) > 0.5 })]); } } }
       else { L.shadow(sx(x) + w * 0.1, sy(y) - fy * 0.3 + 4, w * 0.6, Math.max(14, fy + w * 0.1) + 6, 0.62); L.shadow(sx(x) + w * 0.06, sy(y) + 2, w * 0.5, Math.max(8, w * 0.07) + 5, 0.7); }   /* light from the upper left: it peeks out lower right */
       let key = y, hid = h > 70 && Math.abs(ST.x - x) < w * 0.5 + 25 && ST.y < y - 6 && ST.y > y - h * 0.95;   /* see-through while the hero is behind it */
       if (o && o.wall) { const P = o.wall; let wy = null;   /* a slanted building: the wall line at the hero's x decides in front / behind (not one corner) */
@@ -251,7 +351,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       const A = CART[type] || CART.crate, alt = type === 'car' && i % 2 && ASSETS.car2 ? 'car2' : A[0], own = !!ASSETS[alt], n = own ? alt : A[1], h = (alt === 'car2' ? 235 : DH[type]) || 100;   // odd cars: the van
       if (c.brokeT >= 0 && type !== 'car') { Y.push([y - 30, () => { const da = GT - c.brokeT;
           ['j_planks', 'j_plank', 'j_scrap'].forEach((d, j) => base(d, x + (j - 1) * h * 0.35, y + (j % 2) * 10, ASSETS[d].h * 0.22, { flip: (i + j) % 2 === 1, u: { alpha: 0.85 } }));
-          if (da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }
+          if (da >= 0 && da < 0.6) L.puff(sx(x), sy(y) - 30 - 40 * da, 40 + 60 * da, DUST, 0.5 * (1 - da / 0.6), c.brokeT); }]); return; }   // never a negative age
       const hit = GT - c.hitT < 0.12, sh = hit ? 5 * Math.sin(GT * 90) : 0, done = c.brokeT >= 0;
       const tint = hit ? [1, 1, 1, 0.7] : own ? [1, 1, 1, 0] : (A[3] || [1, 1, 1, 0]);
       if (n === 'truck') truckAt(x + sh, y, h, !!f, { u: { tint, alpha: done ? 0.8 : 1 } });
@@ -266,16 +366,20 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       const x = l.x + (l.x1 - l.x) * u, y = l.y + (l.y1 - l.y) * u, z = 120 * 4 * u * (1 - u) + (u >= 1 ? 6 + 4 * Math.sin(t * 4 + l.id) : 0);
       Y.push([y, () => { L.shadow(sx(x), sy(y), 16, 6, 0.35); L.glow(sx(x), sy(y) - z - 18, 44, [1, 0.75, 0.25], 0.25, 3.5);
         if (l.k === 'coin') L.sprite('coin', 0, 0, { m: M.of(M.t(sx(x), sy(y) - z - 18), M.s(Math.cos(t * 3 + l.id), 1)), w: 36, h: 36, pivot: [18, 18] });
+        else if (l.k === 'gear' && l.item) { const it = l.item, R = SIM.GEAR.RAR[it.rar], ic = gIcon(it), A = ASSETS[ic], hh = 58, ww = Math.min(110, hh * A.w / A.h), h2 = ww * A.h / A.w, cy = sy(y) - z - 26;   /* equipment (willy.md §13w) */
+          if (it.rar >= 3) L.solid(sx(x) - 7, cy - 260, 14, 260, R.col, 0, 0, 7, 0.25 + 0.1 * Math.sin(t * 3 + l.id));
+          L.glow(sx(x), cy, 70 + 10 * it.rar, R.col, 0.35 + 0.1 * it.rar, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - h2 / 2, { w: ww, h: h2 }); }
         else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
           L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
         else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
-    const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
-      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo' };   /* two looks per type (willy.md §13j 6g) */
+    const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], shooter: 'z_guard', crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
+      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo', manager: 'z_manager', janitor: 'z_janitor' };   /* two looks per type (willy.md §13j 6g) */
     const LOCALS = { suburb: ['z_mailman', 'z_housewife', 'z_jogger', 'z_pizza'], gas: ['z_mechanic', 'z_clerk', 'z_biker', 'z_carwash'],
-      industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'] };   /* 3–4 locals per location, plus the farm's five now and then */
+      industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'],
+      supermarket: ['z_cashier', 'z_stocker', 'z_housewife', 'z_clerk'], school: ['z_football', 'z_cheer', 'z_nerd', 'z_coach', 'z_lineman', 'z_band'] };   /* the high school team (Denis, willy.md §13x) */   /* 3–4 locals per location, plus the farm's five now and then */
     const pickR = (a, i) => Array.isArray(a) ? a[i % a.length] : a;
     const ownRig = (n, ty) => [].concat(ZRIG[ty] || []).includes(n) || n.startsWith('z_') && !ZN.includes(n);   // drawn from its own art: no placeholder tint
     const zRig = (z) => { const r = pickR(ZRIG[z.t], z.i); if (r && RIGS[r]) return r; const lc = LOCALS[ST.loc]; if (lc) { const k = z.i % (lc.length + 1); if (k < lc.length && RIGS[lc[k]]) return lc[k]; } return ZN[z.kind]; };
@@ -301,8 +405,14 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
           lean: dead ? 0 : (-0.16 * wind + 0.24 * strike) + lurch + dash, fall: dead ? z.face * -1.35 * fall : crawl,
           arm: -0.9 * wind + 0.7 * strike + 0.12 * Math.sin(GT * 2 + z.i),
           u: { tint: hit ? [1, 1, 1, 0.75] : z.boss ? [1, 1, 1, 0] : (ownRig(n, ty) ? vt : ZTINT[ty] || vt), alpha: 1 - sink }, id: 'z' + z.i }), { r: z.boss ? 2.8 : 1.6, col: INK });   // bosses: a heavier outline
+        if (z.burnT > GT && !dead) for (let j = 0; j < 3; j++) { const ph = (GT * 3 + j / 3 + z.i * 0.17) % 1, fx = x + (rnd(z.i, j) - 0.5) * 50, fy = y - 40 - ph * 90 * look;   /* burning (willy.md §13x) */
+          L.glow(fx, fy, 30, [1, 0.5, 0.15], 0.5 * (1 - ph), 2.2); L.puff(fx, fy, 14 + 10 * (1 - ph), [1, 0.7 - 0.4 * ph, 0.2], 0.85 * (1 - ph), z.i * 7 + j); }
+        if (ty === 'shooter' && !dead) { const gw = 0.5 * H0, A = ASSETS.g_rifle, an = z.m === 'windup' && z.aim != null ? z.aim : (z.face > 0 ? 0.25 : Math.PI - 0.25), gx = x + z.face * 18, gy = y - 0.5 * H0;   /* his rifle, and the laser while he aims */
+          if (A) L.sprite('g_rifle', 0, 0, { m: M.of(M.t(gx, gy), M.r(an), M.s(1, Math.cos(an) < 0 ? -1 : 1)), w: gw, h: gw * A.h / A.w, pivot: [gw * 0.3, gw * A.h / A.w * 0.55] });
+          if (z.m === 'windup' && wind > 0) { const lock = GT - z.t0 > SIM.ztOf(z).windup - SIM.ztOf(z).shoot.lock, len = 950;
+            L.solid(gx, gy - 2, len, lock ? 4 : 2, [1, 0.15, 0.1], an, 0, lock ? 2 : 1, lock ? 0.9 : 0.35 + 0.3 * wind); L.glow(gx + Math.cos(an) * gw * 0.7, gy + Math.sin(an) * gw * 0.7, 26 + 20 * wind, [1, 0.3, 0.2], 0.7 * wind, 2.5); } }
         if (ty === 'spitter' && wind > 0) L.glow(x + z.face * 8, y - 118 * look, 30 + 30 * wind, [0.55, 1, 0.3], 0.8 * wind, 2.5);   // the throat swells: it is about to spit
-        if (wind > 0 && ty !== 'spitter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
+        if (wind > 0 && ty !== 'spitter' && ty !== 'shooter' && !z.boss) L.ring(x + z.face * 44 * look, y - 80 * look, 26 + 20 * wind, 18 + 14 * wind, [1, 0.35, 0.2], 0.55 * wind, 0.18);    // the telegraph
         if (z.boss && !dead && walk > 0 && bossStepPh(z) < 0.15) { const q = bossStepPh(z) / 0.15; for (let j = 0; j < 3; j++) L.puff(x + (j - 1) * 34, y - 6 - 10 * q, 22 + 20 * q, DUST, 0.55 * (1 - q), Math.floor(z.dist / 75) + j); }   // heavy steps
         if (z.boss && !dead && (z.m === 'idle' || z.m === 'home')) { const cy = y - H0 - 46 + 6 * Math.sin(GT * 3 + z.i);   /* a red crown over a boss that hasn't seen you yet */
           L.glow(x, cy, 46, [1, 0.3, 0.2], 0.5, 2.5); L.rrect(x - 26, cy - 4, 52, 16, 5, [0.95, 0.25, 0.18], [0.7, 0.1, 0.08], 1);
@@ -313,6 +423,8 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       }); }
     // spitter globs: a green ball in the air with its shadow on the ground (visible, dodgeable)
     for (const g of ST.spit || []) { if (!on(g.x, g.y)) continue; Y.push([g.y, () => { const x = sx(g.x), y = sy(g.y), a = GT - g.t0;
+      if (g.kind === 'bullet') { const an = Math.atan2(g.vy, g.vx); L.solid(x - Math.cos(an) * 40, y - 60 - Math.sin(an) * 40, 46, 6, [1, 0.85, 0.5], an, 0, 3); L.glow(x, y - 60, 30, [1, 0.6, 0.3], 0.6, 3); return; }   // the shooter's bullet: a streak at chest height
+      if (g.kind === 'can') { L.shadow(x, y, 16, 6, 0.4); L.solid(x, y - 64, 24, 30, [0.72, 0.74, 0.78], a * 9, 12, 15); L.solid(x, y - 64, 24, 10, [0.85, 0.25, 0.2], a * 9, 12, 5); return; }   // the Store Manager's cans
       if (g.kind === 'brick') { L.shadow(x, y, 20, 8, 0.45); L.solid(x, y - 64, 40, 20, [0.7, 0.3, 0.2], a * 11, 20, 10); L.solid(x, y - 64, 40, 6, [0.5, 0.2, 0.13], a * 11, 20, -4); return; }   // the Foreman's brick
       const gc = g.kind === 'goo' ? [1, 0.45, 0.85] : [0.55, 1, 0.3];   // Bongo's goo is pink
       if (g.kind === 'goo') { L.shadow(x, y, 18, 7, 0.45); L.glow(x, y - 64, 46, gc, 0.6, 2.5); L.puff(x, y - 64 + 3 * Math.sin(a * 20), 17, [0.95, 0.35, 0.75], 0.95, g.t0 * 10); return; }
@@ -505,7 +617,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       const swA = sw >= 0 ? Math.atan2(Math.sin(ST.swAim) * 0.6, Math.abs(Math.cos(ST.swAim))) + (-1.7 + 2.6 * Math.min(1, sw / 0.45) ** 2) : 0;
       const ra = sw >= 0 ? (ST.faceX > 0 ? swA : Math.PI - swA) : aiming ? ST.aim : null, kick = Math.max(0, 1 - (GT - ST.shotT) / 0.09);
       L.inked(() => rig('willy_anchor', hx, hy, 142, ST.faceX, { p: ST.dist / HCYC, run, cyc: HCYC, lift: 0.045, lean: down ? 0 : ST.vx * 0.00035 * ST.faceX,
-        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : 'pistol',
+        fall: down ? -1.4 * ST.faceX : 0, aim: ra, kick, arm: 0, gun: sw >= 0 || ST.wpn === 'bat' ? 'bat' : ST.wpn === 'sg' ? 'shotgun' : ST.gear && ST.gear.weapon && ST.gear.weapon.kind !== 'pistol' && ASSETS['g_' + ST.gear.weapon.kind] ? 'g_' + ST.gear.weapon.kind : 'pistol',
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' }), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     Y.sort((a, b) => a[0] - b[0]).forEach(([, d]) => d());
@@ -541,10 +653,10 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     const FNF = SIM.farmNightF ? SIM.farmNightF(ST) : 0, NF = Math.max(SIM.nightF ? SIM.nightF(ST, GT) : 0, FNF);   /* the farm's own evening and night too (willy.md §13s) */
     if (NF > 0) { const dark = NF * NF * (3 - 2 * NF), warm = Math.min(1, NF * 2.2) * (1 - dark);
       if (warm > 0) L.rrect(0, 0, W, H, 0, [0.98, 0.52, 0.2], [0.85, 0.35, 0.18], 0.17 * warm);   // the dusk: warm, low light
-      if (dark > 0) { L.rrect(0, 0, W, H, 0, [0.03, 0.05, 0.14], [0.02, 0.02, 0.08], 0.68 * dark);   // the night veil
-        const hx = sx(ST.x), hy = sy(ST.y), a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : (ST.faceX > 0 ? 0 : Math.PI);
-        L.glow(hx, hy - 40, 240, [1, 0.92, 0.75], 0.5 * dark, 2.2);   // around the hero
-        for (let j = 1; j <= 4; j++) L.glow(hx + Math.cos(a) * j * 115, hy - 50 + Math.sin(a) * j * 62, 100 + 34 * j, [1, 0.95, 0.82], 0.4 * dark * (1 - j * 0.14), 2.6);   // the flashlight cone
+      if (dark > 0) { const hx = sx(ST.x), hy = sy(ST.y), mv = Math.hypot(ST.vx || 0, ST.vy || 0) > 60;
+        const a = ST.firing || GT - ST.shotT < 0.4 ? ST.aim : mv ? Math.atan2(ST.vy, ST.vx) : (ST.faceX > 0 ? 0 : Math.PI);   // aim, else where he walks, else where he faces
+        G.full(L.P.night, { u_hero: [hx, hy - 30], u_dir: [Math.cos(a), Math.sin(a)], u_len: 1050, u_tan: Math.tan(0.5), u_dark: 0.72 * dark, u_pool: 0.62,
+          u_col: [0.025, 0.04, 0.11], u_warm: [1, 0.86, 0.6] });   // the night veil with the flashlight beam cut out (NIGHTFS)
         V.DECOR.forEach(([n, x, y, k], i) => { if (n !== 'lamp_post' || !on(x, y, 400) || i % 3 === 2) return;   // street lamps: some still work, dimly
           const lh = ASSETS.lamp_post.h * k, fl = 0.85 + 0.15 * Math.sin(GT * 11 + i * 3.1) * (i % 5 === 1 ? 1 : 0.15);
           L.glow(sx(x), sy(y) - lh * 0.9, 60, [1, 0.85, 0.5], 0.8 * dark * fl, 2); L.glow(sx(x), sy(y) - 20, 230, [1, 0.78, 0.45], 0.42 * dark * fl, 2.2); });
@@ -556,9 +668,23 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
           L.glow(ex - 6, ey, st ? 16 : 11, col, am, 2); L.glow(ex + 6, ey, st ? 16 : 11, col, am, 2); } } }
     // ===== bullets and event FX =====
     for (const b of ST.b) { const x = sx(b.x), y = sy(b.y), a = Math.atan2(b.vy, b.vx);
+      if (b.bolt) { L.solid(x - Math.cos(a) * 40, y - Math.sin(a) * 40, 56, 4, [0.55, 0.4, 0.25], a, 0, 2); L.solid(x + Math.cos(a) * 10, y + Math.sin(a) * 10, 12, 8, [0.8, 0.82, 0.85], a, 0, 4); continue; }   // a crossbow bolt
       L.solid(x - Math.cos(a) * 46, y - Math.sin(a) * 46, 52, 5, [1, 0.88, 0.5], a, 0, 2.5); L.glow(x, y, 22, [1, 0.8, 0.4], 0.5, 3); }
-    for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue; const ex = sx(e.x), ey = sy(e.y);
+    /* popups over the hero never sit on each other (willy.md §13j playtest fixes): each live one moves up by one line per newer
+       popup near it; while the hero is down only the big «bitten» line shows */
+    const POPK = { overheat: 1.2, pocketfull: 1.4, chestfull: 1.4, scrapped: 1.6, bagfull: 1.4, jam: 0.9, xp: 0.9, need: 1.2, hurt: 0.8, crafted: 1.4, wupped: 1.4, medupped: 1.4, bought: 1.4, bagup: 1.4, dropped: 1.4, crit: 0.9, miss: 0.7 }, POPDY = new Map();
+    { const live = ST.ev.filter((e) => POPK[e.k] && GT - e.t >= 0 && GT - e.t < POPK[e.k]).sort((p, q) => q.t - p.t), placed = [];   // newest keeps its spot
+      for (const e of live) { const x = e.x + (e.k === 'xp' ? 60 : 0), y0 = e.y; let y = y0;
+        for (let k = 0; k < 8; k++) { const hit = placed.find((p) => Math.abs(p[0] - x) < 220 && Math.abs(p[1] - y) < 46); if (!hit) break; y = hit[1] - 48; }
+        placed.push([x, y]); POPDY.set(e, y - y0); } }
+    for (const e of ST.ev) { const a = GT - e.t; if (a < 0) continue; if (POPK[e.k] && ST.hp <= 0) continue; const ex = sx(e.x), ey = sy(e.y) + (POPDY.get(e) || 0);
       if (e.k === 'step' && a < 0.4) { const q = a / 0.4; L.puff(ex, ey - 4 - 10 * q, 6 + 9 * q, DUST, 0.35 * (1 - q), e.t * 10); }
+      if (e.k === 'flame' && a < 0.35) { const q = a / 0.35, F = SIM.GEAR.FLAMER;   /* the flamethrower's tongue of fire (willy.md §13x) */
+        for (let j = 0; j < 5; j++) { const r = rnd(e.t * 13, j), d = (0.15 + 0.85 * q) * F.range * (0.55 + 0.45 * r), sp = (r - 0.5) * 2 * F.flame.cone * 0.8;
+          const px = ex + Math.cos(e.a + sp) * d, py = ey + Math.sin(e.a + sp) * d * 0.6, s2 = 16 + 46 * q;
+          L.glow(px, py, s2 * 1.8, [1, 0.55, 0.15], 0.45 * (1 - q), 2.2); L.puff(px, py, s2, q < 0.4 ? [1, 0.85, 0.35] : [0.95, 0.4, 0.12], 0.8 * (1 - q), e.t * 31 + j); } }
+      if (e.k === 'overheat' && a < 1.2) L.label('ohot', T('overheat'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ff8a4a' });
+      if (e.k === 'zshot' && a < 0.09) { L.glow(ex, ey, 70, [1, 0.6, 0.3], 0.9 * (1 - a / 0.09), 3); L.star(ex, ey, 34, [1, 0.9, 0.6], 1 - a / 0.09); }   // the shooter fires
       if (e.k === 'shot' && a < 0.07) { L.glow(ex, ey, 60, [1, 0.85, 0.45], 0.9 * (1 - a / 0.07), 3); L.star(ex, ey, 30, [1, 0.95, 0.7], 1 - a / 0.07); }
       if (e.k === 'hit' && a < 0.3) { const q = a / 0.3; for (let j = 0; j < 5; j++) { const s = rnd(e.t * 7, j), an = Math.atan2(e.dy, e.dx) + (s - 0.5) * 1.6, d = 20 + 70 * q * (0.5 + s);
         L.puff(ex + Math.cos(an) * d, ey + Math.sin(an) * d * 0.7 + 60 * q * q, 7 * (1 - q) + 3, BL, 0.9 * (1 - q), e.t + j); } }
@@ -598,6 +724,10 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       if (e.k === 'bagfull' && a < 1.4) { const q = a / 1.4; L.label('bagfull', T('bag_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
       if (e.k === 'dropped' && a < 1.2) { const q = a / 1.2; L.puff(ex, ey + 110, 40 + 30 * q, DUST, 0.5 * (1 - q), e.t);
         L.label('dr' + e.n + e.item, '-' + e.n + ' ' + T('m_' + e.item), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffd9a0' }); }
+      if (e.k === 'collect' && e.gear && a < 1.8) { const q = a / 1.8, it = e.gear;   /* equipment picked up: its rarity and name (willy.md §13w) */
+        L.label('gget', '+ ' + T('r_' + SIM.GEAR.RAR[it.rar].id) + ' ' + T('gk_' + it.kind), ex, ey - 110 - 50 * q, { size: 36, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: rgb(SIM.GEAR.RAR[it.rar].col), out: '#1a1008' }); }
+      if ((e.k === 'pocketfull' || e.k === 'chestfull') && a < 1.4) { const q = a / 1.4; L.label('pfull', T(e.k === 'pocketfull' ? 'pocket_full' : 'chest_full'), ex, ey - 50 * q, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ff8a6a' }); }
+      if (e.k === 'scrapped' && a < 1.6) { const q = a / 1.6; L.label('gscrap', Object.keys(e.m).map((k) => '+' + e.m[k] + ' ' + T('m_' + k)).join('  '), ex, ey - 50 * q, { size: 34, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#8dff8a' }); }
       if (e.k === 'collect' && a < 0.6) { const q = a / 0.6; for (let j = 0; j < 6; j++) { const an = j * 1.047 + e.t, d = 14 + 44 * (1 - (1 - q) ** 2); L.star(ex + Math.cos(an) * d, ey + Math.sin(an) * d, 10, [1, 0.9, 0.45], 1 - q); } }
       if (e.k === 'bark' && a < 0.5) L.ring(ex + 20, ey, 20 + 40 * a, 14 + 26 * a, [1, 1, 1], 0.6 * (1 - a / 0.5), 0.12);
       if ((e.k === 'heal' || e.k === 'eat') && a < 0.9) L.label('heal' + (Math.floor(e.t * 10) % 3), '+' + e.n, ex, ey - 70 * a, { size: 42, al: 0.5, a: 1 - a / 0.9, col: '#8dff8a' });
@@ -616,6 +746,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       if (e.k === 'onebuild' && a < 1.4) L.label('need', T('onebuild'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ffd27a' });
       if (e.k === 'drip' && a < 0.9) { const q = a / 0.9; L.rrect(ex - 4, ey + 60 * q * q - 4, 8, 10, 4, [0.75, 0.05, 0.05], [0.5, 0.02, 0.02], 0.9 * (1 - q)); }   // bleeding: drops fall off the hero
       if (e.k === 'bleed' && a < 1.4) L.label('bleedev', T('bleeding'), ex, ey - 40 * a, { size: 40, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#ff6a5a' });
+      if (e.k === 'bagup' && a < 1.4) L.label('shopev', T('bag_lv', { n: e.lv }), ex, ey - 50 * a, { size: 42, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#9dff8a' });
       if ((e.k === 'crafted' || e.k === 'wupped' || e.k === 'medupped' || e.k === 'bought') && a < 1.4) L.label('shopev', e.k === 'wupped' ? T('w_' + e.item) + ' ' + T('lv_s') + ' ' + e.lv : e.k === 'medupped' ? T('medkit_n') + ' ' + T('lv_s') + ' ' + e.lv : '+1 ' + T(e.item === 'shotgun' ? 'w_sg' : e.item === 'bandage' ? 'bandage_n' : 'medkit_n'), ex, ey - 50 * a, { size: 42, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#9dff8a' });
       if (e.k === 'need' && a < 1.2) L.label('need', T('need'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#ff9a7a' });
       if (e.k === 'mint' && a < 1.2) L.label('need', T('mint'), ex, ey - 40 * a, { size: 38, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.2)), col: '#bfe9ff' });
@@ -640,7 +771,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
           L.solid(ex + Math.cos(an) * d, ey - 50 + Math.sin(an) * d * 0.6 + 90 * q * q, 22, 7, [0.55, 0.38, 0.22], an + 6 * q, 0, 2); }
         L.ring(ex, ey, 40 + 110 * q, 20 + 50 * q, [1, 0.95, 0.8], 0.6 * (1 - q), 0.1); }
       if (e.k === 'reloaded' && a < 0.5) L.ring(ex, ey + 20, 30 + 30 * a, 20 + 20 * a, [1, 0.9, 0.6], 0.7 * (1 - a / 0.5), 0.1);
-      if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + e.dmg, ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
+      if (e.k === 'hurt' && a < 0.8) L.label('dmg' + (Math.floor(e.t * 10) % 4), '-' + Math.max(1, Math.round(e.dmg)), ex, ey - 60 * a, { size: 40, al: 0.5, a: 1 - a / 0.8, col: '#ff6a55' });
     }
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.9 });
 
@@ -709,6 +840,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95); L.rrect(mx, my, MW, MH, 12, [0.36, 0.52, 0.22], [0.26, 0.4, 0.16], 0.95);
       for (const [r0, r1, y, rh] of V.ROADS || []) { const x0 = Math.max(r0, V.WORLD.x0), x1 = Math.min(r1, V.WORLD.x1); if (x1 > x0)   /* roads run past the world edge: clip to the map */
         L.rrect(px(x0), py(y) - rh * 0.35 * sy2, (x1 - x0) * sx2, Math.max(2, rh * 0.7 * sy2), 2, [0.42, 0.4, 0.44], [0.35, 0.33, 0.37], 0.85); }
+      for (const r of V.ROADP || []) { const P = smooth(r.P); for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 120);   /* curved roads */
+        for (let q = 0; q <= n; q++) { const x = ax + (bx - ax) * q / n, y = ay + (by - ay) * q / n; if (x < V.WORLD.x0 || x > V.WORLD.x1) continue;
+          L.rrect(px(x) - 60 * sx2, py(y) - r.rh * 0.35 * sy2, 120 * sx2, Math.max(2, r.rh * 0.7 * sy2), 2, [0.42, 0.4, 0.44], [0.35, 0.33, 0.37], 0.85); } } }
       for (const [x, y, q] of V.DIRT) L.rrect(px(x) - 380 * q * sx2, py(y) - 200 * q * sy2, 760 * q * sx2, 400 * q * sy2, 14 * k * q, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.7);
       if (V.PATHS) for (const P of V.PATHS) for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 250);   /* paths, the cornfield, the buildings (willy.md §13p) */
         for (let q = 0; q <= n; q++) L.rrect(px(ax + (bx - ax) * q / n) - 3 * k, py(ay + (by - ay) * q / n) - 3 * k, 6 * k, 6 * k, 3 * k, [0.62, 0.48, 0.28], [0.55, 0.4, 0.22], 0.75); }
@@ -760,19 +894,22 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
     L.label('fire', T(ST.wpn === 'bat' ? 'hit' : 'fire'), F.x, F.y, { size: 46, al: 0.5, a: held ? 1 : 0.85 });
     const btn = (b, on, glow) => { L.shadow(b.x, b.y + 6, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], on ? 0.75 : 0.45);
       L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], on ? 0.55 : 0.25, 0.08); if (glow) L.glow(b.x, b.y, b.r, glow, 0.35, 2); };
-    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : K.GUN.mag, am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
+    const fw = SIM.FA(ST), mag = fw === 'sg' ? K.SG.mag : SIM.gunOf(ST).mag, gunIc = SIM.gunOf(ST).kind && SIM.gunOf(ST).kind !== 'pistol' && ASSETS['g_' + SIM.gunOf(ST).kind] ? 'g_' + SIM.gunOf(ST).kind : 'pistol', am = fw === 'sg' ? ST.sgAmmo : ST.ammo;
     { const b = B.reload, low = (fw === 'sg' ? am + ST.shells <= 2 : am <= 3) && !rel; btn(b, ST.wpn !== 'bat', low ? [1, 0.5, 0.2] : null);
-      if (rel) { const q = 1 - ST.relT / (ST.relDur || K.GUN.reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
+      if (rel) { const q = 1 - ST.relT / (ST.relDur || SIM.gunOf(ST).reload); L.rrect(b.x - 54, b.y + 26, 108, 16, 8, dim, dim, 0.8); L.rrect(b.x - 51, b.y + 29, 102 * q, 10, 5, [1, 0.85, 0.4], [0.9, 0.6, 0.2], 1);
         L.label('rel_t', T('reloading'), b.x, b.y - 10, { size: 26, al: 0.5 }); }
+      else if (fw === 'gun' && SIM.gunOf(ST).flame) { const F = SIM.gunOf(ST).flame, hot = GT < (ST.ohT || -9), q = hot ? (ST.ohT - GT) / F.cool : (ST.heat || 0) / F.heat;   /* the flamethrower: a heat bar, not rounds */
+        L.label('rel_t', T(hot ? 'overheat' : 'heat'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85, col: hot ? '#ff8a4a' : '#fff4d8' }); L.rrect(b.x - 54, b.y + 6, 108, 20, 10, dim, dim, 0.8);
+        L.rrect(b.x - 51, b.y + 9, 102 * Math.min(1, q), 14, 7, hot ? [1, 0.35, 0.15] : [1, 0.75, 0.25], hot ? [0.8, 0.2, 0.1] : [0.9, 0.5, 0.15], 1); }
       else { L.label('rel_t', T('reload'), b.x, b.y - 26, { size: 24, al: 0.5, a: 0.85 }); L.label('ammo', am + ' / ' + (fw === 'sg' ? ST.shells : '∞'), b.x, b.y + 16, { size: 42, al: 0.5, col: low ? '#ff9a5a' : '#fff4d8' }); } }
     /* weapon condition under RELOAD: pistol and bat wear bars (willy.md §8a) */
     { const b = B.reload, bar = (y, c, lab) => { const col = c > 0.5 ? [0.5, 0.9, 0.4] : c > 0.25 ? [1, 0.8, 0.3] : [1, 0.35, 0.25];
-        const ic = lab === 'GUN' ? 'pistol' : lab === 'SG' ? 'shotgun' : 'bat', A = ASSETS[ic], iw = ic === 'pistol' ? 40 : 64;
+        const ic = lab === 'GUN' ? gunIc : lab === 'SG' ? 'shotgun' : 'bat', A = ASSETS[ic], iw = ic === 'pistol' ? 40 : 64;
         L.sprite(ic, 0, 0, { m: M.of(M.t(b.x - 92, y + 7)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
         L.rrect(b.x - 58, y, 116, 14, 7, dim, dim, 0.8); L.rrect(b.x - 56, y + 2, 112 * Math.max(0.03, c), 10, 5, col, col, 1); };
       bar(b.y - b.r - 52, fw === 'sg' ? ST.sgCond : ST.cond, fw === 'sg' ? 'SG' : 'GUN'); bar(b.y - b.r - 30, ST.batCond, 'BAT'); }
     /* SWAP: shows the weapon you switch to */
-    { const b = B.swap, nx = ST.wpn === 'gun' ? (ST.hasSg ? 'shotgun' : 'bat') : ST.wpn === 'sg' ? 'bat' : 'pistol', A = ASSETS[nx], iw = nx === 'pistol' ? 86 : 120;
+    { const b = B.swap, nx = ST.wpn === 'gun' ? (ST.hasSg ? 'shotgun' : 'bat') : ST.wpn === 'sg' ? 'bat' : gunIc, A = ASSETS[nx], iw = nx === 'pistol' ? 86 : 120;
       btn(b, true, ST.wpn === 'bat' ? [1, 0.7, 0.3] : null);
       L.sprite(nx, 0, 0, { m: M.of(M.t(b.x, b.y - 8), M.r(nx === 'bat' ? -0.5 : 0)), w: iw, h: iw * A.h / A.w, pivot: [iw / 2, iw * A.h / A.w / 2] });
       L.label('swap', T('swap'), b.x, b.y + 42, { size: 22, al: 0.5, a: 0.9 }); }
@@ -783,11 +920,17 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       L.glow(B.band.x, B.band.y, 110, [1, 0.2, 0.15], 0.35 * pu, 2.2); L.rrect(552, 36, 26, 36, 13, [0.9, 0.12, 0.1], [0.55, 0.05, 0.05], 0.95); L.rrect(558, 32, 14, 14, 7, [0.9, 0.12, 0.1], [0.9, 0.12, 0.1], 0.95);
       L.label('bleed', T('bleeding'), 588, 56, { size: 24, al: 0, a: 0.6 + 0.4 * pu, col: '#ff8a7a' }); }
     /* the backpack button under the coins: used slots / all slots; bumps when something lands in it (willy.md §13p) */
-    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), full = used >= K.BAG.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
+    { const b = SIM.BAG_BTN, used = SIM.bagSlots(ST), BC = SIM.bagCap(ST), full = used >= BC.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
         A = ASSETS.backpack, ih = 92 * (got ? 1.12 : 1), iw = ih * A.w / A.h;
       btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
       L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
-      L.label('bagn', used + '/' + K.BAG.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
+      L.label('bagn', used + '/' + BC.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
+    if (SIM.GEAR && !ST.menu && !ST.mapOpen) { const b = SIM.GEAR_BTN, n = (ST.pocket || []).length, full = n >= SIM.GEAR.POCKET, A = ASSETS.g_armyhelm;   /* the equipment button (willy.md §13w) */
+      const got = ST.ev.some((e) => e.k === 'collect' && e.gear && GT - e.t < 0.6), best = (ST.pocket || []).reduce((m, it) => Math.max(m, it.rar), -1);
+      btn(b, true, full ? [1, 0.4, 0.25] : best >= 2 ? SIM.GEAR.RAR[best].col : null);
+      if (A) { const ih = 74 * (got ? 1.15 : 1), iw = ih * A.w / A.h; L.sprite('g_armyhelm', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); }
+      L.rrect(b.x - 36, b.y + 26, 72, 32, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
+      L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
         L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 24, al: 0.5 }); }
@@ -832,6 +975,8 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
       if (L.qaReset) L.qaReset();                                           // the map covers the HUD: qa.mjs checks only what is visible from here
       L.rrect(0, 0, W, H, 0, [0.07, 0.05, 0.04], [0.04, 0.03, 0.02], 0.9);
       if (ASSETS[SIM.RAID.MAP]) L.sprite(SIM.RAID.MAP, R.x, R.y, { w: R.w, h: R.h }); else L.rrect(R.x, R.y, R.w, R.h, 20, PAPER, [0.85, 0.78, 0.6], 1);
+      for (const id in SIM.RAID.PINS) { const P = SIM.RAID.PINS[id], A = P.art && ASSETS[P.art]; if (!A) continue; const w = P.aw * R.w, h = w * A.h / A.w;   /* places painted after the map (willy.md §13x): their own little picture on it */
+        L.shadow(R.x + P.u * R.w + w * 0.08, R.y + P.v * R.h + h * 0.08, w * 0.5, h * 0.16, 0.35); L.sprite(P.art, R.x + P.u * R.w - w / 2, R.y + P.v * R.h - h * 0.72, { w, h }); }
       const plate = (id, s, x, y, size, col) => { const w = L.labelW(id, s, { size }) + 34; L.rrect(x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.6, [1, 0.97, 0.88], [0.9, 0.82, 0.62], 0.92); L.label(id, s, x, y, { size, al: 0.5, col, out: '#fff4d8' }); };
       plate('maptitle', T('map_title'), R.x + R.w * 0.2, R.y + R.h * 0.075, 52, INKC);
       for (const c of SIM.mapCards()) { const here = c.id === ST.loc, info = SIM.raidInfo(ST, c.id), home = SIM.LOCS[c.id].home, lock = info.locked;
@@ -920,7 +1065,7 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
         L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' ? 0.92 : 0.78);
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' || ST.menu === 'gear' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
@@ -981,8 +1126,9 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         rb(SIM.SHOP_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'bag') { const list = SIM.bagList(ST), sel = ST.bagSel ?? -1;
         L.label('btitle', T('backpack'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
-        L.label('bsub', SIM.bagSlots(ST) + ' / ' + K.BAG.slots + ' ' + T('slots') + '  ·  ' + T('stack_of') + ' ' + K.BAG.stack, W / 2, 180, { size: 30, al: 0.5, col: '#d8c8a8' });
-        for (let i = 0; i < K.BAG.slots; i++) { const b = SIM.BAG_SLOT(i), it = list[i], on = i === sel && it;
+        const BC = SIM.bagCap(ST), BN = SIM.bagNext(ST);
+        L.label('bsub', SIM.bagSlots(ST) + ' / ' + BC.slots + ' ' + T('slots') + '  ·  ' + T('stack_of') + ' ' + BC.stack, W / 2, 180, { size: 30, al: 0.5, col: '#d8c8a8' });
+        for (let i = 0; i < BC.slots; i++) { const b = SIM.BAG_SLOT(i, BC.slots), it = list[i], on = i === sel && it;
           L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 24, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.6);
           if (on) L.ring(b.x, b.y, b.w / 2 + 8, b.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
           if (it) { const A = ASSETS[MATTX[it.k]], ih = 92, iw = ih * A.w / A.h; L.sprite(MATTX[it.k], b.x - iw / 2, b.y - 20 - ih / 2, { w: iw, h: ih });
@@ -992,7 +1138,48 @@ void main(){ vec2 w = v_px + u_cam; float d = texture(u_mask, (w - u_wo) / u_wsz
         if (FARM && ST.store) { const y = H - 250; L.label('bst', T('in_barn') + ':', W / 2 - 330, y, { size: 30, al: 1, col: '#d8c8a8' });   /* what is already stored */
           SIM.MATS.forEach((k, i) => { const x = W / 2 - 280 + i * 150, A = ASSETS[MATTX[k]], ih = 50, iw = ih * A.w / A.h; L.sprite(MATTX[k], x - iw / 2, y - ih / 2, { w: iw, h: ih }); L.text(String(ST.store[k]), x + 46, y + 4, 30, 0.5); }); }
         const it = list[sel]; if (it) rb(SIM.BAG_DROP, T('drop') + ' ' + it.n, false, true); else L.label('bhint', T('tap_slot'), SIM.BAG_DROP.x, SIM.BAG_DROP.y, { size: 26, al: 0.5, a: 0.7 });
+        { const U = SIM.BAG_UP, home = FARM, can = home && BN && Object.keys(BN.cost).every((k) => (ST.store[k] || 0) >= BN.cost[k]);   /* a bigger bag (willy.md §13j) */
+          if (!BN) L.label('bupm', T('bag_best'), U.x, U.y, { size: 28, al: 0.5, a: 0.7 });
+          else if (!home) L.label('bupb', T('bag_up_base'), U.x, U.y, { size: 24, al: 0.5, a: 0.7 });
+          else { L.rrect(U.x - U.w / 2, U.y - U.h / 2, U.w, U.h, 26, can ? [0.55, 0.9, 0.4] : [0.75, 0.68, 0.58], can ? [0.3, 0.65, 0.22] : [0.6, 0.52, 0.42], 1);
+            L.label('bupt', T('bag_up') + '  ' + BN.slots + '×' + BN.stack, U.x, U.y - 14, { size: 28, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' });
+            L.label('bupc', Object.keys(BN.cost).map((k) => BN.cost[k] + ' ' + T('m_' + k)).join(' · '), U.x, U.y + 22, { size: 20, al: 0.5, col: can ? '#fffbe8' : '#4a3a2a', out: can ? '#24501a' : '#f0e4cc' }); } }
         rb(SIM.BAG_CLOSE, T('m_resume'), true); }
+      if (ST.menu === 'gear' && SIM.GEAR) { const GR = SIM.GEAR, U = SIM.GEAR_UI, base = FARM, sel = ST.gsel, cur = SIM.gearAt(ST, sel), gear = ST.gear || {};   /* the equipment window (willy.md §13w) */
+        L.label('gtitle', T('gear_title'), W / 2, 86, { size: 66, al: 0.5, col: '#ffe27a' });
+        const isSel = (r) => sel && sel.w === r.w && (r.w === 'worn' ? sel.s === r.s : sel.i === r.i);
+        const card = (r, it, key) => { const on = isSel(r), wide = r.w > 200;
+          L.rrect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 22, on ? [1, 0.88, 0.55] : it ? [1, 0.95, 0.82] : [0.4, 0.34, 0.28], on ? [0.9, 0.65, 0.3] : it ? [0.88, 0.78, 0.58] : [0.3, 0.25, 0.2], it ? 0.95 : 0.55);
+          if (on) L.ring(r.x, r.y, r.w / 2 + 8, r.h / 2 + 8, [1, 0.85, 0.4], 0.9, 0.05);
+          if (!it) return; const c = GR.RAR[it.rar].col, ic = gIcon(it), A = ASSETS[ic], ih = r.h * (wide ? 0.72 : 0.58), iw = Math.min(r.w * (wide ? 0.34 : 0.7), ih * A.w / A.h), ih2 = iw * A.h / A.w;
+          L.rrect(r.x - r.w / 2 + 10, r.y + r.h / 2 - 14, r.w - 20, 8, 4, c, c.map((v) => v * 0.7), 1);   // the rarity stripe
+          const ix = wide ? r.x - r.w / 2 + 18 + iw / 2 : r.x; L.sprite(ic, ix - iw / 2, r.y - (wide ? 4 : 14) - ih2 / 2, { w: iw, h: ih2 });
+          if (wide) { L.label('gn' + key, T('gk_' + it.kind), r.x - r.w / 2 + 40 + iw, r.y - 18, { size: 26, al: 0, col: rgb(c.map((v) => v * 0.75)), out: '#fff4d8' });
+            L.label('gr' + key, T('r_' + GR.RAR[it.rar].id) + ' · ' + T('lv_short') + ' ' + it.lv, r.x - r.w / 2 + 40 + iw, r.y + 14, { size: 20, al: 0, col: '#6a4a30', out: '#fff4d8' }); }
+          else L.label('gr' + key, T('lv_short') + ' ' + it.lv, r.x, r.y + r.h / 2 - 32, { size: 20, al: 0.5, col: '#3a2418', out: '#fff4d8' }); };
+        GR.SLOTS.forEach((sl) => { const r = U.worn[sl]; L.label('gsl' + sl, T('sl_' + sl), r.x - r.w / 2 - 14, r.y, { size: 22, al: 1, col: '#d8c8a8' });
+          card(r, gear[sl], 'w' + sl); if (!gear[sl]) L.label('gse' + sl, sl === 'weapon' ? T('gk_pistol') : T('empty'), r.x, r.y, { size: 24, al: 0.5, a: 0.6 }); });
+        L.label('gpk', T('pocket') + '  ' + (ST.pocket || []).length + '/' + GR.POCKET, U.pocket[1].x, U.pocket[0].y - 102, { size: 28, al: 0.5, col: '#d8c8a8' });
+        U.pocket.forEach((r, i) => card(r, (ST.pocket || [])[i], 'p' + i));
+        if (base) { L.label('gch', T('chest') + '  ' + (ST.stash || []).length + '/' + GR.STASH, U.stash[1].x + 80, U.stash[0].y - 90, { size: 28, al: 0.5, col: '#d8c8a8' }); U.stash.forEach((r, i) => card(r, (ST.stash || [])[i], 's' + i)); }
+        else L.label('gbo', T('base_only'), U.stash[1].x + 80, U.stash[4].y, { size: 26, al: 0.5, a: 0.6 });
+        { const D = U.detail; L.rrect(D.x - D.w / 2, D.y - D.h / 2, D.w, D.h, 26, [0.16, 0.12, 0.09], [0.12, 0.09, 0.07], 0.92);   // what it does, against what is worn now
+          if (!cur) L.label('gdt', T('tap_item'), D.x, D.y, { size: 26, al: 0.5, a: 0.6 });
+          else { const c = GR.RAR[cur.rar].col, ic = gIcon(cur), A = ASSETS[ic], ih = 130, iw = Math.min(260, ih * A.w / A.h), ih2 = iw * A.h / A.w, y0 = D.y - D.h / 2;
+            L.glow(D.x, y0 + 100, 130, c, 0.35, 2.6); L.sprite(ic, D.x - iw / 2, y0 + 100 - ih2 / 2, { w: iw, h: ih2 });
+            L.label('gdn', T('gk_' + cur.kind), D.x, y0 + 200, { size: 34, al: 0.5, col: rgb(c), out: '#1a1008' });
+            L.label('gdr', T('r_' + GR.RAR[cur.rar].id) + ' · ' + T('sl_' + cur.slot) + ' · ' + T('lv_short') + ' ' + cur.lv, D.x, y0 + 242, { size: 22, al: 0.5, col: '#d8c8a8' });
+            const p = GR.pts(cur), worn = sel.w !== 'worn' && gear[cur.slot] ? GR.pts(gear[cur.slot]) : null, keys = Object.keys(p).concat(worn ? Object.keys(worn).filter((k) => !(k in p)) : []);
+            keys.forEach((k, j) => { const v = p[k] || 0, pc = k === 'dmg' || k === 'dur', y = y0 + 296 + j * 40, nm = T(k === 'dmg' ? 'st_dmg' : k === 'dur' ? 'st_dur' : 's_' + k);
+              L.label('gdk' + j, nm, D.x - D.w / 2 + 30, y, { size: 24, al: 0, col: '#d8c8a8' }); L.label('gdv' + j, '+' + v + (pc ? ' %' : ''), D.x + 70, y, { size: 26, al: 0, col: '#fff4d8' });
+              if (worn) { const d = v - (worn[k] || 0); if (d) L.label('gdd' + j, (d > 0 ? '▲' : '▼') + Math.abs(d), D.x + 160, y, { size: 24, al: 0, col: d > 0 ? '#8dff8a' : '#ff7a6a' }); } });
+            if (cur.slot === 'weapon' && cur.kind === 'rifle') L.label('gdw', '30 / ∞ · 7/s', D.x, y0 + D.h - 40, { size: 22, al: 0.5, a: 0.7 });
+            if (sel.w === 'worn') L.label('gdx', T('worn_now'), D.x, y0 + D.h - 40, { size: 22, al: 0.5, col: '#ffe27a', a: 0.8 }); } }
+        const gb = (b, label, on, warn) => { if (!on) { L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, [0.45, 0.4, 0.35], [0.35, 0.3, 0.26], 0.6); L.label('mb_' + b.id, label, b.x, b.y, { size: 34, al: 0.5, a: 0.5 }); } else rb(b, label, true, warn); };
+        gb(U.wear, cur && sel.w === 'worn' ? T('b_off') : T('b_wear'), !!cur);
+        gb(U.move, sel && sel.w === 'stash' ? T('b_topocket') : T('b_tochest'), !!cur && base && sel.w !== 'worn');
+        gb(U.scrap, T('b_scrap'), !!cur && base && sel.w !== 'worn', true);
+        rb(U.close, T('m_resume'), true); }
       if (ST.menu === 'build') { L.label('bmt', T('build_menu'), W / 2, 130, { size: 70, al: 0.5, col: '#ffe27a' });
         const busy = (ST.buildT || []).length > 0, cost = (o) => Object.keys(o).length ? Object.keys(o).map((k) => o[k] + ' ' + T('m_' + k)).join(' · ') : T('free');
         for (const b of SIM.BUILD_ROWS(ST)) { const can = !busy && Object.keys(b.p.cost).every((k) => (ST.store[k] || 0) >= b.p.cost[k]);
