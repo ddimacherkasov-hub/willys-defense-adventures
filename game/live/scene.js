@@ -330,7 +330,28 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.inked(() => rig8('lab' + i + row, x, y, hp, { p: wk ? ph : 0, run: wk ? 0.77 : 0, cyc: 62, mv: wk ? [dx * 200, dy * 200] : [0, 0], hd: [dx, dy], aim: ra, aimW: 1,
         idle: 1, gun: o.gun || 'pistol', u: { tint: [1, 1, 1, 0] }, id: 'lab' }), { r: 1.8, col: INK }); }));
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.5 }); };
+  /* the farm's map picture (willy.md §13ad): the farm changes (buildings, levels, the editor, the home's turn), so the game renders it itself,
+     like tools/minimap_bake.mjs does for the raids — the world only, by day, no actors, one screen tile a frame into bg_mm_farm (1/4 scale);
+     redone when the layout changes, the old picture stays until the new one is done */
+  const FMB = { sig: null, job: null, chk: -1e9, ok: 0 }, FMB_K = 0.25;
+  const farmSig = (ST) => JSON.stringify([(ST.lay || {}).farm || 0, ST.plotPos || 0, ST.rot || 0, ST.built || 0, ST.blv || 0, ST.baseLv || 0, (ST.buildT || []).map((b) => b.id), ST.clearT >= 0]);
+  const farmBake = (t) => { const ST = S.state, now = performance.now();
+    if (!FMB.job && now - FMB.chk > 1000) { FMB.chk = now; const sig = farmSig(ST);
+      if (sig !== FMB.sig) { const Wd = SIM.lv(ST).WORLD, VW = SIM.VIEW.W, VH = SIM.VIEW.H, cv = document.createElement('canvas'), tiles = [];
+        cv.width = Math.round((Wd.x1 - Wd.x0) * FMB_K); cv.height = Math.round((Wd.y1 - Wd.y0) * FMB_K);
+        for (let y = Wd.y0; y < Wd.y1; y += VH) for (let x = Wd.x0; x < Wd.x1; x += VW) tiles.push([x, y]);
+        FMB.job = { sig, cv, g: cv.getContext('2d'), tiles, i: 0, Wd }; } }
+    const J = FMB.job; if (!J) return;
+    const [x, y] = J.tiles[J.i++], far = -9e4, gc = G.gl.canvas;
+    const C = Object.assign({}, ST, { z: [], loot: [], b: [], spit: [], lobs: [], thrown: [], pools: [], clouds: [], splats: [], npc: [], talk: [], lines: [], toasts: [], ev: [], resc: null, rule: null,
+      place: null, edit: null, sgItem: null, x: far, y: far, fl: 1, floor: 1, climb: 0, lift: 0, cam: [x, y], dog: Object.assign({}, ST.dog, { x: far, y: far }) });
+    S.bake = 1; S.state = C;
+    try { S.render(t); J.g.drawImage(gc, 0, 0, gc.width, gc.height, (x - J.Wd.x0) * FMB_K, (y - J.Wd.y0) * FMB_K, SIM.VIEW.W * FMB_K, SIM.VIEW.H * FMB_K); }
+    catch (e) { FMB.job = null; FMB.sig = J.sig; return; }   // a failed tile: keep the old picture (or the drawn plan), try again when the layout changes
+    finally { S.bake = 0; S.state = ST; }
+    if (J.i >= J.tiles.length) { G.canvasTex('bg_mm_farm', J.cv); FMB.sig = J.sig; FMB.ok = 1; FMB.job = null; } };
   S.render = (t) => {
+    if (!S.bake && S.state && (S.state.loc === 'farm' || !S.state.loc) && !S.state.edit && G.gl) farmBake(t);
     const ST = S.state || SIM.at(t), GT = ST.t, rnd = L.rnd, BL = blood(ST.blood), V = SIM.lv(ST), FARM = ST.loc === 'farm' || !ST.loc; RT = GT;
     let shk = 0;
     const bossStepPh = (z) => (z.dist / 75) % 1;   // a boss's heavy step: every 75 px of walking (willy.md §13j 6g)
@@ -1100,14 +1121,22 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       G.canvasTex('fog_' + loc, cv); return (FOGC[loc] = { cv, tmp, sig, t: GT, w: cols * SIM.FOG.cell, h: rows * SIM.FOG.cell }); };
     const drawRaidMap = (mx, my, MW, MH, k, vw) => { const Wd = V.WORLD, ww = Wd.x1 - Wd.x0, wh = Wd.y1 - Wd.y0, vx = vw.x1 - vw.x0, vy = vw.y1 - vw.y0;
       const px = (x) => mx + (x - vw.x0) / vx * MW, py = (y) => my + (y - vw.y0) / vy * MH, inV = (x, y, m = 0) => x >= vw.x0 - m && x <= vw.x1 + m && y >= vw.y0 - m && y <= vw.y1 + m;
-      const seen = (x, y) => SIM.fogSeen(ST, ST.loc, x, y);
+      const seen = FARM ? () => true : (x, y) => SIM.fogSeen(ST, ST.loc, x, y);   /* the farm is home: no fog of war (willy.md §13ad) */
       const dot = (x, y, r, c0, c1) => { if (inV(x, y)) L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1); };
       L.rrect(mx - 6, my - 6, MW + 12, MH + 12, 16, [0.95, 0.85, 0.6], [0.6, 0.45, 0.25], 0.95);
-      L.sprite('bg_mm_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / ww, (vw.y0 - Wd.y0) / wh, (vw.x1 - Wd.x0) / ww, (vw.y1 - Wd.y0) / wh] });
-      const FT = fogTex(ST.loc); if (FT) L.sprite('fog_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / FT.w, (vw.y0 - Wd.y0) / FT.h, (vw.x1 - Wd.x0) / FT.w, (vw.y1 - Wd.y0) / FT.h] });
+      L.sprite(FARM ? 'bg_mm_farm' : 'bg_mm_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / ww, (vw.y0 - Wd.y0) / wh, (vw.x1 - Wd.x0) / ww, (vw.y1 - Wd.y0) / wh] });
+      const FT = !FARM && fogTex(ST.loc); if (FT) L.sprite('fog_' + ST.loc, mx, my, { w: MW, h: MH, src: [(vw.x0 - Wd.x0) / FT.w, (vw.y0 - Wd.y0) / FT.h, (vw.x1 - Wd.x0) / FT.w, (vw.y1 - Wd.y0) / FT.h] });
       if (k < 1.5) { const x0 = Math.max(mx, px(ST.cam[0])), x1 = Math.min(mx + MW, px(ST.cam[0] + W)), y0 = Math.max(my, py(ST.cam[1])), y1 = Math.min(my + MH, py(ST.cam[1] + H)), C = [1, 1, 1];   /* the screen: a frame inside the map */
         if (x1 > x0 && y1 > y0) { L.rrect(x0, y0, x1 - x0, 2, 0, C, C, 0.5); L.rrect(x0, y1 - 2, x1 - x0, 2, 0, C, C, 0.5); L.rrect(x0, y0, 2, y1 - y0, 0, C, C, 0.5); L.rrect(x1 - 2, y0, 2, y1 - y0, 0, C, C, 0.5); } }
-      const NFm = SIM.nightF ? SIM.nightF(ST, GT) : 0;
+      const NFm = FARM ? 0 : SIM.nightF ? SIM.nightF(ST, GT) : 0;
+      if (FARM) { if (ST.clearT >= 0) for (const p of V.PLOTS) if (!(ST.built && ST.built[p.id]) && inV(p.x, p.y))   /* plots still to build; the built ones are in the picture */
+          L.rrect(px(p.x) - 9 * k, py(p.y) - 7 * k, 18 * k, 14 * k, 3 * k, [0.55, 0.45, 0.3], [0.45, 0.35, 0.22], 0.6);
+        if (V.FENCE && ST.fence) for (const f of V.FENCE) { const sec = ST.fence[f.i]; if (!sec || sec.hp > 0 || !inV(f.a[0], f.a[1]) || !inV(f.b[0], f.b[1])) continue;   /* broken fence: red */
+          const x0 = px(f.a[0]), y0 = py(f.a[1]), x1 = px(f.b[0]), y1 = py(f.b[1]), ln = Math.hypot(x1 - x0, y1 - y0);
+          L.solid((x0 + x1) / 2 - ln / 2, (y0 + y1) / 2 - 1.5 * k, ln, 3 * k, [0.85, 0.3, 0.2], Math.atan2(y1 - y0, x1 - x0), ln / 2, 1.5 * k, 1); }
+        if (ST.sgItem && ST.clearT >= 0 && inV(SIM.SG_SPOT[0], SIM.SG_SPOT[1])) { const pu = (6 + 2 * Math.sin(t * 5)) * k; L.glow(px(SIM.SG_SPOT[0]), py(SIM.SG_SPOT[1]), 16 * k, [1, 0.85, 0.3], 0.7, 3);
+          L.sprite('gem', px(SIM.SG_SPOT[0]) - pu, py(SIM.SG_SPOT[1]) - pu, { w: 2 * pu, h: 2 * pu }); }
+        for (const n of ST.npc) dot(n.x, n.y, 4.5, [0.55, 0.85, 1], [0.3, 0.6, 0.95]); }
       for (const z of ST.z) if (z.deadT < 0 && z.m !== 'under' && seen(z.x, z.y) && (NFm < 0.5 || (ZVIS.get(z) || 0) > 0.3)) dot(z.x, z.y, 3.5, [1, 0.3, 0.25], [0.8, 0.12, 0.1]);   /* at night: only the ones you can see */
       for (const l of ST.loot) if (l.got < 0 && seen(l.x1, l.y1)) dot(l.x1, l.y1, 2.5, [1, 0.85, 0.3], [1, 0.7, 0.2]);
       if (V.CONT && ST.cont) V.CONT.forEach(([type, x, y], i) => { const c = ST.cont[i]; if (!c || c.brokeT >= 0 || !seen(x, y)) return;
@@ -1122,7 +1151,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       dot(ST.dog.x, ST.dog.y, 4, [0.95, 0.75, 0.4], [0.8, 0.55, 0.25]);
       if (inV(ST.x, ST.y)) { L.glow(px(ST.x), py(ST.y), 18 * k, [1, 1, 1], 0.6, 3); dot(ST.x, ST.y, 6, [1, 1, 1], [0.85, 0.9, 1]); } };
     const drawMap = (mx, my, MW, MH, k, vw) => {
-      if (!FARM && ASSETS['bg_mm_' + ST.loc] && SIM.fogSeen) return drawRaidMap(mx, my, MW, MH, k, vw || V.WORLD);
+      if (FARM ? FMB.ok : ASSETS['bg_mm_' + ST.loc] && SIM.fogSeen) return drawRaidMap(mx, my, MW, MH, k, vw || V.WORLD);
       const px = (x) => mx + (x - V.WORLD.x0) / (V.WORLD.x1 - V.WORLD.x0) * MW, py = (y) => my + (y - V.WORLD.y0) / (V.WORLD.y1 - V.WORLD.y0) * MH;
       const dot = (x, y, r, c0, c1) => L.rrect(px(x) - r * k, py(y) - r * k, 2 * r * k, 2 * r * k, r * k, c0, c1, 1);
       const sx2 = MW / (V.WORLD.x1 - V.WORLD.x0), sy2 = MH / (V.WORLD.y1 - V.WORLD.y0);
@@ -1479,7 +1508,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           else L.label('gr' + key, T('lv_short') + ' ' + it.lv, r.x, r.y + r.h / 2 - 32, { size: 24, al: 0.5, col: '#3a2418', out: '#fff4d8' }); };
         GR.SLOTS.forEach((sl) => { const r = U.worn[sl]; L.label('gsl' + sl, T('sl_' + sl), r.x - r.w / 2 - 14, r.y, { size: 26, al: 1, col: '#d8c8a8' });
           card(r, gear[sl], 'w' + sl);
-          if (!gear[sl]) { const SIL = { weapon: 'pistol', head: 'g_cap', body: 'g_hoodie', shoes: 'g_sneakers', amulet: 'g_dogtag' }, n = SIL[sl], A = ASSETS[n];   /* what goes here: a faint silhouette; the weapon slot shows the old pistol in hand */
+          if (!gear[sl]) { const SIL = { weapon: 'pistol', head: 'g_cap', body: 'g_hoodie', gloves: 'g_workgloves', pants: 'g_jeans', shoes: 'g_sneakers', amulet: 'g_dogtag' }, n = SIL[sl], A = ASSETS[n];   /* what goes here: a faint silhouette; the weapon slot shows the old pistol in hand */
             if (A) { const ih = r.h * 0.62, iw = Math.min(r.w * 0.34, ih * A.w / A.h), ih2 = iw * A.h / A.w, ix = r.x - r.w / 2 + 18 + iw / 2;
               L.sprite(n, ix - iw / 2, r.y - ih2 / 2, { w: iw, h: ih2, u: sl === 'weapon' ? {} : { alpha: 0.45, tint: [0.16, 0.12, 0.08, 0.85] } }); }
             L.label('gse' + sl, sl === 'weapon' ? T('gk_pistol') : T('empty'), r.x + 30, r.y, { size: 26, al: 0.5, a: sl === 'weapon' ? 0.95 : 0.55, col: sl === 'weapon' ? '#fff4d8' : '#d8c8a8' }); } });
@@ -1488,7 +1517,17 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         if (base) { L.label('gch', T('chest') + '  ' + (ST.stash || []).length + '/' + GR.STASH, U.stash[1].x + 80, U.stash[0].y - 90, { size: 28, al: 0.5, col: '#d8c8a8' }); U.stash.forEach((r, i) => card(r, (ST.stash || [])[i], 's' + i)); }
         else L.label('gbo', T('base_only'), U.stash[1].x + 80, U.stash[4].y, { size: 26, al: 0.5, a: 0.6 });
         { const D = U.detail; L.rrect(D.x - D.w / 2, D.y - D.h / 2, D.w, D.h, 26, [0.16, 0.12, 0.09], [0.12, 0.09, 0.07], 0.92);   // what it does, against what is worn now
-          if (!cur) L.label('gdt', T('tap_item'), D.x, D.y, { size: 26, al: 0.5, a: 0.6 });
+          const cnt = GR.setCount(gear), x0 = D.x - D.w / 2 + 30;
+          const tierTxt = (tr) => tr.pts ? Object.keys(tr.pts).map((k) => '+' + tr.pts[k] + ' ' + T('s_' + k)).join(', ') : T('fx_' + Object.keys(tr.fx)[0]);
+          const setBlock = (q, n, y, key, up) => {   /* a set: its name, pieces worn, and the three tiers (lit when on) — willy.md §13af */
+            L.label('gsn' + key, T('set_' + q.id) + '  ' + n + '/' + q.kinds.length, x0, y, { size: 26, al: 0, col: rgb(q.col), out: '#1a1008' });
+            if (up) L.label('gsu' + key, T('set_up'), D.x + D.w / 2 - 30, y, { size: 24, al: 1, col: '#8dff8a', out: '#1a1008' });
+            q.tiers.forEach((tr, j) => { const on = n >= tr.n; L.label('gst' + key + j, tr.n + ' · ' + tierTxt(tr), x0 + 10, y + 34 + j * 30, { size: 20, al: 0, col: on ? '#fff4d8' : '#8a7a62', a: on ? 1 : 0.8 }); }); };
+          if (!cur) { const worn = GR.SETS.filter((q) => cnt[q.id]);   /* nothing picked: the sets you wear */
+            L.label('gdh', T('sets_worn'), D.x, D.y - D.h / 2 + 50, { size: 30, al: 0.5, col: '#ffe27a' });
+            if (!worn.length) L.label('gdt', T('no_sets'), D.x, D.y - D.h / 2 + 110, { size: 24, al: 0.5, a: 0.6 });
+            worn.slice(0, 4).forEach((q, i) => setBlock(q, cnt[q.id], D.y - D.h / 2 + 110 + i * 140, 'w' + i, 0));
+            L.label('gdt2', T('tap_item'), D.x, D.y + D.h / 2 - 40, { size: 24, al: 0.5, a: 0.5 }); }
           else { const c = GR.RAR[cur.rar].col, ic = gIcon(cur), A = ASSETS[ic], ih = 130, iw = Math.min(260, ih * A.w / A.h), ih2 = iw * A.h / A.w, y0 = D.y - D.h / 2;
             L.glow(D.x, y0 + 100, 130, c, 0.35, 2.6); L.sprite(ic, D.x - iw / 2, y0 + 100 - ih2 / 2, { w: iw, h: ih2 });
             L.label('gdn', T('gk_' + cur.kind), D.x, y0 + 200, { size: 34, al: 0.5, col: rgb(c), out: '#1a1008' });
@@ -1497,6 +1536,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
             keys.forEach((k, j) => { const v = p[k] || 0, pc = k === 'dmg' || k === 'dur', y = y0 + 296 + j * 40, nm = T(k === 'dmg' ? 'st_dmg' : k === 'dur' ? 'st_dur' : 's_' + k);
               L.label('gdk' + j, nm, D.x - D.w / 2 + 30, y, { size: 24, al: 0, col: '#d8c8a8' }); L.label('gdv' + j, '+' + v + (pc ? ' %' : ''), D.x + 70, y, { size: 26, al: 0, col: '#fff4d8' });
               if (worn) { const d = v - (worn[k] || 0); if (d) L.label('gdd' + j, (d > 0 ? '▲' : '▼') + Math.abs(d), D.x + 160, y, { size: 24, al: 0, col: d > 0 ? '#8dff8a' : '#ff7a6a' }); } });
+            { const q = GR.setOf(cur.kind); if (q) {   /* its set: how many you wear, and whether wearing this reaches the next tier */
+              const old = sel.w !== 'worn' ? gear[cur.slot] : null, n2 = (cnt[q.id] || 0) + (sel.w !== 'worn' ? 1 - (old && GR.setOf(old.kind) === q ? 1 : 0) : 0);
+              const up = sel.w !== 'worn' && q.tiers.some((tr) => n2 >= tr.n && (cnt[q.id] || 0) < tr.n);
+              setBlock(q, cnt[q.id] || 0, y0 + 500, 'd', up); } }
             if (cur.slot === 'weapon' && cur.kind === 'rifle') L.label('gdw', '30 / ∞ · 7/s', D.x, y0 + D.h - 40, { size: 26, al: 0.5, a: 0.7 });
             if (sel.w === 'worn') L.label('gdx', T('worn_now'), D.x, y0 + D.h - 40, { size: 26, al: 0.5, col: '#ffe27a', a: 0.8 }); } }
         const gb = (b, label, on, warn) => { if (!on) { L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, [0.45, 0.4, 0.35], [0.35, 0.3, 0.26], 0.6); L.label('mb_' + b.id, label, b.x, b.y, { size: 34, al: 0.5, a: 0.5 }); } else rb(b, label, true, warn); };
