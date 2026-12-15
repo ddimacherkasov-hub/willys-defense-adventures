@@ -53,7 +53,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
   const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
-  S.programs = () => { L.init(W, H, { willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  S.programs = () => { L.init(W, H, { willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -230,6 +230,187 @@ void main(){
       willyTurns.set(actor, prev);
     }
     return prev.direction * (1 - sstep((t - prev.time) / .135));
+  }
+  // Willy v2. Atlas rectangles are in source pixels. Skeletal coordinates use an 820-unit figure.
+  // One sample per part. Round the overlapping seams at elbows and knees.
+  const WILLY_SKIN = `
+uniform sampler2D u_tex;
+uniform vec4 u_src, u_tint;
+uniform vec3 u_dye;
+uniform vec2 u_seam;
+uniform float u_blink;
+uniform float u_shade;
+void main() {
+  vec4 c = texture(u_tex, mix(u_src.xy,u_src.zw,v_uv));
+  if (u_blink > 0.) {
+    vec2 p = mix(u_src.xy,u_src.zw,v_uv)*vec2(1536.,1024.);
+    vec3 eye = p.x < 310. ? (p.x < 176. ? vec3(141,148,22) : vec3(212,148,21))
+      : p.x < 615. ? (p.x < 516. ? vec3(478,147,22) : vec3(539,146,14)) : vec3(830,147,16);
+    vec2 q = (p-eye.xy)/vec2(eye.z,24.);
+    float lid = 1.-smoothstep(.055,.16,abs(q.y-.24+.22*q.x*q.x));
+    float cover = u_blink*(1.-smoothstep(.9,1.18,dot(q,q)));
+    vec3 skin = textureLod(u_tex,vec2(p.x,eye.y+26.)/vec2(1536.,1024.),0.).rgb;
+    c.rgb = mix(c.rgb,mix(skin,vec3(.21,.085,.06),lid)*c.a,cover);
+  }
+  if (u_seam.x != 0.) {
+    float along = u_seam.x < 0. ? v_uv.y : 1.-v_uv.y;
+    vec2 q = vec2((v_uv.x-.5)*2.35, max(0.,1.-along*u_seam.y));
+    c *= 1.-smoothstep(.89,1.05,dot(q,q));
+  }
+  if (u_dye.r >= 0.) {
+    float value = max(c.r,max(c.g,c.b));
+    float chroma = value-min(c.r,min(c.g,c.b));
+    c.rgb = mix(c.rgb,value*u_dye,smoothstep(.025,.16,chroma));
+  }
+  c.rgb *= u_shade*mix(vec3(1.),u_tint.rgb,u_tint.a);
+  o = c;
+}`;
+  const classicWilly = typeof location !== 'undefined' && /[?&]willy=classic/.test(location.search);
+  const willyViews = [
+    // head centre, cap centre, torso centre, shoulder X, hip X, shoulder height, shoe pivot
+    [170,172,172,76,40,321,199],
+    [470,457,478,66,36,323,460],
+    [765,753,764,10,11,322,728],
+    [1073,1064,1071,66,36,320,1027],
+    [1375,1375,1375,76,40,321,1340]
+  ];
+  const willyShoes = [[143,256],[405,560],[678,861],[971,1139],[1277,1402]];
+  const willyBase = { head:'cap', body:'hoodie', pants:'jeans', shoes:'sneakers' };
+  // Replacement skins use the same attachment coordinates as the base atlas.
+  // A slot may replace its sheet independently, without duplicating the skeleton.
+  const willyWardrobe = Object.create(null);
+  S.willyWardrobe = willyWardrobe;
+  const willySkins = {
+    leather:[.36,.29,.28], leatherpants:[.32,.32,.38], bikergloves:[.26,.23,.25], hikers:[.59,.38,.27],
+    workvest:[1.15,.94,.33], workgloves:[.94,.62,.24], overalls:[.45,.66,.9], workboots:[.56,.37,.21],
+    kevlar:[.42,.48,.32], tactical:[.3,.36,.26], armypants:[.53,.6,.34], combat:[.24,.23,.22],
+    denimjacket:[.35,.57,.83], latex:[.75,.93,1], raincoat:[1.3,1.03,.28], khakis:[.97,.8,.51]
+  };
+  function drawWilly(key, gx, gy, Hpx, o) {
+    if (classicWilly) return L.inked(() => rig8(key,gx,gy,Hpx,o), { r:1.8, col:INK });
+    const sec = sector8(o.hd || [0,0],o.sec), view = V8[sec], i = ['s','se','e','ne','n'].indexOf(view);
+    const [hx,cx,tx,shoulder,hip,shY,shoeX] = willyViews[i], f = M8[sec], k = Hpx/820;
+    const world = M.of(M.t(gx,gy), M.r(o.fall || 0), M.s(f*k,k), M.t(0,-820));
+    const gear = o.gear || {}, t = o.t ?? RT, run = Math.min(1,(o.run || 0)*1.22), ph = o.p || 0;
+    const cycle = ph*2*Math.PI, breath = Math.sin(t*2.6 + seedOf(key))*(1-run)*(o.idle ?? 1);
+    const front = i === 0 || i === 4, near = i < 3 ? -1 : 1;
+    const sway = Math.sin(cycle)*run, turn = (o.turn || 0)*f, lean = o.lean || 0;
+    const root = [(-8*sway + 3*breath)*Math.abs(DP8[view]),491+run*(18+8*Math.cos(cycle*2-.65)) + 92*(o.crouch || 0)];
+    const spine = M.of(M.t(...root),M.r(.59*lean+.023*sway*DP8[view]+.022*turn),M.s(1,1+.012*breath),M.t(0,-491));
+    const neck = M.ap(spine,[turn*8,279+2*run*Math.sin(cycle*2-.9)]);
+    const skull = M.of(M.t(...neck),M.r(.44*lean+.019*breath+.014*sway),M.t(0,-279));
+    const pins = o.bones ? {} : null;
+    const trace = (name,p) => {
+      if (pins) pins[name]=M.ap(world,p);
+      if (L.TRACE) L.joint(o.id,name,M.ap(world,p));
+    };
+    trace('hip',root); trace('ground',[0,820]); trace('head',neck); trace('top',M.ap(skull,[0,5]));
+    const paint = (atlas,slot,x,y,w,h,m,far=false,seam=0) => {
+      const kind = gear[slot]?.kind, custom = kind && kind !== willyBase[slot];
+      const sheet = willyWardrobe[kind]?.[atlas];
+      const col = !sheet && custom && (willySkins[kind] || SIM.GEAR?.setOf?.(kind)?.col || [.57,.67,.78]);
+      const shade = far ? .79 : 1;
+      const F = M.of(world,m,M.s(w,h));
+      G.draw(L.P.willySkin, { u_tex:G.tex(sheet || atlas), u_src:[x/1536,y/1024,(x+w)/1536,(y+h)/1024],
+        u_blink:slot===null && i<3 && o.idle!==0 ? 1-sstep((Math.abs((t+1)%4.37-3)-.023)/.057) : 0,
+        u_tint:o.u.tint, u_dye:col || [-1,0,0], u_shade:shade, u_seam:[seam,slot==='pants'?3.65:3.25] },
+        [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
+    };
+    const body = () => {
+      const layer = (slot,x,y,w,h,dx,dy,sx=1,sy=sx,parent=spine) =>
+        paint('willy_upper',slot,x,y,w,h,M.of(parent,M.t(dx,dy),M.s(sx,sy)));
+      const pack = () => {
+        const [x,w,dx,scale] = [[65,212,-74,.70],[355,244,-126,.94],[671,198,-160,1],[943,239,-134,.99],[1278,197,-99,1]][i];
+        layer('pack',x,777,w,225,dx,292+3*run*Math.sin(cycle*2-1),scale,.92);
+      };
+      if (i===1 || i===2) pack();
+      layer('body',tx-105,484,210,266,-105,239);
+      if(i===1) layer('pack',66,780,72,186,-77,292,.78,.88);
+      if(i===2) layer('pack',66,780,72,186,-42,292,.82,.88);
+      if (i!==1 && i!==2) pack();
+      layer(null,hx-120,5,240,254,-120,32,1,1,skull);
+      if (o.cap !== false) layer('head',cx-137,276,274,202,[-147,-166,-171,-158,-147][i],-5,1.07,1.03,skull);
+    };
+    // Map both authoring pins exactly to the two endpoints of each bone.
+    const bind = (a,b,x,y,X,Y,width=1) => {
+      const dx=b[0]-a[0], dy=b[1]-a[1], angle=Math.atan2(-dx,dy);
+      return M.of(M.t(...a),M.r(angle),M.s(width,Math.hypot(dx,dy)/Math.hypot(X-x,Y-y)),M.r(Math.atan2(X-x,Y-y)),M.t(-x,-y));
+    };
+    const mv=o.mv || [0,0], speed=Math.hypot(...mv) || 1, stride=(o.cyc || 62)*.5/k*sstep(run*2.6);
+    const gait = side => {
+      const u=(ph+(side>0?.5:0))%1, v=Math.max(0,2*u-1);
+      return [u<.5 ? .5-2*u : sstep(v)-.5, Math.sin(Math.PI*v)*run];
+    };
+    const leg = side => {
+      const [advance,lift]=gait(side), z=front?0:side*near, id=side<0?'L':'R';
+      const a=[root[0]+(hip-(front?5:0))*side,root[1]+z*4], dx=advance*stride*mv[0]*f/speed;
+      const b=[side*(hip+(i===2?14:10)*(1-run))+dx,[728,731,732,731,731][i]+z*7+advance*stride*mv[1]/speed*.82-lift*39];
+      const vx=b[0]-a[0],vy=b[1]-a[1],d=Math.hypot(vx,vy)||1;
+      const bend=Math.sqrt(Math.max(0,119*119-d*d*.25))*SW8[view]*(.55+.45*lift);
+      const knee=[a[0]+vx*.5+bend*vy/d,a[1]+vy*.5-bend*vx/d];
+      const far=z<0, [left,right]=willyShoes[i];
+      const footAngle=lift*(.12-.63*advance)*SW8[view];
+      const foot=M.of(M.t(...b),M.r(footAngle),M.s(.93,.99));
+      paint('willy_limbs','shoes',left,711,right-left,127,M.mul(foot,M.t(left-shoeX,-24)),far);
+      const x=front?199:766;
+      paint('willy_limbs','pants',x-52,561,104,147,bind(knee,b,52,34,48,125,.94),far,-1);
+      paint('willy_limbs','pants',x-52,484,104,145,bind(a,knee,52,13,52,111,.94),far,1);
+      trace('hip'+id,a); trace('knee'+id,knee); trace('ankle'+id,b); trace('toe'+id,M.ap(foot,[[0,72,104,75,0][i],i>2?40:64]));
+    };
+    const held = GUN8[view]==='L'?-1:1, aiming=o.aim!=null, weight=aiming?(o.aimW??1):0;
+    const behind=aiming && Math.sin(o.aim)*weight<-.5;
+    const arm = side => {
+      const active=side===held, far=!front && side!==near, id=side<0?'L':'R';
+      const a=M.ap(spine,[side*(shoulder+(front?10:0))+turn*9,shY+(far?-7:2)]);
+      const [swing]=gait(-side);
+      let angle=lean-side*(front?.21:.13)-swing*.94*run*SW8[view]+breath*.022;
+      let reach=1-.13*run*Math.abs(swing*DP8[view]), curl=-SW8[view]*(.18+.25*run);
+      if(active && aiming){
+        const x=Math.cos(o.aim)*f,y=Math.sin(o.aim)*(o.gun==='bat'?1:.5);
+        const da=Math.atan2(-x,y)-angle-(o.kick||0)*.25;
+        angle+=Math.atan2(Math.sin(da),Math.cos(da))*weight;
+        reach+=(Math.hypot(x,y)-reach)*weight; curl*=1-weight;
+      } else if(active) angle+=o.arm||0;
+      const along=(p,r,len)=>[p[0]-Math.sin(r)*len,p[1]+Math.cos(r)*len];
+      const elbow=along(a,angle-curl*.45,88*reach), handAngle=angle+curl*.55;
+      const wrist=along(elbow,handAngle,94*reach), palm=along(wrist,handAngle,33);
+      const flip=front ? -side : (far?-1:1);
+      paint('willy_limbs','body',162,263,82,100,bind(a,elbow,44,32,40,79,flip*1.06),far,1);
+      paint('willy_limbs','body',162,319,82,88,bind(elbow,wrist,40,23,39,85,flip*1.06),far,-1);
+      const handX=[201,468,769,1073,1338][i];
+      const hand=M.of(M.t(...wrist),M.r(handAngle),M.s(flip,1),M.t(-41,-6));
+      paint('willy_limbs','gloves',handX-41,402,82,76,hand,far);
+      if(active && o.gun && ASSETS[o.gun]){
+        const asset=ASSETS[o.gun], bat=o.gun==='bat', long=bat || o.gun!=='pistol';
+        const w=820*(bat?.42:o.gun==='g_rifle'?.46:o.gun==='g_crossbow'?.42:o.gun==='g_flamer'?.44:long?.4:.2);
+        const h=w*asset.h/asset.w;
+        L.sprite(o.gun,0,0,{m:M.of(world,M.t(...palm),M.r(Math.PI/2+handAngle),M.s(reach,1)),w,h,
+          pivot:bat?[w*.1,h*.5]:long?[w*.36,h*.62]:[w*.28,h*.62],u:o.u});
+        trace('grip',palm);
+      }
+      trace('sh'+id,a); trace('elbow'+id,elbow); trace('wrist'+id,wrist); trace('hand'+id,palm);
+    };
+    const last=front?(mv[1]*gait(-1)[0]>0?-1:1):near;
+    leg(-last); leg(last);
+    const hidden = side => (side===held && aiming && weight>.5) ? behind : (!front && side!==near);
+    for(const side of [-1,1]) if(hidden(side)) arm(side);
+    body();
+    for(const side of [-1,1]) if(!hidden(side)) arm(side);
+    if (pins) {
+      const link = (a,b) => {
+        const [x,y]=pins[a], [u,v]=pins[b], len=Math.hypot(u-x,v-y);
+        const dx=(u-x)/len,dy=(v-y)/len;
+        G.draw(L.P.solid,{u_col:[.12,.95,1],u_a:.93},[u-x,v-y,0,-dy*3,dx*3,0,x+dy*1.5,y-dx*1.5,1]);
+      };
+      link('hip','head'); link('head','top');
+      for(const id of ['L','R']){
+        link('head','sh'+id); link('sh'+id,'elbow'+id); link('elbow'+id,'wrist'+id); link('wrist'+id,'hand'+id);
+        link('hip','hip'+id); link('hip'+id,'knee'+id); link('knee'+id,'ankle'+id); link('ankle'+id,'toe'+id);
+      }
+      for(const [name,[x,y]] of Object.entries(pins)) if(name!=='ground' && name!=='grip'){
+        L.rrect(x-5,y-5,10,10,5,[.02,.12,.18,1]); L.rrect(x-3,y-3,6,6,3,[1,.87,.28,1]);
+      }
+    }
   }
   function rig8(key, gx, gy, Hpx, o) {
     const RG = window.RIG8, sec = sector8(o.hd || [0, 0], o.sec), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
@@ -438,8 +619,8 @@ void main(){
     rows.forEach((row, j) => DIRS.forEach(([dx, dy], i) => { const x = cw * (i + 0.7), y = rh * (j + 1) + 10, wk = row.startsWith('walk');
       const ph = (o.ph !== undefined ? o.ph : t * 200 / 62) + (row === 'walk2' ? 0.25 : 0), ra = row === 'aim' ? Math.atan2(dy, dx) : null;
       L.shadow(x + 5, y + 1, 44, 14, 0.6);
-      L.inked(() => rig8('lab' + i + row, x, y, hp, { p: wk ? ph : 0, run: wk ? 0.77 : 0, cyc: 62, mv: wk ? [dx * 200, dy * 200] : [0, 0], hd: [dx, dy], aim: ra, aimW: 1,
-        idle: 1, gun: o.gun || 'pistol', u: { tint: [1, 1, 1, 0] }, id: 'lab' }), { r: 1.8, col: INK }); }));
+      drawWilly('lab' + i + row, x, y, hp, { p: wk ? ph : 0, run: wk ? 0.77 : 0, cyc: 62, mv: wk ? [dx * 200, dy * 200] : [0, 0], hd: [dx, dy], aim: ra, aimW: 1,
+        idle: 1, gear:o.gear, bones:o.bones, cap:o.cap, gun: o.gun ?? 'pistol', u: { tint: [1, 1, 1, 0] }, id: 'lab' }); }));
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.5 }); };
   /* the farm's map picture (willy.md §13ad): the farm changes (buildings, levels, the editor, the home's turn), so the game renders it itself,
      like tools/minimap_bake.mjs does for the raids — the world only, by day, no actors, one screen tile a frame into bg_mm_farm (1/4 scale);
@@ -993,7 +1174,7 @@ void main(){
         ho.hd = hA !== null && hA !== undefined ? [Math.cos(hA), Math.sin(hA)] : [0, 0]; ho.sec = ST.look8;
         ho.turn = willyTurn(ST, sector8(ho.hd, ho.sec), GT);
         ho.sq = 1 - .055 * Math.abs(ho.turn);
-        L.inked(() => rig8('hero', hx, hy, 150, ho), { r: 1.8, col: INK }); S.heroAt = [hx, hy]; }
+        ho.gear = ST.gear; drawWilly('hero', hx, hy, 150, ho); S.heroAt = [hx, hy]; }
       else L.inked(() => rig('willy_anchor', hx, hy, 142, fx, ho), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13ya)
