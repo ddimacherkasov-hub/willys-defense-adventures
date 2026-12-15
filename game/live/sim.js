@@ -34,8 +34,8 @@
   // FIRE button (screen space, bottom right; willy.md §4): hold = auto-aimed shots at the nearest zombie
   const FIRE_BTN = { x: VIEW.W - 220, y: VIEW.H - 210, r: 120, hit: 190 };
   // small buttons around FIRE (willy.md §4 HUD): reload (with the ammo count), medkit and food quick slots
-  const BTN = { reload: { x: VIEW.W - 505, y: VIEW.H - 125, r: 74, hit: 96 }, band: { x: VIEW.W - 605, y: VIEW.H - 600, r: 62, hit: 80 }, med: { x: VIEW.W - 420, y: VIEW.H - 560, r: 70, hit: 92 },
-    food: { x: VIEW.W - 235, y: VIEW.H - 500, r: 70, hit: 92 }, swap: { x: VIEW.W - 470, y: VIEW.H - 345, r: 70, hit: 92 },
+  const supply = i => ({ x: VIEW.W / 2 + i * 150, y: VIEW.H - 110, r: 56, hit: 74 });
+  const BTN = { reload: { x: VIEW.W - 505, y: VIEW.H - 125, r: 74, hit: 96 }, band: supply(-1), med: supply(0), food: supply(1), swap: { x: VIEW.W - 470, y: VIEW.H - 345, r: 70, hit: 92 },
     act1: { x: VIEW.W / 2 + 60, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act2: { x: VIEW.W / 2 + 250, y: VIEW.H / 2 + 60, r: 76, hit: 88 }, act3: { x: VIEW.W / 2 + 155, y: VIEW.H / 2 - 130, r: 66, hit: 78 },
     throw: { x: VIEW.W - 660, y: VIEW.H - 300, r: 66, hit: 86 }, tnext: { x: VIEW.W - 772, y: VIEW.H - 412, r: 44, hit: 62 } };   // THROW and the next-kind arrow (willy.md §13y)   // context buttons: MAP / BUILD / SHELLS / REPAIR
   const onBtn = (b, x, y) => Math.hypot(x - b.x, y - b.y) < b.hit;
@@ -795,7 +795,7 @@
     .map((b) => Object.assign(b, { vis: b.y - 40 >= HERO_VIEW.y0 - 1 && b.y + 40 <= HERO_VIEW.y1 + 1 }));
   const HERO_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H - 90, w: 360, h: 86 };
   /* the backpack (willy.md §13p): a button under the coins → a window with the slots; tap a slot, DROP throws that stack down */
-  const BAG_BTN = { x: VIEW.W - 150, y: 380, r: 58, hit: 76 };
+  const BAG_BTN = { x: VIEW.W - 384, y: 328, r: 48, hit: 65 };
   const BAG_SLOT = (i, n = 6) => { const c = Math.ceil(n / 2), sp = c <= 3 ? 250 : 230;   // two rows: 3, 4 or 5 columns
     return { i, x: VIEW.W / 2 - sp * (c - 1) / 2 + (i % c) * sp, y: VIEW.H / 2 - 170 + Math.floor(i / c) * 210, w: sp - 40, h: 180 }; };
   /* build menu (willy.md §13p): a BUILD button opens a list; pick a building, move its ghost with the stick, PLACE where it fits */
@@ -853,14 +853,9 @@
     const near = (b) => Math.hypot(x - b.x, y - b.y) < b.hit; if ((S.loc === 'farm' && near(BUILD_BTN)) || (S.dev && near(EDIT_BTN)) || near(LV_BTN)) return true;
     return Math.abs(x - QUEST_PANEL.x) < QUEST_PANEL.w / 2 && Math.abs(y - QUEST_PANEL.y) < QUEST_PANEL.h / 2; };
   /* ---- equipment (willy.md §13w): worn slots, a pocket of 3, a chest of 12 at the base ---- */
-  const GEAR_BTN = { x: VIEW.W - 285, y: 380, r: 52, hit: 70 };
-  // Keep raid hit targets and drawing positions together. The farm retains its original layout.
-  const farmHud = { ...BTN, bag: BAG_BTN, gear: GEAR_BTN };
-  const supply = i => ({ x: VIEW.W / 2 + i * 150, y: VIEW.H - 110, r: 56, hit: 74 });
-  const raidHud = { ...BTN, band: supply(-1), med: supply(0), food: supply(1),
-    bag: { x: VIEW.W - 384, y: 324, r: 48, hit: 65 },
-    gear: { x: VIEW.W - 526, y: 324, r: 48, hit: 65 } };
-  const controlsFor = S => !S.loc || S.loc === 'farm' ? farmHud : raidHud;
+  const GEAR_BTN = { x: VIEW.W - 526, y: 328, r: 48, hit: 65 };
+  const hud = { ...BTN, bag: BAG_BTN, gear: GEAR_BTN };
+  const controlsFor = () => hud;
   const GEAR_UI = (() => { const W2 = VIEW.W / 2, worn = {}, pocket = [], stash = [];
     (GEAR ? GEAR.SLOTS : []).forEach((sl, i) => { worn[sl] = { w: 'worn', s: sl, x: W2 - 560, y: 200 + i * 104, w: 300, h: 92 }; });   // x: room on the left for the slot names on 4:3 screens
     for (let j = 0; j < 3; j++) pocket.push({ w: 'pocket', i: j, x: W2 - 200 + j * 190, y: 290, w: 170, h: 150 });

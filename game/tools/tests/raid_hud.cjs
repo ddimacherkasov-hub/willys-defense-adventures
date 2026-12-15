@@ -16,7 +16,7 @@ if (!process.argv[2]) {
   assert.equal(sim.VIEW.W, 2 * Math.round(540 * global.WDA_AR));
   assert.equal(sim.controlsFor({loc:'farm'}).med, sim.BTN.med);
   for (const [id,v] of Object.entries(sim.LOCS)) {
-    if (id === 'farm') continue;
+    assert.equal(sim.controlsFor({loc:id}), sim.controlsFor({loc:'farm'}));
     const b = sim.controlsFor({loc:id}), map = sim.miniRect(v);
     for (const name of ['band','med','food','gear','bag']) {
       const t = b[name], s = sim.create(id);
@@ -31,7 +31,7 @@ if (!process.argv[2]) {
       if (name === 'gear' || name === 'bag') assert.equal(s.menu,name);
       else assert.equal(s[name],2);
     }
-    for (const old of [sim.BTN.band,sim.BTN.food,sim.BTN.med]) {
+    for (const old of [{x:sim.VIEW.W-605,y:480},{x:sim.VIEW.W-235,y:580},{x:sim.VIEW.W-420,y:520}]) {
       const s = sim.create(id);
       s.hp = 50;
       s.med = s.band = s.food = 3;
@@ -39,5 +39,5 @@ if (!process.argv[2]) {
       assert.deepEqual([s.med,s.band,s.food],[3,3,3]);
     }
   }
-  console.log('PASS raid controls at width ' + sim.VIEW.W);
+  console.log('PASS shared controls at width ' + sim.VIEW.W);
 }

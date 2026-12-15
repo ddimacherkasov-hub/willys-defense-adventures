@@ -1137,9 +1137,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       for (const e of mb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.2 - a) * 2), bad = e.hungry > 0;
         L.label('mealb', bad ? T('meal_hungry', { n: e.hungry }) : T('meal_ok', { f: e.ate, w: e.drank }), W / 2, H / 2 - 210, { size: bad ? 56 : 48, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#fff0b0' });
         if (bad) L.label('mealb2', e.sad ? T('meal_sad', { n: e.sad }) : T('meal_tip'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffd0c0' }); } }
-    /* Raid boss status goes below the objectives, leaving the bottom strip for supplies. */
+    /* Boss status goes below the objectives, leaving the bottom strip for supplies. */
     { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
-      if (bz) { const bw = FARM ? 600 : 482, bx = FARM ? W / 2 - bw / 2 : 238, by = FARM ? H - 120 : 298, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
+      if (bz) { const bw = 482, bx = 238, by = 298, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
         L.rrect(bx - 14, by - 26, bw + 28, 104, 20, [0.1, 0.07, 0.06], [0.1, 0.07, 0.06], 0.72);
         L.label('bossnm', nm, bx + bw / 2, by + 6, { size: 30, al: 0.5, col: '#ffb09a' });
         L.rrect(bx, by + 32, bw, 30, 12, [0.25, 0.08, 0.07], [0.25, 0.08, 0.07], 0.9); L.rrect(bx + 4, by + 36, (bw - 8) * f, 22, 9, hit ? [1, 0.9, 0.85] : [0.95, 0.25, 0.2], hit ? [1, 0.7, 0.6] : [0.7, 0.1, 0.08], 1); }
@@ -1243,15 +1243,12 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       /* pause button left of the minimap */
       { const b = SIM.PAUSE_BTN; L.shadow(b.x, b.y + 5, b.r, b.r, 0.3); L.rrect(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r, b.r, [0.22, 0.15, 0.1], [0.1, 0.07, 0.05], 0.75);
         L.ring(b.x, b.y, b.r, b.r, [1, 1, 1], 0.5, 0.08); L.rrect(b.x - 15, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); L.rrect(b.x + 5, b.y - 17, 10, 34, 3, [1, 0.96, 0.85], [1, 0.96, 0.85], 1); }
-      const coins = '×' + (ST.bank + ST.coins), cw = coins.length * 56 * 0.62;   /* right-aligned to the safe edge, the coin rides left of the number */
-      if (FARM) {
-        L.text(coins, W - SAFE, my + MH + 48, 56, 1); L.sprite('coin', W - SAFE - cw - 76, my + MH + 14, { w: 66, h: 66 });
-      } else {
+      { const coins = String(ST.bank + ST.coins);
         const y = B.bag.y;
         L.rrect(W - 596, y - 46, 500, 92, 32, [0.23,0.16,0.10], [0.08,0.05,0.04], 0.68);
         for (const dx of [455,312]) L.rrect(W - dx, y - 25, 2, 50, 1, [1,0.84,0.53], undefined, 0.4);
         L.sprite('coin', W - 299, y - 24, { w: 48, h: 48 });
-        L.text(coins.slice(1), W - SAFE, y, Math.min(38, 206 / Math.max(1, coins.length - 1)), 1);
+        L.text(coins, W - SAFE, y, Math.min(38, 206 / Math.max(1, coins.length)), 1);
       } }
     if (ST.hp <= 0) L.label('down', T('down'), W / 2, H / 2 - 120, { size: 64, al: 0.5 });
     { const e = ST.ev.find((q) => q.k === 'found'); const a = e ? GT - e.t : 9;
@@ -1307,49 +1304,40 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         L.label('thr', T('throw'), b.x, b.y + 44, { size: 28, al: 0.5, a: 0.95 });
         if (ks.filter((q) => (th[q] || 0) > 0).length > 1) { const n2 = B.tnext; btn(n2, true);
           L.label('tnx', '›', n2.x + 2, n2.y - 5, { size: 64, al: 0.5, col: '#fff4d8' }); } } }
-    const slot = (b, tex, n, key) => { btn(b, n > 0); L.sprite(tex, 0, 0, { m: M.of(M.t(b.x, b.y - 4)), w: 90, h: 90 * ASSETS[tex].h / ASSETS[tex].w, pivot: [45, 45 * ASSETS[tex].h / ASSETS[tex].w], u: { alpha: n > 0 ? 1 : 0.4 } });
-      L.rrect(b.x + 24, b.y + 26, 56, 44, 16, [0.95, 0.85, 0.6], [0.7, 0.5, 0.3], 1); L.text(String(n), b.x + 52, b.y + 48, 38, 0.5); };
     G.control = null;
-    if (FARM) {
-      slot(B.med, 'medkit', ST.med); slot(B.food, 'food', ST.food); slot(B.band, 'bandage', ST.band || 0);
-    } else {
-      const raidSlot = (b, icon, count, urgent) => {
+    if (!ST.place) {
+      const quickSlot = (b, icon, count, urgent) => {
         control(b, urgent);
         const a = ASSETS[icon], k = 72 / Math.max(a.w, a.h);
         L.rrect(b.x - 65, b.y - 52, 130, 104, 30, urgent ? [0.65,0.17,0.12] : [0.23,0.16,0.10], [0.08,0.05,0.04], count ? 0.82 : 0.45);
         L.sprite(icon, b.x - 19 - a.w*k/2, b.y - a.h*k/2, { w:a.w*k, h:a.h*k, u:{alpha:count ? 1 : 0.38} });
         L.text(String(count), b.x + 36, b.y, count > 99 ? 25 : 36, 0.5);
       };
-      raidSlot(B.band, 'bandage', ST.band || 0, ST.bleed > GT);
-      raidSlot(B.med, 'medkit', ST.med, ST.hp < SIM.maxHP(ST) * 0.45);
-      raidSlot(B.food, 'food', ST.food, false);
+      quickSlot(B.band, 'bandage', ST.band || 0, ST.bleed > GT);
+      quickSlot(B.med, 'medkit', ST.med, ST.hp < SIM.maxHP(ST) * 0.45);
+      quickSlot(B.food, 'food', ST.food, false);
     }
     G.control = null;
     combatHud = false;
     if (ST.bleed > GT) { const pu = 0.6 + 0.4 * Math.sin(GT * 7);   /* bleeding (willy.md §13v): a red drop by the health bar, the bandage button glows */
-      L.glow(B.band.x, B.band.y, 110, [1, 0.2, 0.15], 0.35 * pu, 2.2); L.rrect(552, 36, 26, 36, 13, [0.9, 0.12, 0.1], [0.55, 0.05, 0.05], 0.95); L.rrect(558, 32, 14, 14, 7, [0.9, 0.12, 0.1], [0.9, 0.12, 0.1], 0.95);
+      if (!ST.place) L.glow(B.band.x, B.band.y, 110, [1, 0.2, 0.15], 0.35 * pu, 2.2);
+      L.rrect(552, 36, 26, 36, 13, [0.9, 0.12, 0.1], [0.55, 0.05, 0.05], 0.95); L.rrect(558, 32, 14, 14, 7, [0.9, 0.12, 0.1], [0.9, 0.12, 0.1], 0.95);
       L.label('bleed', T('bleeding'), 588, 56, { size: 24, al: 0, a: 0.6 + 0.4 * pu, col: '#ff8a7a' }); }
-    /* the backpack button under the coins: used slots / all slots; bumps when something lands in it (willy.md §13p) */
-    if (!FARM) {
+    // Shared inventory strip below the minimap.
+    {
       const capacity = (b, icon, n, cap) => {
-        const a = ASSETS[icon], k = 62 / Math.max(a.w, a.h);
+        const a = ASSETS[icon], gear = b === B.gear;
+        const got = ST.ev.some(e => e.k === 'collect' && GT - e.t < 0.6 && (gear ? e.gear : SIM.MATS.includes(e.item)));
+        const k = (got ? 69 : 62) / Math.max(a.w, a.h);
+        if (gear) {
+          const best = (ST.pocket || []).reduce((m, it) => Math.max(m, it.rar), -1);
+          if (best >= 2) L.glow(b.x - 30, b.y, 44, SIM.GEAR.RAR[best].col, 0.45, 2);
+        }
         L.sprite(icon, b.x - 30 - a.w*k/2, b.y - a.h*k/2, { w:a.w*k, h:a.h*k });
         L.label('capacity_' + icon, n + '/' + cap, b.x + 27, b.y, { size: 29, al: 0.5, col:n >= cap ? '#ff9675' : '#fff2ce' });
       };
       capacity(B.bag, 'backpack', SIM.bagSlots(ST), SIM.bagCap(ST).slots);
       if (SIM.GEAR) capacity(B.gear, 'g_armyhelm', (ST.pocket || []).length, SIM.GEAR.POCKET);
-    } else {
-    { const b = B.bag, used = SIM.bagSlots(ST), BC = SIM.bagCap(ST), full = used >= BC.slots, got = ST.ev.filter((e) => e.k === 'collect' && e.item && SIM.MATS.includes(e.item) && GT - e.t > 0.35 && GT - e.t < 0.6).length,
-        A = ASSETS.backpack, ih = 92 * (got ? 1.12 : 1), iw = ih * A.w / A.h;
-      btn(b, true, full ? [1, 0.4, 0.25] : null); L.sprite('backpack', b.x - iw / 2, b.y - 8 - ih / 2, { w: iw, h: ih });
-      L.rrect(b.x - 40, b.y + 30, 80, 34, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
-      L.label('bagn', used + '/' + BC.slots, b.x, b.y + 47, { size: 26, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
-    if (SIM.GEAR && !ST.menu && !ST.mapOpen) { const b = SIM.controlsFor(ST).gear, n = (ST.pocket || []).length, full = n >= SIM.GEAR.POCKET, A = ASSETS.g_armyhelm;   /* the equipment button (willy.md §13w) */
-      const got = ST.ev.some((e) => e.k === 'collect' && e.gear && GT - e.t < 0.6), best = (ST.pocket || []).reduce((m, it) => Math.max(m, it.rar), -1);
-      btn(b, true, full ? [1, 0.4, 0.25] : best >= 2 ? SIM.GEAR.RAR[best].col : null);
-      if (A) { const ih = 74 * (got ? 1.15 : 1), iw = ih * A.w / A.h; L.sprite('g_armyhelm', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); }
-      L.rrect(b.x - 36, b.y + 26, 72, 32, 14, full ? [1, 0.55, 0.4] : [0.95, 0.85, 0.6], full ? [0.75, 0.3, 0.2] : [0.7, 0.5, 0.3], 1);
-      L.label('gearn', n + '/' + SIM.GEAR.POCKET, b.x, b.y + 42, { size: 28, al: 0.5, col: '#3a2418', out: '#fff4d8' }); }
     }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
     if (SIM.editOn && SIM.editOn(ST)) { const b = SIM.EDIT_BTN; btn(b, true, [0.6, 0.85, 1]); L.label('ed_btn', 'EDIT', b.x, b.y, { size: 26, al: 0.5 }); }
