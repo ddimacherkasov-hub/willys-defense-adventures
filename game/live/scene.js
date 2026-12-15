@@ -579,19 +579,29 @@ void main() {
     const inspect=1-work, lift=inspect*62+4*twist;
     L.shadow(x,y,54*zoom,15*zoom,.55);
     if (!bench) L.shadow(x+54*zoom,y,48*zoom,15*zoom,.48);
-    part([1028,707,1528,984],392,bench?331:365,1100,785,.16+.052*twist,.65);
+    part([1028,707,1528,984],363,bench?327:374,1100,785,.155+.022*twist,.64);
     part([5,173,584,1014],0,0,0,0);
     part([597,7,1001,510],265,214,767,340,.14*work+.019*twist+.018*Math.sin(t*2.4),.79);
     if (!bench) part([585,550,1033,970],405,558,585,558,0,1.09);
-    const radioX=bench?548:545, radioY=bench?549:596;
+    const radioX=bench?523:509, radioY=bench?549:596;
     part([1088,459,1528,698],radioX,radioY,1226,683,.012*twist,.63);
     const toolX=radioX+5-inspect*12, toolY=radioY-129-lift*.66;
-    // Pin the tool tip to the panel, rotate the wrist around it and keep the elbow on the sleeve.
-    const vx=.18+.12*twist+.07*inspect, vy=.89;
-    const forearm=[(toolX-152-vx*152)/269,(toolY-466-vy*152)/269,vx,vy,0,0];
-    L.sprite('mac_desk',0,0,{src:[1040/1536,20/1024,1480/1536,328/1024],w:440,h:308,
-      m:M.of(world,M.t(toolX,toolY),forearm),pivot:[369,367]});
-    part([1390,325,1427,450],toolX,toolY,1409,440,-Math.atan2(vx,vy),1,62*Math.hypot(vx,vy)/115);
+    // The wrist turns around the tip, which stays on the radio while working.
+    const angle=-.29+.085*twist-.14*inspect;
+    const hand=M.of(M.t(toolX,toolY),M.r(angle),M.s(.32,.32),M.t(-1597,-638));
+    const [wx,wy]=M.ap(hand,[1350,286]);
+    // The elbow stays below the cuff. Only the projected length changes with depth.
+    const ex=159+9*twist+12*inspect, ey=554+4*twist-22*inspect-(bench?15:0);
+    const cuff=[107,439], upper=Math.atan2(ey-cuff[1],ex-cuff[0]);
+    L.sprite('mac_hand',0,0,{src:[190/1983,190/793,866/1983,550/793],w:676,h:360,
+      m:M.of(world,M.t(...cuff),M.r(upper),M.s(.29,.362)),pivot:[182,182],u:{grade:[1,.91,0,1]}});
+    const arm=M.of(M.t(ex,ey),M.r(Math.atan2(wy-ey,wx-ex)),M.s(Math.hypot(wx-ex,wy-ey)/567,.406));
+    L.sprite('mac_hand',0,0,{src:[190/1983,190/793,985/1983,550/793],w:795,h:360,
+      m:M.mul(world,arm),pivot:[182,182],u:{fade:[0,.11]}});
+    L.sprite('mac_hand',0,0,{src:[1250/1983,0,1760/1983,526/793],w:510,h:526,
+      m:M.of(world,hand,M.t(1250,0)),u:{fade:[.19,0]}});
+    L.sprite('mac_hand',0,0,{src:[1548/1983,522/793,1648/1983,775/793],w:100,h:129,
+      m:M.of(world,hand,M.t(1548,522))});
   }
   // Dog v2. The four chains share an atlas, but each paw has its own ground target.
   // Inverse skinning interpolates shoulder/hip, elbow/hock and paw without cutting the fur.
