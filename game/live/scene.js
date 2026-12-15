@@ -579,23 +579,28 @@ void main() {
     const inspect=1-work, lift=inspect*62+4*twist;
     L.shadow(x,y,54*zoom,15*zoom,.55);
     if (!bench) L.shadow(x+54*zoom,y,48*zoom,15*zoom,.48);
-    part([1028,707,1528,984],363,bench?327:374,1100,785,.155+.022*twist,.64);
+    part([1028,707,1528,984],349,bench?351:392,1100,785,.155+.022*twist,.64);
     part([5,173,584,1014],0,0,0,0);
     part([597,7,1001,510],265,214,767,340,.14*work+.019*twist+.018*Math.sin(t*2.4),.79);
-    if (!bench) part([585,550,1033,970],405,558,585,558,0,1.09);
-    const radioX=bench?523:509, radioY=bench?549:596;
+    if (!bench) part([585,550,1033,970],380,558,585,558,0,1.09);
+    const radioX=bench?513:494, radioY=bench?556:596;
     part([1088,459,1528,698],radioX,radioY,1226,683,.012*twist,.63);
-    const toolX=radioX+5-inspect*12, toolY=radioY-129-lift*.66;
+    const toolX=radioX-(bench?57:42)-inspect*6, toolY=radioY-123-lift*.42;
     // The wrist turns around the tip, which stays on the radio while working.
-    const angle=-.29+.085*twist-.14*inspect;
+    const angle=(bench?-.49:-.34)+.058*twist-.07*inspect;
     const hand=M.of(M.t(toolX,toolY),M.r(angle),M.s(.32,.32),M.t(-1597,-638));
     const [wx,wy]=M.ap(hand,[1350,286]);
-    // The elbow stays below the cuff. Only the projected length changes with depth.
-    const ex=159+9*twist+12*inspect, ey=554+4*twist-22*inspect-(bench?15:0);
-    const cuff=[107,439], upper=Math.atan2(ey-cuff[1],ex-cuff[0]);
-    L.sprite('mac_hand',0,0,{src:[190/1983,190/793,866/1983,550/793],w:676,h:360,
-      m:M.of(world,M.t(...cuff),M.r(upper),M.s(.29,.362)),pivot:[182,182],u:{grade:[1,.91,0,1]}});
-    const arm=M.of(M.t(ex,ey),M.r(Math.atan2(wy-ey,wx-ex)),M.s(Math.hypot(wx-ex,wy-ey)/567,.406));
+    // Solve the downward elbow from two constant lengths in the seated drawing.
+    const upperLen=148, foreLen=212, dx=wx-141, dy=wy-310;
+    const d=Math.hypot(dx,dy), along=(upperLen**2-foreLen**2+d*d)/(2*d);
+    const bend=Math.sqrt(Math.max(0,upperLen**2-along**2));
+    const ex=141+(dx*along-dy*bend)/d, ey=310+(dy*along+dx*bend)/d;
+    // Close the cuff opening with a short skin overlap, anchored inside the rolled sleeve.
+    const cuffAngle=Math.atan2(ey-438,ex-103);
+    L.sprite('mac_hand',0,0,{src:[190/1983,190/793,780/1983,550/793],w:590,h:360,
+      m:M.of(world,M.t(103,438),M.r(cuffAngle),M.s((Math.hypot(ex-103,ey-438)+30)/408,.295)),
+      pivot:[182,182],u:{grade:[1,.91,0,1]}});
+    const arm=M.of(M.t(ex,ey),M.r(Math.atan2(wy-ey,wx-ex)),M.s(foreLen/567,.318));
     L.sprite('mac_hand',0,0,{src:[190/1983,190/793,985/1983,550/793],w:795,h:360,
       m:M.mul(world,arm),pivot:[182,182],u:{fade:[0,.11]}});
     L.sprite('mac_hand',0,0,{src:[1250/1983,0,1760/1983,526/793],w:510,h:526,
