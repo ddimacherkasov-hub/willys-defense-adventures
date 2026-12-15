@@ -52,6 +52,11 @@
       atk: [{ k: 'circle', min: 0, max: 230, windup: 0.8, off: 0, r: 240, dmg: 12, cd: 2.2 },
         { k: 'shot', min: 220, max: 700, windup: 0.7, n: 1, spread: 0, speed: 460, r: 30, range: 720, dmg: 11, kind: 'slime', cd: 2.8 },
         { k: 'call', min: 0, max: 700, windup: 1.0, n: 2, r: 230, cap: 3, cd: 10 }] },
+    // willy.md §13f, §14.5а: Big Bertha leads the Great Broadcast and every 5th Horde; a farm woman twice a man's height with a
+    // pitchfork: a slam round her and a long thrust, and after each blow she is stuck for 2 s (`stuck`): the window to hurt her
+    bertha: { boss: 1, hp: 900, speed: 95, dmg: 14, reach: 150, strike: 0.25, recover: 1.0, r: 70, aggro: 900, look: 3.2, leash: 2400,
+      atk: [{ k: 'circle', min: 0, max: 240, windup: 1.1, off: 0, r: 280, dmg: 16, cd: 4, stuck: 2 },
+        { k: 'swipe', min: 0, max: 480, windup: 0.95, len: 460, w: 110, dmg: 18, cd: 2.6, stuck: 2 }] },
   };
   // strength per location tier (§6: HP ×1.35, damage ×1.25 per location after the first raid location, tier 1)
   const TIER = { hp: 1.35, dmg: 1.25 };

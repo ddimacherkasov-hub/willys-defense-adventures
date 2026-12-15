@@ -555,7 +555,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
     const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], shooter: 'z_guard', crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
-      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo', manager: 'z_manager', janitor: 'z_janitor' };   /* two looks per type (willy.md §13j 6g) */
+      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo', manager: 'z_manager', janitor: 'z_janitor', bertha: 'z_bertha' };   /* two looks per type (willy.md §13j 6g) */
     const LOCALS = { suburb: ['z_mailman', 'z_housewife', 'z_jogger', 'z_pizza'], gas: ['z_mechanic', 'z_clerk', 'z_biker', 'z_carwash'],
       industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'],
       supermarket: ['z_cashier', 'z_stocker', 'z_housewife', 'z_clerk'], school: ['z_football', 'z_cheer', 'z_nerd', 'z_coach', 'z_lineman', 'z_band'] };   /* the high school team (Denis, willy.md §13x) */   /* 3–4 locals per location, plus the farm's five now and then */
@@ -1123,8 +1123,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           const ih = 28, iw = ih * A.w / A.h; L.sprite(k, x + 22 - iw / 2, yy - ih / 2, { w: iw, h: ih });
           L.label('hs' + k, txt, x + 40, yy, { size: 24, al: 0, a: 0.95, col: low ? '#ffb0a0' : '#d8ccb4' }); }); }
       { const hi = sub && ST.loc === 'farm' && SIM.hordeIn ? SIM.hordeIn(ST) : null;   /* the Horde under DAY N (willy.md §14.6а) */
-        if (ST.horde || (hi != null && hi <= K.HORDE.warn)) { const now = !!ST.horde, left = now ? ST.z.filter((z) => z.horde && z.deadT < 0).length + Math.max(0, ST.horde.n - (ST.horde.made || 0)) : 0;
-          const txt = now ? T('horde_left', { n: left }) : hi === 0 ? T('horde_tonight') : T('horde_in', { n: hi }), w3 = L.labelW('hordec', txt, { size: 24 }) + 34, yy = cy2 + 88, hot = now || hi === 0;
+        if (ST.horde || ST.finale === 1 || (hi != null && hi <= K.HORDE.warn)) { const now = !!ST.horde, left = now ? ST.z.filter((z) => z.horde && z.deadT < 0).length + Math.max(0, ST.horde.n - (ST.horde.made || 0)) : 0;
+          const txt = now ? T('horde_left', { n: left }) : ST.finale === 1 ? T('finale_chip') : hi === 0 ? T('horde_tonight') : T('horde_in', { n: hi }), w3 = L.labelW('hordec', txt, { size: 24 }) + 34, yy = cy2 + 88, hot = now || hi === 0 || ST.finale === 1;
           L.rrect(W / 2 - w3 / 2, yy - 17, w3, 34, 17, hot ? [0.55, 0.08, 0.06] : [0.1, 0.07, 0.06], hot ? [0.55, 0.08, 0.06] : [0.1, 0.07, 0.06], hot ? 0.75 + 0.2 * Math.sin(GT * 5) : 0.6);
           L.label('hordec', txt, W / 2, yy, { size: 24, al: 0.5, col: hot ? '#ffd0c0' : '#ffb070' }); } }
       const nb = ST.ev.filter((e) => /^(dusk|nightfall|fdusk|fnight|fmorning)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.2 && ST.hp > 0).slice(-1);   // not over the death line (willy.md §13ac)   /* one banner: the newest */
@@ -1141,11 +1141,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         const str = e.k === 'arrive' ? T('arrive_t', { name: T(e.nm ? 'sv_' + e.role + '_' + e.nm : 'sv_' + e.role) }) : sos ? T('sos_t', { loc: (SIM.LOCS[e.loc] || {}).name || e.loc }) : e.k === 'onair' ? T('onair_t') : T('got_battery');
         L.label('radiob', str, W / 2, H / 2 - 210, { size: sos ? 54 : 50, al: 0.5, a: al, col: sos ? '#ff8a7a' : e.k === 'arrive' ? '#8dff8a' : '#ffe27a' });
         if (sos || e.k === 'arrive') L.label('radiob2', T(sos ? 'sos_sub' : 'arrive_sub'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
+    { const pb = ST.ev.filter((e) => /^(part|chapter|finaleset)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.8).slice(-1);   /* radio parts and chapters (willy.md §14.5а) */
+      for (const e of pb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.8 - a) * 2), ic = e.loc ? 'part_' + e.loc : null;
+        const str = e.k === 'part' ? T('part_t', { name: T('part_' + e.loc) }) : e.k === 'chapter' ? T('ch_title', { n: e.n }) + ' · ' + T('ch_' + e.n + '_t') : T('great_t');
+        const sub2 = e.k === 'part' ? T('part_sub') : e.k === 'chapter' ? T('ch_sub', { lv: e.n + 1 }) : T('finale_chip');
+        if (ic && ASSETS[ic]) { const A = ASSETS[ic], ih = 96, iw = ih * A.w / A.h, s0 = Math.min(1, a * 4), ix = W / 2 - L.labelW('partb', str, { size: 52 }) / 2 - 30 - iw / 2; L.sprite(ic, ix - iw * s0 / 2, H / 2 - 210 - ih * s0 / 2, { w: iw * s0, h: ih * s0, u: { alpha: al } }); }
+        L.label('partb', str, W / 2, H / 2 - 210, { size: 52, al: 0.5, a: al, col: '#ffe27a' });
+        L.label('partb2', sub2, W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
     { const hb = ST.ev.filter((e) => /^(horde|hordewon|hordelost|hordeno|crate)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.8).slice(-1);   /* the Horde, radio crates (willy.md §14.6а) */
       for (const e of hb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.8 - a) * 2), bad = e.k === 'horde' || e.k === 'hordelost' || e.k === 'hordeno';
         const list = (o) => Object.keys(o || {}).filter((k) => o[k] > 0).map((k) => (e.k === 'hordelost' ? '−' : '+') + o[k] + ' ' + T('m_' + k)).join(' · ');
-        const str = e.k === 'horde' ? T('horde_t', { n: e.hk }) : e.k === 'hordewon' ? T('hordewon_t') : e.k === 'hordelost' ? T('hordelost_t') : e.k === 'hordeno' ? T('hordeno_t') : T('crate_t');
-        const sub2 = e.k === 'horde' ? T('horde_sub') : e.k === 'hordewon' ? T('hordewon_sub', { xp: e.xp, c: e.coins }) : e.k === 'hordelost' ? list(e.lost) : e.k === 'crate' ? [list(e.got), '+' + e.coins + ' ' + T('m_coin')].concat(e.gear ? [T(e.gear > 1 ? 'crate_leg' : 'crate_gear')] : []).join(' · ') : '';
+        const str = e.k === 'horde' ? (e.fin ? T('great_t') : T('horde_t', { n: e.hk })) : e.k === 'hordewon' ? T('hordewon_t') : e.k === 'hordelost' ? T('hordelost_t') : e.k === 'hordeno' ? T('hordeno_t') : T('crate_t');
+        const sub2 = e.k === 'horde' ? T(e.fin ? 'finale_sub' : 'horde_sub') : e.k === 'hordewon' ? T('hordewon_sub', { xp: e.xp, c: e.coins }) : e.k === 'hordelost' ? list(e.lost) : e.k === 'crate' ? [list(e.got), '+' + e.coins + ' ' + T('m_coin')].concat(e.gear ? [T(e.gear > 1 ? 'crate_leg' : 'crate_gear')] : []).join(' · ') : '';
         L.label('hordeb', str, W / 2, H / 2 - 210, { size: 56, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#ffe27a' });
         if (sub2) L.label('hordeb2', sub2, W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
     { const pb = ST.ev.filter((e) => e.k === 'plv' && GT - e.t >= 0 && GT - e.t <= 3).slice(-1);   /* a survivor's new level (willy.md §14.3а) */
@@ -1363,6 +1370,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (c.k === 'doc') big(b1, T('doc_b'), T('doc_sub'), true, 'medkit');
       if (c.k === 'ladder' || c.k === 'pump') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T(c.k === 'ladder' ? 'fix_ladder' : 'fix_pump'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + c.dur + ' ' + T('sec'), c.ok && !c.busy, c.k === 'ladder' ? 'ladder' : null);   /* the water tower (willy.md §14.4а) */
         L.label('ctx', T('n_tower'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'part') { big(b1, T('install'), T('part_' + c.id), 1, 'part_' + c.id); L.label('ctx', T('ch_title', { n: c.n }), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }   /* willy.md §14.5а */
+      if (c.k === 'finale') { big(b1, T('great_b'), T('great_sub'), 1, 'radio'); L.label('ctx', T('great_t'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'onair') { big(b1, T('broadcast'), c.ok ? T('onair_sub') : T('need_' + c.why), !!c.ok, 'radio'); L.label('ctx', T('n_radio'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'hosp') { big(b1, T('doc_b'), c.hleft > 0 ? T('healing') + ' ' + Math.ceil(c.hleft) + ' ' + T('sec') : T('doc_sub'), true, 'medkit');   // DOC: the hospital window
         title('hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
@@ -1488,6 +1497,17 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
         L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
+    if (ST.tip && !ST.menu) { const a = (ST.t || 0) - ST.tip.t, al = Math.max(0, Math.min(1, a * 3, (6.3 - a) * 2.5));   /* a first-time tip (willy.md §14.5а) */
+      if (al > 0) { const txt = T('tip_' + ST.tip.k), tw = Math.min(1100, L.labelW('tipc', txt, { size: 30 }) + 120), ty = H - 330 + 14 * (1 - Math.min(1, a * 4));
+        L.rrect(W / 2 - tw / 2, ty - 34, tw, 68, 20, [0.13, 0.1, 0.07], [1, 0.82, 0.4], 0.9 * al);
+        L.label('tipq', '?', W / 2 - tw / 2 + 40, ty, { size: 38, al: 0.5, a: al, col: '#ffd23a' });
+        L.label('tipc', txt, W / 2 + 20, ty, { size: 30, al: 0.5, a: al, col: '#fff4d8' }); } }
+    if (ST.seasonT != null && (ST.t || 0) >= ST.seasonT) { const a = (ST.t || 0) - ST.seasonT, al = Math.min(1, a * 1.5), pop = 1 + 0.25 * Math.max(0, 1 - a * 2.5);   /* SEASON 1 COMPLETE (willy.md §14.5а) */
+      L.rrect(0, 0, W, H, 0, [0.04, 0.03, 0.02], [0.04, 0.03, 0.02], 0.72 * al); L.glow(W / 2, H / 2 - 80, 520, [1, 0.75, 0.25], 0.35 * al, 2);
+      L.label('seas1', T('season_t'), W / 2, H / 2 - 110, { size: 92 * pop, al: 0.5, a: al, col: '#ffd23a' });
+      L.label('seas2', T('season_sub'), W / 2, H / 2 - 20, { size: 40, al: 0.5, a: al, col: '#fff0c8' });
+      L.label('seas3', T('season_rw', { xp: SIM.K.FINALE.xp, c: SIM.K.FINALE.coins }), W / 2, H / 2 + 50, { size: 30, al: 0.5, a: al * 0.95, col: '#ffe9c0' });
+      if (a > 1) L.label('seas4', T('tap_close'), W / 2, H / 2 + 150, { size: 26, al: 0.5, a: al * (0.6 + 0.3 * Math.sin(GT * 3)), col: '#d8ccb4' }); }
     if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' || ST.menu === 'gear' || ST.menu === 'workers' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);

@@ -68,7 +68,7 @@ ok(G.setFx(Wk.gear).buildK === 1.25 && SIM.stat(Wk, 'leadership') >= 15, 'Worker
 const Bk = SIM.spawn(0); for (const k of G.SETS.find((q) => q.id === 'biker').kinds) Bk.gear[G.slotOfKind(k)] = piece(k, k.length + 3);
 { const fx = G.setFx(Bk.gear); ok(fx.batDmg === 1.3 && fx.batKb === 1.5 && fx.batHeal === 2, 'Biker 6/6: bat damage, knockback, heal'); }
 { let n = 0; for (let i = 0; i < 300; i++) if (G.SETS[1].kinds.includes(G.roll(i * 2.1 + 3, { tier: 2, minRar: 2, set: 'biker' }).kind)) n++; ok(n > 300 * 0.45 && n < 300 * 0.75, 'a Trucker drop is a Biker piece about half the time+ (' + n + '/300)'); }
-ok(Object.keys(G.BOSS_SET).length === 6 && Object.values(G.BOSS_SET).every((a) => a.length && a.every(G.setById)) && G.BOSS_SET.trucker.includes('biker'), 'all 6 bosses have their sets');
+ok(Object.keys(G.BOSS_SET).length === 7 && Object.values(G.BOSS_SET).every((a) => a.length && a.every(G.setById)) && G.BOSS_SET.trucker.includes('biker'), 'all 6 bosses and Big Bertha have their sets');
 // more sets, plain items and the new drops (willy.md §13ah)
 { const ids = new Set(); let bad = 0; for (const sl of G.SLOTS) for (const k of G.KINDS[sl]) { if (ids.has(k.id)) bad++; ids.add(k.id); } ok(!bad, 'no kind id twice'); }
 const share = (o, f) => { let n = 0, m = 0; for (let i = 0; i < 3000; i++) { const it = G.roll(i * 1.37 + 11, o); if (it.slot === 'weapon') continue; n++; if (f(it)) m++; } return m / n; };
