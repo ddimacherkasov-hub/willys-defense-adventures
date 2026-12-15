@@ -359,33 +359,70 @@ void main() {
     };
     const held = GUN8[view]==='L'?-1:1, aiming=o.aim!=null, weight=aiming?(o.aimW??1):0;
     const behind=aiming && Math.sin(o.aim)*weight<-.5;
+    // The prop and both hand targets share one animated transform in rig space.
+    const paired = ASSETS[o.gun] && ['shotgun','g_rifle','g_crossbow','g_flamer'].includes(o.gun);
+    const pose = paired && (() => {
+      const w = o.gun==='g_rifle' ? 374 : o.gun==='shotgun' ? 352 : 340;
+      const h = w*ASSETS[o.gun].h/ASSETS[o.gun].w;
+      const blend = (lo,hi) => lo+(hi-lo)*weight;
+      const x = blend([-51,-28,37,105,42][i],[-36,2,50,110,62][i]);
+      const y = blend(429,347)+sway*4+breath*2;
+      const rot = blend(.24+.036*sway,aiming ? Math.atan2(Math.sin(o.aim)*.55,Math.cos(o.aim)*f) : 0);
+      const scale = blend(i===3 ? .68 : front ? .84 : .96, front ? .54 : i===3 ? .74 : .91);
+      const matrix = M.of(spine,M.t(x,y),M.r(rot-(o.kick||0)*.09),M.s(scale,1),M.t(-w*.36,-h*.62));
+      const target = side => {
+        if (i===4 && side!==held) return M.ap(spine,[-45,blend(421,340)]);
+        return M.ap(matrix,side===held ? [w*.36,h*.62] : [w*(i===3 ? .59 : .68),h*.5]);
+      };
+      const draw = () => L.sprite(o.gun,0,0,{m:M.mul(world,matrix),w,h,u:o.u});
+      return {target,draw};
+    })();
     const arm = side => {
       const active=side===held, far=!front && side!==near, id=side<0?'L':'R';
       const a=M.ap(spine,[side*(shoulder+(front?10:0))+turn*9,shY+(far?-7:2)]);
-      const [swing]=gait(-side);
-      let angle=lean-side*(front?.21:.13)-swing*.94*run*SW8[view]+breath*.022;
-      let reach=1-.13*run*Math.abs(swing*DP8[view]), curl=-SW8[view]*(.18+.25*run);
-      if(active && aiming){
-        const x=Math.cos(o.aim)*f,y=Math.sin(o.aim)*(o.gun==='bat'?1:.5);
-        const da=Math.atan2(-x,y)-angle-(o.kick||0)*.25;
-        angle+=Math.atan2(Math.sin(da),Math.cos(da))*weight;
-        reach+=(Math.hypot(x,y)-reach)*weight; curl*=1-weight;
-      } else if(active) angle+=o.arm||0;
-      const along=(p,r,len)=>[p[0]-Math.sin(r)*len,p[1]+Math.cos(r)*len];
-      const elbow=along(a,angle-curl*.45,88*reach), handAngle=angle+curl*.55;
-      const wrist=along(elbow,handAngle,94*reach), palm=along(wrist,handAngle,33);
+      let elbow, handAngle, wrist, palm, reach, curl;
+      if (paired) {
+        palm=pose.target(side);
+        const dx=palm[0]-a[0], dy=palm[1]-a[1], d=Math.hypot(dx,dy)||1;
+        const bend=Math.min(87,Math.sqrt(Math.max(0,107*107-d*d*.25)));
+        const outward = front ? side : i===3 && active ? 1 : -1;
+        elbow=[a[0]+dx*.44+outward*Math.abs(dy)/d*bend,a[1]+dy*.44+Math.abs(dx)/d*bend];
+        if (i===3 && active) elbow=[a[0]+22,a[1]+86];
+        if (i===4) elbow=[a[0]+side*17,a[1]+85];
+        handAngle=Math.atan2(elbow[0]-palm[0],palm[1]-elbow[1]);
+        wrist=[palm[0]+33*Math.sin(handAngle),palm[1]-33*Math.cos(handAngle)];
+      } else {
+        const [swing]=gait(-side);
+        let angle=lean-side*(front?.21:.13)-swing*.94*run*SW8[view]+breath*.022;
+        reach=1-.13*run*Math.abs(swing*DP8[view]); curl=-SW8[view]*(.18+.25*run);
+        if(active && aiming){
+          const x=Math.cos(o.aim)*f,y=Math.sin(o.aim)*(o.gun==='bat'?1:.5);
+          const da=Math.atan2(-x,y)-angle-(o.kick||0)*.25;
+          angle+=Math.atan2(Math.sin(da),Math.cos(da))*weight;
+          reach+=(Math.hypot(x,y)-reach)*weight; curl*=1-weight;
+        } else if(active) angle+=o.arm||0;
+        const along=(p,r,len)=>[p[0]-Math.sin(r)*len,p[1]+Math.cos(r)*len];
+        elbow=along(a,angle-curl*.45,88*reach); handAngle=angle+curl*.55;
+        wrist=along(elbow,handAngle,94*reach); palm=along(wrist,handAngle,33);
+      }
       const flip=front ? -side : (far?-1:1);
       paint('willy_limbs','body',162,263,82,100,bind(a,elbow,44,32,40,79,flip*1.06),far,1);
       paint('willy_limbs','body',162,319,82,88,bind(elbow,wrist,40,23,39,85,flip*1.06),far,-1);
       const handX=[201,468,769,1073,1338][i];
       const hand=M.of(M.t(...wrist),M.r(handAngle),M.s(flip,1),M.t(-41,-6));
-      paint('willy_limbs','gloves',handX-41,402,82,76,hand,far);
-      if(active && o.gun && ASSETS[o.gun]){
-        const asset=ASSETS[o.gun], bat=o.gun==='bat', long=bat || o.gun!=='pistol';
-        const w=820*(bat?.42:o.gun==='g_rifle'?.46:o.gun==='g_crossbow'?.42:o.gun==='g_flamer'?.44:long?.4:.2);
+      const drawHand=()=>paint('willy_limbs','gloves',handX-41,402,82,76,hand,far);
+      if (paired && !active && i<3) {
+        trace('sh'+id,a); trace('elbow'+id,elbow); trace('wrist'+id,wrist); trace('hand'+id,palm);
+        return drawHand;
+      }
+      drawHand();
+      if (paired && active) trace('grip',palm);
+      if(!paired && active && o.gun && ASSETS[o.gun]){
+        const asset=ASSETS[o.gun], bat=o.gun==='bat';
+        const w=820*(bat ? .42 : .2);
         const h=w*asset.h/asset.w;
         L.sprite(o.gun,0,0,{m:M.of(world,M.t(...palm),M.r(Math.PI/2+handAngle),M.s(reach,1)),w,h,
-          pivot:bat?[w*.1,h*.5]:long?[w*.36,h*.62]:[w*.28,h*.62],u:o.u});
+          pivot:bat?[w*.1,h*.5]:[w*.28,h*.62],u:o.u});
         trace('grip',palm);
       }
       trace('sh'+id,a); trace('elbow'+id,elbow); trace('wrist'+id,wrist); trace('hand'+id,palm);
@@ -394,12 +431,27 @@ void main() {
     // In profile and three-quarter views the far hand passes behind both thighs.
     const behindBody = side => (side===held && aiming && weight>.5) ? behind : (!front && side!==near);
     const leftBehind=behindBody(-1), rightBehind=behindBody(1);
-    if (leftBehind) arm(-1);
-    if (rightBehind) arm(1);
-    leg(-last); leg(last);
-    body();
-    if (!leftBehind) arm(-1);
-    if (!rightBehind) arm(1);
+    if (paired) {
+      leg(-last); leg(last);
+      if (i>=3) {
+        arm(-held); pose.draw();
+        if (front) arm(held);
+        body();
+        if (!front) arm(held);
+      } else {
+        if (front) body();
+        const drawFarHand=arm(-held);
+        if (!front) body();
+        pose.draw(); arm(held); drawFarHand();
+      }
+    } else {
+      if (leftBehind) arm(-1);
+      if (rightBehind) arm(1);
+      leg(-last); leg(last);
+      body();
+      if (!leftBehind) arm(-1);
+      if (!rightBehind) arm(1);
+    }
     if (pins) {
       const link = (a,b) => {
         const [x,y]=pins[a], [u,v]=pins[b], len=Math.hypot(u-x,v-y);
