@@ -53,7 +53,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
   const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
-  S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  S.programs = () => { L.init(W, H, { willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -159,39 +159,103 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   /* the view: from the heading hd (aim / swing target) if given, else the sector the sim keeps (ST.look8); no render-time memory, so any
      state draws the same, in any order */
   const sector8 = (hd, keep) => Math.hypot(hd[0], hd[1]) < 1e-3 ? (keep ?? 2) : ((Math.round(Math.atan2(hd[1], hd[0]) / (Math.PI / 4)) % 8) + 8) % 8;
+  // Willy only. Shape light and soft contact shade in the original layer UVs.
+  const WILLYFS = `
+uniform sampler2D u_tex;
+uniform vec4 u_src, u_tint;
+uniform vec4 u_ink;
+uniform vec2 u_blink;
+uniform vec4 u_light; // horizontal light direction, top occlusion, occlusion reach
+void main(){
+  vec2 uv = mix(u_src.xy, u_src.zw, v_uv);
+  vec4 c = texture(u_tex, uv);
+  // Round both overlapping ends of the trouser leg, including the outline.
+  if (u_src.y > .0 || u_src.w < 1.) {
+    float tip = u_src.y > .0 ? v_uv.y : 1. - v_uv.y;
+    vec2 d = vec2((uv.x - .5)*2., max(0.,1. - tip*4.5));
+    c *= 1. - smoothstep(.94,1.04,dot(d,d));
+  }
+  if (u_ink.a > .0) { o = u_ink*c.a; return; }
+  if (u_blink.x > .0) {
+    vec4 eye = u_blink.y < .5 ? (uv.x < .61 ? vec4(.433,.537,.10,.088) : vec4(.77,.52,.086,.087))
+      : u_blink.y < 1.5 ? (uv.x < .66 ? vec4(.503,.499,.101,.082) : vec4(.798,.493,.064,.079))
+      : vec4(.781,.515,.073,.087);
+    vec2 q = (uv-eye.xy)/eye.zw;
+    float lid = .31 - .22*q.x*q.x;
+    float cover = (1. - smoothstep(.80,1.09,dot(q,q))) * u_blink.x;
+    vec3 skin = textureLod(u_tex,vec2(uv.x,eye.y+eye.w*1.11),0.).rgb;
+    float line = 1. - smoothstep(.055,.18,abs(q.y-lid));
+    c.rgb = mix(c.rgb,mix(skin,vec3(.22,.10,.065),line)*c.a,cover);
+  }
+  float x = (uv.x - .5) * 2., y = uv.y;
+  float wrap = .125 + min(.065,u_light.w * .22) - .245*x*x - .115*x*u_light.x - .155*y*y;
+  float shade = u_light.y * (1. - smoothstep(.0,u_light.z,y));
+  vec3 rgb = c.rgb * (1. + vec3(1.,.96,.85)*wrap - vec3(.94,1.,.79)*shade);
+  o = vec4(mix(rgb,rgb*u_tint.rgb,u_tint.a),c.a);
+}`;
+  // Follow a sector change with a short shoulder turn. Never delay the facing used by gameplay.
+  const willyTurns = new WeakMap();
+  function willyTurn(actor, sec, t) {
+    let prev = willyTurns.get(actor);
+    if (!prev || t < prev.time || prev.sec !== sec) {
+      const arc = prev && t >= prev.time ? (sec - prev.sec + 12) % 8 - 4 : 0;
+      prev = { sec, time: t, direction: Math.sign(arc) };
+      willyTurns.set(actor, prev);
+    }
+    return prev.direction * (1 - sstep((t - prev.time) / .135));
+  }
   function rig8(key, gx, gy, Hpx, o) {
     const RG = window.RIG8, sec = sector8(o.hd || [0, 0], o.sec), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
     const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k * sq, k), M.t(0, -H)), P = (q) => M.ap(Mw, q);
     const mir = R.mir || {}, near = R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
     const run = Math.min(1, (o.run || 0) * 1.2), ph = o.p || 0, tt = o.t !== undefined ? o.t : RT, sd = seedOf(key), idl = (o.idle !== undefined ? o.idle : 1) * (1 - run);
     const br = 0.6 * Math.sin(2 * Math.PI * tt / 3.3 + sd) + 0.4 * Math.sin(2 * Math.PI * tt / 2.05 + sd * 1.7);
-    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.034 * Math.min(1, run * 3) + 0.012 * run * (1 + Math.cos(4 * Math.PI * ph)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
-    const dark = (s) => farS === s ? Object.assign({}, o.u, { tint: [0.72, 0.72, 0.8, 0.32] }) : o.u;
+    const step = 2 * Math.PI * ph, sway = Math.sin(step) * run;
+    const blink = o.idle === 0 ? 0 : 1 - sstep((Math.abs((tt + sd) % 4.37 - 2) - .024) / .056);
+    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.027 * sstep(run * 2.3) + 0.011 * run * (1 + Math.cos(2 * step - .72)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
+    const shift = -4.5 * Math.abs(dpK) * sway + 2.9 * idl * Math.sin(tt * 1.54 + sd);
+    const roll = .036 * sway * dpK + .014 * br * idl;
+    const turn = (o.turn || 0) * f;
+    const twist = .045 * run * Math.cos(step - .32) * swK + .075 * turn;
+    // Depth from the facing and the moving foot. Keep the ankle and grip pivots fixed.
+    const light = (s, travel) => {
+      const depth = (farS ? (s === farS ? -1 : 1) : 0) * .72 + travel * .64;
+      return { tint: o.u.tint, depth };
+    };
     /* one layer: r = its rest data, at = where its pivot goes (rig units), a = its angle (0 = as at rest; + turns the tip left),
        mm = mirrored drawing, sy = vertical stretch, src = a slice of the drawing (the thigh / shin halves) */
     const lay = (r, at, a, mm, u, sy, src) => { const nm = r.img, A = ASSETS[nm]; if (!A) return; const c = A.crop, s = r.s * k, pp = P(at), m1 = mm ? -1 : 1;
-      const sv = src || [0, 0, 1, 1], w = (c[2] - c[0]) * s, h = (c[3] - c[1]) * s * (sy || 1), hh = h * (sv[3] - sv[1]);
-      L.sprite(nm, 0, 0, { m: M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq * m1, 1), M.r(a * m1)), w, h: hh, src: sv,
-        pivot: [(r.piv[0] - c[0]) * s, ((r.piv[1] - c[1]) * s * (sy || 1)) - sv[1] * h], u: u || o.u }); };
+      const depth = u?.depth || 0, end = r === R.handL || r === R.handR || r === R.footL || r === R.footR;
+      const sx = s * (1 + depth * (end ? .095 : .059)), syPx = s * (sy || 1) * (end ? 1 + depth * .075 : 1);
+      const sv = src || [0, 0, 1, 1], w = (c[2] - c[0]) * sx, h = (c[3] - c[1]) * syPx, hh = h * (sv[3] - sv[1]);
+      const m = M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq * m1, 1), M.r(a * m1));
+      const pivot = [(r.piv[0] - c[0]) * sx, (r.piv[1] - c[1]) * syPx - sv[1] * h];
+      if ((L.sp && !L.sp.ink) || L.ONLY.length) return L.sprite(nm, 0, 0, { m, w, h: hh, src: sv, pivot, u: u || o.u });
+      const F = M.mul(m, [w, 0, 0, hh, -pivot[0], -pivot[1]]);
+      const contact = r === R.head ? 0.32 : r === R.torso ? 0.41 : r === R.cap ? 0 : 0.23;
+      G.draw(L.P.willy, { u_tex: G.tex(nm), u_src: sv, u_ink: L.sp ? [...L.sp.ink, 1] : [0,0,0,0],
+        u_blink: r === R.head && dpK >= 0 ? [blink, vw === 's' ? 0 : vw === 'se' ? 1 : 2] : [0,0], u_tint: (u || o.u).tint,
+        u_light: [f * m1 + twist * 3, contact, r === R.head ? 0.57 : 0.36, depth] },
+        [F[0], F[1], 0, F[2], F[3], 0, F[4] + (L.sp ? L.sp.dx : 0), F[5] + (L.sp ? L.sp.dy : 0), 1]); };
     /* planted feet (like rig()): in stance a foot slides back along the real move at body speed, in swing it lifts and reaches forward;
        the leg is a two-bone IK to that foot. Side-on views bend the knee; facing / back views mostly shorten the leg instead (the bend is in depth) */
     const mv = o.mv || [0, 0], mvl = Math.hypot(mv[0], mv[1]), dir = mvl > 1 ? [mv[0] * f / mvl, mv[1] / mvl] : [0, 0], STR = (o.cyc || 62) / 2 / k;   // stride: half a cycle, in rig units
     const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = 0.25 + 0.75 * swK;
     const legOf = (s) => { let u = (ph + (s === 'L' ? 0 : 0.5)) % 1; if (u < 0) u += 1; let st, lift = 0;
       if (u < 0.5) st = 0.5 - 2 * u; else { const v = (u - 0.5) / 0.5, e = v * v * (3 - 2 * v); st = -0.5 + e; lift = Math.sin(Math.PI * v); }
-      const rr = Math.min(1, run * 3);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
-      return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * 22, fw: st * 2, sw: lift }; };
-    const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = dark(s), A = ASSETS[r.img]; if (!A) return;
-      const at = [r.at[0], r.at[1] + drop], c = A.crop, L1 = r.len * 0.5;
+      const rr = sstep(run * 2.45);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
+      return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * (15 + 3 * st), fw: st * 2, sw: lift }; };
+    const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = light(s, g.fw * dir[1] * run), A = ASSETS[r.img]; if (!A) return;
+      const at = [r.at[0] + shift, r.at[1] + drop], c = A.crop, L1 = r.len * 0.5;
       const T = [r.at[0] + g.off[0], r.at[1] + r.len + g.off[1] - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
       const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw, sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
       const th = aT - al * fs, sa = aT + al * fs;
       const kv = Math.min(0.8, Math.max(0.2, (r.piv[1] + L1 / r.s - c[1]) / (c[3] - c[1])));   // the knee as a fraction of the drawing's height
       const knee = [at[0] - Math.sin(th) * L1 * sy, at[1] + Math.cos(th) * L1 * sy], ank = [knee[0] - Math.sin(sa) * L1 * sy, knee[1] + Math.cos(sa) * L1 * sy];
       const vh = [knee[0] + Math.sin(sa) * L1 * sy, knee[1] - Math.cos(sa) * L1 * sy];   // the shin is drawn as if its hip were here, so the knee lands on the knee
-      lay(r, vh, sa - a0, mm, u, sy, [0, kv - 0.03, 1, 1]);   // the shin first (the thigh overlaps it at the knee)
-      lay(r, at, th - a0, mm, u, sy, [0, 0, 1, kv + 0.03]);
-      lay(ft, ank, -0.35 * swK * g.sw * run * fs, mm, u);
+      lay(r, vh, sa - a0, mm, u, sy, [0, kv - 0.125, 1, 1]);   // the shin first (the thigh overlaps it at the knee)
+      lay(r, at, th - a0, mm, u, sy, [0, 0, 1, kv + 0.125]);
+      lay(ft, ank, (0.10 - .41 * g.fw) * swK * g.sw * run * fs, mm, u);
       if (L.TRACE) { L.joint(o.id, 'hip' + s, P(at)); L.joint(o.id, 'knee' + s, P(knee)); L.joint(o.id, 'ankle' + s, P(ank)); } };
     const gunS = GUN8[vw], tor = R.torso;
     const armOf = (s) => { const r = R['arm' + s], mm = mir.arm === s, a0 = (mm ? -1 : 1) * r.a0, opp = legOf(s === 'L' ? 'R' : 'L');
@@ -202,26 +266,25 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         const ga = Math.atan2(-ax, ay) - (o.kick || 0) * 0.25; lf = Math.hypot(ax, ay); up = Math.max(0, -ay) * 2 * aw;
         let d = ga - g; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); g += d * aw; sy = sy * (1 - aw) + lf * aw; lf = 1 - (1 - lf) * aw; }
       else if (s === gunS) g += (o.arm || 0);
-      const at = [r.at[0] + lean * 20, r.at[1] + drop];
+      const at = [r.at[0] + lean * 20 + shift + roll * 78 + (s === 'L' ? 1 : -1) * twist * 65, r.at[1] + drop + roll * r.at[0]];
       return { r, mm, a0, g, at, sy, lf, up, tip: [at[0] - Math.sin(g) * r.len * sy, at[1] + Math.cos(g) * r.len * sy] }; };
-    const arm = (s) => { const A = armOf(s), u = dark(s); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, A.mm, u);
+    const arm = (s) => { const A = armOf(s), u = light(s, (A.tip[1] - A.at[1] - A.r.len) * .005 + (s === 'L' ? -1 : 1) * Math.cos(step) * dpK * run); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, A.mm, u);
       if (s === gunS && o.gun && ASSETS[o.gun]) { const G = ASSETS[o.gun], hp = P(A.tip), bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer';
         const gw = H * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k * A.lf, gh = gw * G.h / G.w / A.lf, ga = Math.PI / 2 + A.g;
         L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f * sq, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) L.joint(o.id, 'grip', hp); }
       if (L.TRACE) L.joint(o.id, 'sh' + s, P(A.at)); };
-    const body = () => { lay(tor, [tor.at[0] + lean * 10, tor.at[1] + drop], lean * 0.5, false, o.u, 1 + 0.008 * br * idl);
-      const step = 2 * Math.PI * ph;
+    const body = () => { lay(tor, [tor.at[0] + lean * 10 + shift, tor.at[1] + drop], lean * 0.5 + roll, false, o.u, 1 + 0.008 * br * idl);
       const nod = run * Math.sin(2 * step - 0.7);
       const hd = R.head, ha = lean * 0.6 + idl * 0.028 * Math.sin(2 * Math.PI * tt / 4.1 + sd) + nod * 0.018;
-      const hat = [hd.at[0] + lean * 25 + run * Math.sin(step) * 1.8, hd.at[1] + drop - 1.8 * br * idl + nod * 1.3];
+      const hat = [hd.at[0] + lean * 25 + shift + roll * 68 + twist * 38, hd.at[1] + drop - 1.8 * br * idl + nod * 1.3];
       lay(hd, hat, ha, false, o.u); const cp = R.cap, rel = [cp.at[0] - hd.at[0], cp.at[1] - hd.at[1]], rc = rot2(rel, ha); lay(cp, [hat[0] + rc[0], hat[1] + rc[1]], ha, false, o.u);
       if (L.TRACE) { L.joint(o.id, 'head', P(hat)); L.joint(o.id, 'top', P([hat[0], 8 + drop])); } };   /* top: the crown of the cap (the doll's full height) */
     // Shoulder straps follow the torso, the bottom of the pack settles a little later.
     const lag = Math.sin(ph * Math.PI * 2 - 0.75) * run;
     const bounce = run * (Math.cos(ph * Math.PI * 4 - 0.95) - Math.cos(ph * Math.PI * 4)) * 4;
-    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12 + 2 * lag, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + lag * 0.04, false, o.u);
-    if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([0, tor.at[1] + drop])); }
+    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12 + shift + 54 * roll + 2 * lag - twist * 48, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + roll + lag * 0.04, false, o.u);
+    if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([shift, tor.at[1] + drop])); }
     if (R.pack.z === 'back') pk();
     const back = armOf(gunS).up > 0.5;   /* aimed away from the camera: the gun arm is beyond the body, drawn behind it */
     if (farS) { leg(farS); leg(near); arm(farS); if (back && gunS === near) arm(near); body(); if (R.pack.z === 'front') pk(); if (!(back && gunS === near)) arm(near); }
@@ -894,6 +957,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' };
       if (window.RIG8 && !OLDRIG) { ho.sq = 1; ho.mv = [ST.vx, ST.vy]; const hA = down ? null : sw ? ST.swAim : ST.wpn !== 'bat' && ra !== null ? ST.aim : rdy > 0.3 ? batA(rBase, 0) : null;   /* with the bat: turn to the nearest zombie before the swing */   /* the target's direction, not the swing's arc */
         ho.hd = hA !== null && hA !== undefined ? [Math.cos(hA), Math.sin(hA)] : [0, 0]; ho.sec = ST.look8;
+        ho.turn = willyTurn(ST, sector8(ho.hd, ho.sec), GT);
+        ho.sq = 1 - .055 * Math.abs(ho.turn);
         L.inked(() => rig8('hero', hx, hy, 150, ho), { r: 1.8, col: INK }); S.heroAt = [hx, hy]; }
       else L.inked(() => rig('willy_anchor', hx, hy, 142, fx, ho), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
