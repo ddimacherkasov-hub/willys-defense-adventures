@@ -5,7 +5,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const here = __dirname, game = path.join(here, '..', '..');
-const files = ['raids.cjs', 'briefing.cjs', 'zombies.cjs', 'night.cjs', 'noise.cjs', 'bosses.cjs', 'returns.cjs', 'rescue.cjs', 'balance.cjs', 'landing.cjs', 'respawn.cjs', 'bag.cjs', 'gear.cjs', 'shelter.cjs', 'throw.cjs', 'fog.cjs', 'critic.cjs', 'critic2.cjs', 'weapons2.cjs', 'houses.cjs', 'hturn.cjs', 'editor.cjs', 'furn.cjs', 'baseup.cjs', 'place.cjs', 'lint.cjs', ...(process.argv.includes('--no-main') ? [] : ['farm_vs_main.cjs'])];
+const files = ['raids.cjs', 'briefing.cjs', 'zombies.cjs', 'night.cjs', 'noise.cjs', 'bosses.cjs', 'returns.cjs', 'rescue.cjs', 'balance.cjs', 'landing.cjs', 'respawn.cjs', 'bag.cjs', 'gear.cjs', 'shelter.cjs', 'jobs.cjs', 'radio.cjs', 'economy.cjs', 'season.cjs', 'sortie.cjs', 'throw.cjs', 'fog.cjs', 'critic.cjs', 'critic2.cjs', 'weapons2.cjs', 'houses.cjs', 'hturn.cjs', 'editor.cjs', 'furn.cjs', 'baseup.cjs', 'place.cjs', 'lint.cjs', ...(process.argv.includes('--no-main') ? [] : ['farm_vs_main.cjs'])];
 files.push('textures.cjs', 'raid_hud.cjs');
 let bad = 0;
 for (const f of files) {

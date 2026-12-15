@@ -48,10 +48,8 @@ S.food = 9; S.water = 3; const dl = SIM.daysLeft(S); ok(dl.food === 2 && dl.wate
 // the rain barrel
 const P = SIM.LOCS.farm.PLOTS.find((p) => p.id === 'barrel');
 ok(P && P.lv === 1 && P.cost.plank === 2 && P.cost.nail === 1, 'the rain barrel plot: base level 1, 2 planks + 1 nail');
-{ const B = clearFarm(); B.built.barrel = 1; B.water = 0; B.x = 4000; B.y = 2000; B.z = []; run(B, SH.barrelEvery * SH.barrelMax + 5);
-  ok(B.barrel.n === SH.barrelMax, 'the barrel fills to ' + SH.barrelMax);
-  const pos = (B.plotPos || {}).barrel || [P.x, P.y]; B.x = pos[0]; B.y = pos[1] + 60; run(B, 0.5);
-  ok(B.water === SH.barrelMax && B.barrel.n === 0 && B.ev.some((e) => e.k === 'drawwater'), 'walking up to it takes the water (' + B.water + ')'); }
+{ const B = clearFarm(); B.built.barrel = 1; B.water = 0; B.x = 4000; B.y = 2000; B.z = []; run(B, SH.barrelEvery * 3 + 5);
+  ok(B.water === 3, 'the barrel: 1 water every ' + SH.barrelEvery + ' s, straight into the storehouse (willy.md §14.3а; ' + B.water + ')'); }
 ok(SIM.QUESTS.some((q) => q.id === 'barrel'), 'a task: build a rain barrel');
 // water in raids
 { const L = SIM.LOOT; ok(['box', 'trash', 'cabinet', 'car'].every((c) => L.C[c].t.water > 0), 'boxes, bins, cabinets and cars can hold water');

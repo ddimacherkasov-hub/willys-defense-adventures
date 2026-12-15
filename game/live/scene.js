@@ -243,7 +243,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     }, { r: 1.6, col: INK });
   }
 
-  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120, barrel: 130 };
+  const BH = { workshop: 300, hospital: 280, garden: 190, house: 330, doghouse: 120, barrel: 130, post: 440, radio: 330 };
   const PATHC = new Map();   // smoothed path polylines per level, cut into short pieces that never wrap the strip texture
   const pathLines = (V) => { const ck = PATHC.get(V); if (ck && ck.k === V.pathsKey) return ck.out; let out = [];
     for (let P of V.PATHS) { for (let it = 0; it < 3; it++) { const Q = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1];
@@ -333,7 +333,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   // an item's icon centred at x, y, s px tall (loot.js item names; shells are code-drawn)
   const itemIcon = (k, x, y, s) => { if (k === 'shells') { const q = s / 40; for (let i = 0; i < 3; i++) { const bx = x - 17 * q + i * 12 * q, by = y - 13 * q;
       L.rrect(bx, by, 10 * q, 26 * q, 4 * q, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18 * q, 10 * q, 8 * q, 3 * q, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); } return; }
-    const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food', water: 'water' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
+    const tx = MATTX[k] || ({ coin: 'coin', med: 'medkit', food: 'food', water: 'water', battery: 'battery' })[k], A = ASSETS[tx]; if (!A) return; const w = s * A.w / A.h; L.sprite(tx, x - w / 2, y - s / 2, { w, h: s }); };
   /* the doll lab (?doll in the url, willy.md §13uh): Willy's paper doll in all 8 directions, still / walking / aiming, on plain grass */
   S.dollLab = (t, o = {}) => { RT = t; const rows = o.rows || ['idle', 'walk', 'walk2', 'aim'], DIRS = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
     const hp = o.h || 150, cw = W / 8.4, rh = H / (rows.length + 0.4);
@@ -568,12 +568,12 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.glow(sx(x), cy, 66, l.tk === 'acid' ? [0.5, 1, 0.3] : [1, 0.55, 0.2], 0.4, 2.6); L.sprite(ic, sx(x) - ww / 2, cy - hh / 2, { w: ww, h: hh }); }
         else if (l.k === 'shells') for (let s = 0; s < 3; s++) { const bx = sx(x) - 17 + s * 12, by = sy(y) - z - 40;   /* a few red shotgun shells, code-drawn */
           L.rrect(bx, by, 10, 26, 4, [0.88, 0.22, 0.16], [0.6, 0.1, 0.08], 1); L.rrect(bx, by + 18, 10, 8, 3, [0.98, 0.82, 0.38], [0.75, 0.55, 0.2], 1); }
-        else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : l.k === 'water' ? 'water' : 'food'), hh = 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
+        else { const tx = MATTX[l.k] || (l.k === 'med' ? 'medkit' : l.k === 'water' ? 'water' : l.k === 'battery' ? 'battery' : 'food'), hh = l.k === 'battery' ? 60 : 46, ww = hh * ASSETS[tx].w / ASSETS[tx].h; L.sprite(tx, sx(x) - ww / 2, sy(y) - z - 18 - hh / 2, { w: ww, h: hh }); } }]); }
     // zombies: cut-out rigs (legs walk with planted feet, the near arm reaches, swings on the strike)
     const ZN = ['z_farmer', 'z_tourist', 'z_cook', 'z_cap', 'z_granny'];
     /* own art per type and boss, local shamblers per location (willy.md §13j 6f): kinds 0–2 are locals, 3–4 the farm's generic ones */
     const ZRIG = { runner: ['z_runner', 'z_runner2'], fatty: ['z_fatty', 'z_fatty2'], spitter: ['z_spitter', 'z_spitter2'], shooter: 'z_guard', crawler: 'z_crawler', stalker: ['z_stalker', 'z_stalker2'],
-      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo', manager: 'z_manager', janitor: 'z_janitor' };   /* two looks per type (willy.md §13j 6g) */
+      neighbor: 'z_neighbor', trucker: 'z_trucker', foreman: 'z_foreman', bongo: 'z_bongo', manager: 'z_manager', janitor: 'z_janitor', bertha: 'z_bertha' };   /* two looks per type (willy.md §13j 6g) */
     const LOCALS = { suburb: ['z_mailman', 'z_housewife', 'z_jogger', 'z_pizza'], gas: ['z_mechanic', 'z_clerk', 'z_biker', 'z_carwash'],
       industrial: ['z_worker', 'z_welder', 'z_guard'], park: ['z_clown', 'z_mascot', 'z_popcorn', 'z_magician'],
       supermarket: ['z_cashier', 'z_stocker', 'z_housewife', 'z_clerk'], school: ['z_football', 'z_cheer', 'z_nerd', 'z_coach', 'z_lineman', 'z_band'] };   /* the high school team (Denis, willy.md §13x) */   /* 3–4 locals per location, plus the farm's five now and then */
@@ -751,10 +751,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
             if (job) { const q = Math.max(0, Math.min(1, job[0])); 
               L.rrect(bx, by, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(bx + 3, by + 3, 154 * q, 12, 6, job[1], job[1].map((v) => v * 0.75), 1); }
             if (lv >= 2) { L.rrect(sx(p.x) - 34, by + 24, 68, 34, 17, [1, 0.88, 0.45], [0.85, 0.6, 0.25], 0.95); L.label('lv' + p.id, T('lv_s') + lv, sx(p.x), by + 41, { size: 22, al: 0.5, col: '#3a2418', out: '#fff4d8' }); } }]); }
-        if (p.id === 'garden' && ST.garden && ST.garden.n > 0) Y.push([p.y + 40, () => { for (let j = 0; j < ST.garden.n; j++) { const A = ASSETS.food, ih = 50, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);
-          L.glow(sx(p.x) - 50 + 50 * j, sy(p.y) - 170 - b, 40, [1, 0.85, 0.4], 0.35, 3); L.sprite('food', sx(p.x) - 50 + 50 * j - iw / 2, sy(p.y) - 170 - b - ih / 2, { w: iw, h: ih }); } }]);
-        if (p.id === 'barrel' && ST.barrel && ST.barrel.n > 0 && ASSETS.water) Y.push([p.y + 40, () => { for (let j = 0; j < ST.barrel.n; j++) { const A = ASSETS.water, ih = 54, iw = ih * A.w / A.h, b = 6 * Math.sin(t * 3 + j);   /* water to take (willy.md §14.2а) */
-          L.glow(sx(p.x) - 45 + 45 * j, sy(p.y) - 175 - b, 40, [0.5, 0.8, 1], 0.35, 3); L.sprite('water', sx(p.x) - 45 + 45 * j - iw / 2, sy(p.y) - 175 - b - ih / 2, { w: iw, h: ih }); } }]); }
+      }
       else { const bb = [].concat(ST.buildT || []).find((b) => b.id === p.id), bt = bb ? Math.min(1, (GT - bb.t0) / (bb.dur || 3)) : 0;
         if (bt > 0) Y.push([p.y - 80, () => { const w = 280, h = w * ASSETS.build_plot.h / ASSETS.build_plot.w; L.sprite('build_plot', sx(p.x) - w / 2, sy(p.y) - h / 2, { w, h }); }]);   // no empty plots: the player puts buildings anywhere (willy.md §13ud)
         if (bt > 0) Y.push([p.y + 30, () => coverFx(sx(p.x), sy(p.y + 30), Math.max(260, L.hsz(p.id, BH[p.id] || 300) * 1.08), GT - bb.t0, 3.3)]);   /* closed for building: scaffold + tarp */
@@ -828,18 +825,29 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       L.sprite('shotgun', 0, 0, { m: M.of(M.t(x, y - 18 - b), M.r(-0.12)), w, h, pivot: [w / 2, h / 2] });
       if (Math.sin(t * 2.3) > 0.6) L.star(x + 40, y - 40 - b, 22, [1, 0.95, 0.7], (Math.sin(t * 2.3) - 0.6) * 2.5); }]); }
     // survivors from the barn: rigs like the hero's, walking out, then turning to face Willy
-    if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y), run = Math.min(1, n.sp / 200);
+    if (FARM && ST.clearT >= 0 && !ST.mitch && RIGS.npc_mitch && SIM.WATER_TOWER) { const [tx0, ty0] = SIM.WATER_TOWER, F = SIM.TOWER_FOOT();   /* Mitch up on the water tower (willy.md §14.4а) */
+      if (on(F[0], F[1], 600)) actor(F[0], F[1] + 2, () => L.inked(() => rig('npc_mitch', sx(F[0]), sy(F[1]) - 540, 162, -1, { p: 0, run: 0, cyc: cycOf('npc_mitch', HCYC), lift: 0.04, lean: 0, aim: null,
+        arm: Math.sin(GT * 2.2) > 0.6 ? -1.1 + 0.5 * Math.sin(GT * 9) : 0.08 * Math.sin(GT * 1.6), u: { tint: [1, 1, 1, 0] }, id: 'mitchtop' }), { r: 1.8, col: INK })); }
+    if (FARM && ST.built && ST.built.ladder && SIM.WATER_TOWER && ASSETS.ladder) { const F = SIM.TOWER_FOOT(), A = ASSETS.ladder, h = 380, w = h * A.w / A.h;   /* the new ladder up the tower */
+      if (on(F[0], F[1], 600)) Y.push([F[1] - 20, () => L.sprite('ladder', sx(F[0] + 70) - w / 2, sy(F[1] - 20) - h, { w, h })]); }
+    if (FARM && ST.built && ST.built.pump && SIM.WATER_TOWER) { const F = SIM.TOWER_FOOT();   /* the pump runs: a trickle by the tower */
+      if (on(F[0], F[1], 600)) Y.push([F[1] - 30, () => { const x = sx(F[0] - 110), y = sy(F[1] - 10); L.shadow(x, y + 6, 60, 16, 0.35); L.glow(x, y, 50, [0.5, 0.8, 1], 0.35 + 0.1 * Math.sin(GT * 5), 3);
+        for (let j = 0; j < 3; j++) { const q = ((GT * 1.3 + j / 3) % 1); L.rrect(x - 4, y - 70 + 60 * q, 8, 14, 4, [0.6, 0.85, 1], [0.35, 0.6, 0.9], 0.8 * (1 - q)); } }]); }
+    if (FARM && SIM.WATER_TOWER) for (const b of [].concat(ST.buildT || [])) if (b.id === 'ladder' || b.id === 'pump') { const F = SIM.TOWER_FOOT(), q = Math.max(0, Math.min(1, (GT - b.t0) / (b.dur || 3)));   /* ladder / pump at work */
+      Y.push([F[1] + 60, () => { L.rrect(sx(F[0]) - 80, sy(F[1]) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(sx(F[0]) - 77, sy(F[1]) + 45, 154 * q, 12, 6, b.id === 'pump' ? [0.55, 0.8, 1] : [1, 0.85, 0.4], b.id === 'pump' ? [0.35, 0.6, 0.9] : [0.9, 0.6, 0.2], 1); }]); }
+    if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y) - (n.up || 0), run = Math.min(1, n.sp / 200);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
         arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2) + (1 - run) * (n.k === 'doctor' ? -0.38 : 0.27) * Math.max(0, Math.sin(GT * 0.91 + n.i * 2)) ** 6,
         u: { tint: [1, 1, 1, 0] }, id: 'npc' + n.i }), { r: 1.8, col: INK });});
     /* survivors (willy.md §13j step 7): the one calling for help / following you on a raid; the rescued ones by the farm (drawing only) */
     const SVR = (role) => 's_' + role, SVH = 178;
-    const survivor = (rg, x, y, face, dist, run, wave, id) => { if (!RIGS[rg]) return; L.shadow(x + 5, y + 1, 44, 13, 0.6); L.shadow(x + 2, y + 1, 26, 8, 0.6);
-      L.inked(() => rig(rg, x, y, SVH, face, { p: dist / cycOf(rg, HCYC), run, cyc: cycOf(rg, HCYC), lift: 0.04, lean: 0, aim: null,
-        arm: wave ? -1.1 + 0.5 * Math.sin(GT * 9) : 0.08 * Math.sin(GT * 1.6 + id), u: { tint: [1, 1, 1, 0] }, id: 'sv' + id }), { r: 1.8, col: INK }); };
+    const survivor = (rg, x, y, face, dist, run, wave, id, work) => { if (!RIGS[rg]) return; L.shadow(x + 5, y + 1, 44, 13, 0.6); L.shadow(x + 2, y + 1, 26, 8, 0.6);
+      L.inked(() => rig(rg, x, y, SVH, face, { p: dist / cycOf(rg, HCYC), run, cyc: cycOf(rg, HCYC), lift: 0.04, lean: work ? 0.06 * Math.max(0, Math.sin(GT * 4 + id)) : 0, aim: null,
+        arm: wave ? -1.1 + 0.5 * Math.sin(GT * 9) : work ? -0.5 + 0.45 * Math.sin(GT * 4 + id) : 0.08 * Math.sin(GT * 1.6 + id), u: { tint: [1, 1, 1, 0] }, id: 'sv' + id }), { r: 1.8, col: INK }); };   /* work: hands busy (willy.md §14.3а) */
     { const RS = ST.resc; if (RS && RS.loc === ST.loc && on(RS.x, RS.y)) actor(RS.x, RS.y, () => survivor(SVR(RS.role), sx(RS.x), sy(RS.y), RS.face, RS.dist, RS.st === 'follow' && RS.mv ? 1 : 0, RS.st === 'wait' && GT - RS.callT < 1.6, 90)); }
-    if (FARM) (ST.rescued || []).forEach((q, i) => { const x0 = 1350 + i * 115, y0 = 1250 + (i % 2) * 50, x = x0 + 14 * Math.sin(GT * 0.3 + i * 2.1);
+    if (FARM) (ST.rescued || []).forEach((q, i) => { if (q.out) return; if (q.x != null) { const up = q.at === 'post' ? 205 : 0; if (on(q.x, q.y)) actor(q.x, q.y, () => survivor(SVR(q.role), sx(q.x), sy(q.y) - up, q.face || 1, q.dist || 0, q.sp > 1 ? 0.3 : 0, false, 100 + i, !!q.at && q.at !== 'post')); return; }   /* the defender stands up on the platform */   /* at work or home (willy.md §14.3а) */
+      const x0 = 1350 + i * 115, y0 = 1250 + (i % 2) * 50, x = x0 + 14 * Math.sin(GT * 0.3 + i * 2.1);
       if (on(x0, y0)) actor(x, y0, () => survivor(SVR(q.role), sx(x), sy(y0), Math.cos(GT * 0.3 + i * 2.1) >= 0 ? 1 : -1, x * 3, 0.25, false, 100 + i)); });
     // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
     { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
@@ -924,7 +932,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     const lastL = ST.lines.reduce((m, l) => (!m || l.t > m.t) && GT >= l.t ? l : m, null);   /* one bubble at a time: the newest line */
     for (const l of lastL && FARM ? [lastL] : []) { const n = ST.npc[l.who], a = GT - l.t; if (!n || a < 0 || a > 5) continue;
       const str = T(l.key), sz = 30, tw = L.labelW('say' + l.who, str, { size: sz }), al = Math.min(1, a / 0.15) * Math.min(1, (5 - a) / 0.4), pop = 1 + 0.15 * Math.max(0, 1 - a / 0.15);
-      const bx = Math.max(20 + tw / 2 + 24, Math.min(W - 20 - tw / 2 - 24, sx(n.x))); let by = Math.max(205, sy(n.y) - 230);
+      const bx = Math.max(20 + tw / 2 + 24, Math.min(W - 20 - tw / 2 - 24, sx(n.x))); let by = Math.max(205, sy(n.y) - 230 - (n.up || 0));
       const card = ST.ctx && !ST.mapOpen && !ST.travel && /^(upgrade|build|locked)$/.test(ST.ctx.k);   /* the BASE LEVEL / plot card sits at H/2 − 120…−70: the bubble steps above it (willy.md §13ac) */
       if (card && by > H / 2 - 220 && by < H / 2 - 20 && Math.abs(bx - W / 2) < tw / 2 + 360) by = Math.max(205, H / 2 - 220);
       L.rrect(bx - tw / 2 - 24 * pop, by - 30 * pop, tw + 48 * pop, 60 * pop, 26, [1, 0.97, 0.88], [0.93, 0.86, 0.7], 0.95 * al);
@@ -1059,6 +1067,14 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'built' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * q, 40 + 50 * q, DUST, 0.6 * (1 - q), e.t + j);
         L.label('built', T('built_' + e.id), ex, ey - 60 * q, { size: 54, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'harvest' && a < 1.4) L.label('harv', '+' + e.n + ' ' + T('food_n'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
+      if (e.k === 'crate' && a < 4 && ASSETS.crate_air) { const A = ASSETS.crate_air, w = 240, h = w * A.h / A.w, q = Math.min(1, a / 1), gx = sx(e.x + 90), gy = sy(e.y + 200);   /* a radio crate floats down (willy.md §14.6а) */
+        const yy = gy - (1 - q * q) * 520, sw2 = Math.sin(a * 3) * 0.08 * (1 - q), al = Math.min(1, (4 - a) * 2);
+        L.shadow(gx, gy, 60 * (0.4 + 0.6 * q), 16, 0.45 * q * al); if (q >= 1 && a < 1.5) for (let j = 0; j < 4; j++) L.puff(gx - 60 + 40 * j, gy - 6, 30 + 40 * (a - 1), DUST, 0.5 * (1.5 - a) * 2, e.t + j);
+        L.sprite('crate_air', 0, 0, { m: M.of(M.t(gx, yy), M.r(sw2)), w, h, pivot: [w / 2, h * 0.95], u: { alpha: al } }); }
+      if (e.k === 'made' && a < 1.6) { const q = a / 1.6, col = { food: '#8dff8a', water: '#8ad4ff', shells: '#ffe27a', scrap: '#e0c8a0', med: '#ff9a9a' }[e.it] || '#fff';   /* the output popping out of a building (willy.md §14.3а) */
+        itemIcon(e.it, ex - 40, ey - 60 * q, 46 * Math.min(1, a * 6)); L.label('made' + e.it, '+' + e.n, ex + 14, ey - 60 * q, { size: 40, al: 0, a: Math.min(1, 3 * (1 - q)), col }); }
+      if (e.k === 'postshot' && a < 0.14) { const q = a / 0.14, tx = sx(e.tx), ty = sy(e.ty), dx = tx - ex, dy = ty - ey, d = Math.hypot(dx, dy), an = Math.atan2(dy, dx);   /* the defender's shot: flash + tracer */
+        L.glow(ex, ey, 70, [1, 0.8, 0.4], 0.9 * (1 - q), 3); L.solid(ex + dx * (0.3 + 0.6 * q), ey + dy * (0.3 + 0.6 * q), Math.min(90, d * 0.4), 6, [1, 0.85, 0.5], an, 0, 3); }
       if (e.k === 'drawwater' && a < 1.4) L.label('dwat', '+' + e.n + ' ' + T('water_n'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8ad4ff' });
       if (e.k === 'baseup' && a < 2) { const q = a / 2; L.glow(ex, ey + 120, 300 * (0.5 + q), [1, 0.85, 0.4], 0.5 * (1 - q), 3);
         L.label('baseup', T('base_lv') + ' ' + e.lv + '!', ex, ey - 40 * q, { size: 64, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
@@ -1128,6 +1144,11 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.rrect(x, yy - 17, w2, 34, 17, low ? [0.5, 0.08, 0.06] : [0.1, 0.07, 0.06], low ? [0.5, 0.08, 0.06] : [0.1, 0.07, 0.06], low ? 0.85 : 0.6);
           const ih = 28, iw = ih * A.w / A.h; L.sprite(k, x + 22 - iw / 2, yy - ih / 2, { w: iw, h: ih });
           L.label('hs' + k, txt, x + 40, yy, { size: 24, al: 0, a: 0.95, col: low ? '#ffb0a0' : '#d8ccb4' }); }); }
+      { const hi = sub && ST.loc === 'farm' && SIM.hordeIn ? SIM.hordeIn(ST) : null;   /* the Horde under DAY N (willy.md §14.6а) */
+        if (ST.horde || ST.finale === 1 || (hi != null && hi <= K.HORDE.warn)) { const now = !!ST.horde, left = now ? ST.z.filter((z) => z.horde && z.deadT < 0).length + Math.max(0, ST.horde.n - (ST.horde.made || 0)) : 0;
+          const txt = now ? T('horde_left', { n: left }) : ST.finale === 1 ? T('finale_chip') : hi === 0 ? T('horde_tonight') : T('horde_in', { n: hi }), w3 = L.labelW('hordec', txt, { size: 24 }) + 34, yy = cy2 + 88, hot = now || hi === 0 || ST.finale === 1;
+          L.rrect(W / 2 - w3 / 2, yy - 17, w3, 34, 17, hot ? [0.55, 0.08, 0.06] : [0.1, 0.07, 0.06], hot ? [0.55, 0.08, 0.06] : [0.1, 0.07, 0.06], hot ? 0.75 + 0.2 * Math.sin(GT * 5) : 0.6);
+          L.label('hordec', txt, W / 2, yy, { size: 24, al: 0.5, col: hot ? '#ffd0c0' : '#ffb070' }); } }
       const nb = ST.ev.filter((e) => /^(dusk|nightfall|fdusk|fnight|fmorning)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.2 && ST.hp > 0).slice(-1);   // not over the death line (willy.md §13ac)   /* one banner: the newest */
       for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
         const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);
@@ -1137,6 +1158,37 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       for (const e of mb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.2 - a) * 2), bad = e.hungry > 0;
         L.label('mealb', bad ? T('meal_hungry', { n: e.hungry }) : T('meal_ok', { f: e.ate, w: e.drank }), W / 2, H / 2 - 210, { size: bad ? 56 : 48, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#fff0b0' });
         if (bad) L.label('mealb2', e.sad ? T('meal_sad', { n: e.sad }) : T('meal_tip'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffd0c0' }); } }
+    { const rb2 = ST.ev.filter((e) => (e.k === 'arrive' || e.k === 'sos' || e.k === 'onair' || e.k === 'gotbattery') && GT - e.t >= 0 && GT - e.t <= 3.4).slice(-1);   /* the radio (willy.md §14.4а) */
+      for (const e of rb2) { const a = GT - e.t, al = Math.min(1, a * 3, (3.4 - a) * 2), sos = e.k === 'sos';
+        const str = e.k === 'arrive' ? T('arrive_t', { name: T(e.nm ? 'sv_' + e.role + '_' + e.nm : 'sv_' + e.role) }) : sos ? T('sos_t', { loc: (SIM.LOCS[e.loc] || {}).name || e.loc }) : e.k === 'onair' ? T('onair_t') : T('got_battery');
+        L.label('radiob', str, W / 2, H / 2 - 210, { size: sos ? 54 : 50, al: 0.5, a: al, col: sos ? '#ff8a7a' : e.k === 'arrive' ? '#8dff8a' : '#ffe27a' });
+        if (sos || e.k === 'arrive') L.label('radiob2', T(sos ? 'sos_sub' : 'arrive_sub'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
+    { const pb = ST.ev.filter((e) => /^(part|chapter|finaleset)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.8).slice(-1);   /* radio parts and chapters (willy.md §14.5а) */
+      for (const e of pb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.8 - a) * 2), ic = e.loc ? 'part_' + e.loc : null;
+        const str = e.k === 'part' ? T('part_t', { name: T('part_' + e.loc) }) : e.k === 'chapter' ? T('ch_title', { n: e.n }) + ' · ' + T('ch_' + e.n + '_t') : T('great_t');
+        const sub2 = e.k === 'part' ? T('part_sub') : e.k === 'chapter' ? T('ch_sub', { lv: e.n + 1 }) : T('finale_chip');
+        if (ic && ASSETS[ic]) { const A = ASSETS[ic], ih = 96, iw = ih * A.w / A.h, s0 = Math.min(1, a * 4), ix = W / 2 - L.labelW('partb', str, { size: 52 }) / 2 - 30 - iw / 2; L.sprite(ic, ix - iw * s0 / 2, H / 2 - 210 - ih * s0 / 2, { w: iw * s0, h: ih * s0, u: { alpha: al } }); }
+        L.label('partb', str, W / 2, H / 2 - 210, { size: 52, al: 0.5, a: al, col: '#ffe27a' });
+        L.label('partb2', sub2, W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
+    { const hb = ST.ev.filter((e) => /^(horde|hordewon|hordelost|hordeno|crate)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.8).slice(-1);   /* the Horde, radio crates (willy.md §14.6а) */
+      for (const e of hb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.8 - a) * 2), bad = e.k === 'horde' || e.k === 'hordelost' || e.k === 'hordeno';
+        const list = (o) => Object.keys(o || {}).filter((k) => o[k] > 0).map((k) => (e.k === 'hordelost' ? '−' : '+') + o[k] + ' ' + T('m_' + k)).join(' · ');
+        const str = e.k === 'horde' ? (e.fin ? T('great_t') : T('horde_t', { n: e.hk })) : e.k === 'hordewon' ? T('hordewon_t') : e.k === 'hordelost' ? T('hordelost_t') : e.k === 'hordeno' ? T('hordeno_t') : T('crate_t');
+        const sub2 = e.k === 'horde' ? T(e.fin ? 'finale_sub' : 'horde_sub') : e.k === 'hordewon' ? T('hordewon_sub', { xp: e.xp, c: e.coins }) : e.k === 'hordelost' ? list(e.lost) : e.k === 'crate' ? [list(e.got), '+' + e.coins + ' ' + T('m_coin')].concat(e.gear ? [T(e.gear > 1 ? 'crate_leg' : 'crate_gear')] : []).join(' · ') : '';
+        L.label('hordeb', str, W / 2, H / 2 - 210, { size: 56, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#ffe27a' });
+        if (sub2) L.label('hordeb2', sub2, W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
+    { const pb = ST.ev.filter((e) => e.k === 'plv' && GT - e.t >= 0 && GT - e.t <= 3).slice(-1);   /* a survivor's new level (willy.md §14.3а) */
+      for (const e of pb) { const a = GT - e.t, al = Math.min(1, a * 3, (3 - a) * 2); L.label('plvb', T('p_lvup', { name: T('sv_' + e.role), n: e.lv }), W / 2, H / 2 - 210, { size: 50, al: 0.5, a: al, col: '#ffe27a' }); } }
+    { const sb = ST.ev.filter((e) => e.k === 'back' && GT - e.t >= 0 && GT - e.t <= 3.6).slice(-1);   /* back from a sortie (willy.md §14.6б) */
+      for (const e of sb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.6 - a) * 2), nm = T(e.nm ? 'sv_' + e.role + '_' + e.nm : 'sv_' + e.role);
+        const parts = Object.keys(e.got || {}).map((k) => '+' + e.got[k] + ' ' + T(k === 'coin' ? 'm_coin' : k === 'food' ? 'food_n' : k === 'water' ? 'water_n' : k === 'shells' ? 'shells' : 'm_' + k));
+        L.label('backb', T('back_t', { name: nm, loc: T('sl_' + e.loc) }), W / 2, H / 2 - 210, { size: 48, al: 0.5, a: al, col: '#8dff8a' });
+        L.label('backb2', parts.length ? parts.join(' · ') : T('back_none'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
+    { const ab = ST.ev.filter((e) => e.k === 'away' && GT - e.t >= 0 && GT - e.t <= 5).slice(-1);   /* the farm while the game was closed (willy.md §14.3а) */
+      for (const e of ab) { const a = GT - e.t, al = Math.min(1, a * 3, (5 - a) * 2), sg = (n) => (n > 0 ? '+' : '') + n, hrs = e.sec < 3600 ? Math.max(1, Math.round(e.sec / 60)) + ' min' : Math.round(e.sec / 3600) + ' h';
+        const parts = [[e.food, 'food_n'], [e.water, 'water_n'], [e.shells, 'shells'], [e.scrap, 'm_scrap'], [e.med, 'm_med'], [e.plank, 'm_plank'], [e.nail, 'm_nail'], [e.cloth, 'm_cloth'], [e.coin, 'm_coin']].filter(([n]) => n).map(([n, k]) => sg(n) + ' ' + T(k)).concat(e.sorties ? [T('away_sort', { n: e.sorties })] : []);
+        L.label('awayb', T('away_t', { h: hrs }), W / 2, H / 2 - 230, { size: 50, al: 0.5, a: al, col: '#fff0b0' });
+        L.label('awayb2', parts.length ? parts.join('   ') : T('away_none'), W / 2, H / 2 - 170, { size: 32, al: 0.5, a: al, col: '#ffe9c0' }); } }
     /* Boss status goes below the objectives, leaving the bottom strip for supplies. */
     { const bz = ST.z.find((z) => z.boss && z.deadT < 0 && z.m !== 'idle' && z.m !== 'home');
       if (bz) { const bw = 482, bx = 238, by = 298, f = Math.max(0, bz.hp / (bz.hp0 || 1)), nm = T('boss_' + bz.t), hit = GT - bz.hitT < 0.12;
@@ -1340,6 +1392,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (SIM.GEAR) capacity(B.gear, 'g_armyhelm', (ST.pocket || []).length, SIM.GEAR.POCKET);
     }
     /* the BUILD button (opens the build menu) and, while placing, PLACE / CANCEL (willy.md §13p) */
+    if (!ST.menu && SIM.workOn && SIM.workOn(ST)) { const b = SIM.WORK_BTN, fr = SIM.idle(ST).length, open = SIM.JOBS.some((id) => SIM.crew(ST, id).length < SIM.slotsOf(ST, id));   /* WORKERS (willy.md §14.3а) */
+      btn(b, true, fr && open ? [0.55, 0.9, 1] : null); if (RIGS.s_builder) L.inked(() => rig('s_builder', b.x, b.y + 4, 66, 1, { p: 0, run: 0, cyc: cycOf('s_builder', HCYC), lift: 0, lean: 0, aim: null, arm: 0, u: { tint: [1, 1, 1, 0] }, id: 'wbtn' }), { r: 1.2, col: INK });
+      L.label('wbtn', T('workers'), b.x, b.y + 34, { size: 24, al: 0.5 });
+      if (fr && open) { L.rrect(b.x + 26, b.y - 58, 40, 40, 20, [1, 0.45, 0.3], [0.8, 0.25, 0.15], 1); L.label('wbn', String(fr), b.x + 46, b.y - 38, { size: 26, al: 0.5, col: '#fff' }); } }
     if (SIM.editOn && SIM.editOn(ST)) { const b = SIM.EDIT_BTN; btn(b, true, [0.6, 0.85, 1]); L.label('ed_btn', 'EDIT', b.x, b.y, { size: 26, al: 0.5 }); }
     if (!ST.menu && !ST.mapOpen && !ST.travel) { if (SIM.buildOn(ST)) { const b = SIM.BUILD_BTN, A = ASSETS.build_plot, iw = 92, ih = iw * A.h / A.w; btn(b, true, [1, 0.8, 0.35]);
         L.sprite('build_plot', b.x - iw / 2, b.y - 10 - ih / 2, { w: iw, h: ih }); L.label('bbtn', T('build'), b.x, b.y + 34, { size: 28, al: 0.5 });
@@ -1362,15 +1418,20 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(c.cost || K.BASE.up), c.ok, 'bld_home' + Math.min(3, SIM.homeLv(ST) + 1)); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
-        L.label('ctx2', T((ST.baseLv || 1) === 1 ? 'up_hint' : 'up_hint' + Math.min(3, SIM.homeLv(ST) + 1)), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
+        L.label('ctx2', (ST.baseLv || 1) >= 4 ? T('up_hint4', { n: (ST.baseLv || 1) + 1, d: 2 * ((ST.baseLv || 1) + 1) }) : T((ST.baseLv || 1) === 1 ? 'up_hint' : 'up_hint' + Math.min(3, SIM.homeLv(ST) + 1)), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
       if ((c.k === 'upgrade' && c.turn) || c.k === 'hturn') big(c.k === 'hturn' ? b1 : b2, T('turn'), '', 1, null);   /* TURN Willy's home by 45° (willy.md §13yb) */
       /* building level 2 (willy.md §13k): an UPGRADE button above the others, the level in the title */
       const upB = (b, id) => { if (!c.up) return; big(b, c.ubusy ? '...' : c.uother ? T('busy_b') : T('upgrade'), c.uother ? T('onebuild') : cost(c.ucost), c.uok, null);
-        L.label('ctx2', T('up_' + id), W / 2, H / 2 - 300, { size: 26, al: 0.5 }); };
-      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up && c.k === 'bup' ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up && c.k === 'bup' ? 350 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
+        L.label('ctx2', T(c.lv >= 2 && /^(workshop|hospital|garden)$/.test(id) ? 'up_more' : 'up_' + id), W / 2, H / 2 - 195, { size: 26, al: 0.5 }); };   // past level 2: the E6 levels (willy.md §14.6а)
+      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up && c.k === 'bup' ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up && c.k === 'bup' ? 240 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
       if (c.k === 'work' || c.k === 'mac') { big(b1, T('mac_b'), c.fleft > 0 ? T('repairing') + ' ' + Math.ceil(c.fleft) + ' ' + T('sec') : T('mac_sub'), true, 'shotgun');   // MAC: the workshop window (willy.md §13v)
         if (c.k === 'work') { title('workshop'); } }
       if (c.k === 'doc') big(b1, T('doc_b'), T('doc_sub'), true, 'medkit');
+      if (c.k === 'ladder' || c.k === 'pump') { big(b1, c.busy ? '...' : c.other ? T('busy_b') : T(c.k === 'ladder' ? 'fix_ladder' : 'fix_pump'), c.other ? T('onebuild') : cost(c.cost) + ' · ' + c.dur + ' ' + T('sec'), c.ok && !c.busy, c.k === 'ladder' ? 'ladder' : null);   /* the water tower (willy.md §14.4а) */
+        L.label('ctx', T('n_tower'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'part') { big(b1, T('install'), T('part_' + c.id), 1, 'part_' + c.id); L.label('ctx', T('ch_title', { n: c.n }), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }   /* willy.md §14.5а */
+      if (c.k === 'finale') { big(b1, T('great_b'), T('great_sub'), 1, 'radio'); L.label('ctx', T('great_t'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
+      if (c.k === 'onair') { big(b1, T('broadcast'), c.ok ? T('onair_sub') : T('need_' + c.why), !!c.ok, 'radio'); L.label('ctx', T('n_radio'), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'hosp') { big(b1, T('doc_b'), c.hleft > 0 ? T('healing') + ' ' + Math.ceil(c.hleft) + ' ' + T('sec') : T('doc_sub'), true, 'medkit');   // DOC: the hospital window
         title('hospital'); if (ST.hospMed && ST.hospMed.n) L.label('ctx3', '+' + ST.hospMed.n + ' ' + T('m_med'), W / 2, H / 2 + 200, { size: 30, al: 0.5, col: '#8dff8a' }); }
       if (c.k === 'bup') { upB(b1, c.id); title(c.id); }
@@ -1391,13 +1452,20 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         L.shadow(R.x + P.u * R.w + w * 0.08, R.y + P.v * R.h + h * 0.08, w * 0.5, h * 0.16, 0.35); L.sprite(P.art, R.x + P.u * R.w - w / 2, R.y + P.v * R.h - h * 0.72, { w, h }); }
       const plate = (id, s, x, y, size, col) => { const w = L.labelW(id, s, { size }) + 34; L.rrect(x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.6, [1, 0.97, 0.88], [0.9, 0.82, 0.62], 0.92); L.label(id, s, x, y, { size, al: 0.5, col, out: '#fff4d8' }); };
       plate('maptitle', T('map_title'), R.x + R.w * 0.2, R.y + R.h * 0.075, 52, INKC);
+      const need0 = (id) => SIM.farmNeed && SIM.farmNeed(ST, id);
       for (const c of SIM.mapCards()) { const here = c.id === ST.loc, info = SIM.raidInfo(ST, c.id), home = SIM.LOCS[c.id].home, lock = info.locked;
         const shake = ST.ev.some((e) => e.k === 'locked' && e.id === c.id && GT - e.t < 0.3) ? 6 * Math.sin(GT * 70) : 0, x = c.x + shake, y = c.y, pulse = 0.5 + 0.5 * Math.sin(t * 4 + c.x);
         const col = here ? [1, 1, 1] : lock ? [0.6, 0.58, 0.55] : home ? [0.45, 0.9, 0.5] : [1, 0.82, 0.3], dk = col.map((q) => q * 0.6);
         if (!lock && !here) L.glow(x, y, 80 + 14 * pulse, col, 0.45 + 0.2 * pulse, 2.5);
         L.shadow(x + 3, y + 6, 26, 12, 0.5); L.rrect(x - 22, y - 22, 44, 44, 22, col, dk, 1); L.ring(x, y, 27, 27, here ? [1, 0.85, 0.3] : [0.23, 0.14, 0.09], 0.95, 0.16);
         const ly = c.label === 'up' ? y - 104 : y + 66, sub = here ? T('you_are_here') : lock ? T('locked') : home ? T('home') : info.visited ? T('cleared_pct', { n: info.pct }) : info.total + ' ' + T('zombies');
-        if (!ST.brief) { plate('pn' + c.id, c.name, x, ly, 30, INKC); plate('ps' + c.id, sub, x, ly + 42, 22, lock ? '#7a5a4a' : here ? '#5a4a3a' : '#7a2a1a'); } }   /* labels hide under the briefing */
+        if (!ST.brief) { plate('pn' + c.id, c.name, x, ly, 30, INKC); plate('ps' + c.id, sub, x, ly + 42, 22, lock ? '#7a5a4a' : here ? '#5a4a3a' : '#7a2a1a'); }
+        if (ST.sos && ST.sos.loc === c.id && !ST.brief) { const k = 0.5 + 0.5 * Math.sin(t * 8), ny = c.label === 'up' ? y + 62 : y - 70;   /* an SOS call (willy.md §14.4а) */
+          L.glow(x, y, 90 + 20 * k, [1, 0.3, 0.2], 0.4 + 0.3 * k, 2.5); L.rrect(x - 50, ny - 24 - (need0(c.id) ? 54 : 0), 100, 48, 24, [0.95, 0.25, 0.2], [0.65, 0.1, 0.08], 0.9 + 0.1 * k);
+          L.label('psos' + c.id, 'SOS', x, ny - (need0(c.id) ? 54 : 0), { size: 28, al: 0.5, col: '#fff' }); }
+        const need = SIM.farmNeed ? SIM.farmNeed(ST, c.id) : null;   /* the farm is short of it: go here (willy.md §14.3а) */
+        if (need && !ST.brief && !lock) { const k = 0.5 + 0.5 * Math.sin(t * 5), ny = c.label === 'up' ? y + 62 : y - 70; L.rrect(x - 74, ny - 24, 148, 48, 24, need === 'food' ? [0.6, 0.95, 0.45] : [0.5, 0.82, 1], need === 'food' ? [0.3, 0.6, 0.2] : [0.2, 0.5, 0.8], 0.85 + 0.15 * k);
+          itemIcon(need, x - 44, ny, 34); L.label('pneed' + c.id, T(need === 'food' ? 'need_food' : 'need_water'), x + 14, ny, { size: 24, al: 0.5, col: '#1e2a14' }); } }   /* labels hide under the briefing */
       const cb = SIM.MAP_CLOSE; btn(cb, true); L.label('mclose', '×', cb.x, cb.y, { size: 60, al: 0.5 });
       /* the briefing panel */
       if (ST.brief) { const info = SIM.raidInfo(ST, ST.brief), P = SIM.BRIEF.panel, x0 = P.x - P.w / 2, y0 = P.y - P.h / 2, RW = SIM.RAID.WARN, lx = x0 + 60, rx = x0 + 580;
@@ -1488,7 +1556,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         L.label('tti', T('q_' + o.id), W / 2, y + 4, { size: 40, al: 0.5, a: al, col: '#3a2418', out: '#fff4d8' });
         L.label('tsub', sub, W / 2, y + 40, { size: 24, al: 0.5, a: al, col: '#6a4a30', out: '#fff4d8' }); } }
     /* pause menu, new-game confirm, the big map (willy.md §13c) */
-    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' || ST.menu === 'gear' ? 0.92 : 0.78);
+    if (ST.tip && !ST.menu) { const a = (ST.t || 0) - ST.tip.t, al = Math.max(0, Math.min(1, a * 3, (6.3 - a) * 2.5));   /* a first-time tip (willy.md §14.5а) */
+      if (al > 0) { const txt = T('tip_' + ST.tip.k), tw = Math.min(1100, L.labelW('tipc', txt, { size: 30 }) + 120), ty = H - 330 + 14 * (1 - Math.min(1, a * 4));
+        L.rrect(W / 2 - tw / 2, ty - 34, tw, 68, 20, [0.13, 0.1, 0.07], [1, 0.82, 0.4], 0.9 * al);
+        L.label('tipq', '?', W / 2 - tw / 2 + 40, ty, { size: 38, al: 0.5, a: al, col: '#ffd23a' });
+        L.label('tipc', txt, W / 2 + 20, ty, { size: 30, al: 0.5, a: al, col: '#fff4d8' }); } }
+    if (ST.seasonT != null && (ST.t || 0) >= ST.seasonT) { const a = (ST.t || 0) - ST.seasonT, al = Math.min(1, a * 1.5), pop = 1 + 0.25 * Math.max(0, 1 - a * 2.5);   /* SEASON 1 COMPLETE (willy.md §14.5а) */
+      L.rrect(0, 0, W, H, 0, [0.04, 0.03, 0.02], [0.04, 0.03, 0.02], 0.72 * al); L.glow(W / 2, H / 2 - 80, 520, [1, 0.75, 0.25], 0.35 * al, 2);
+      L.label('seas1', T('season_t'), W / 2, H / 2 - 110, { size: 92 * pop, al: 0.5, a: al, col: '#ffd23a' });
+      L.label('seas2', T('season_sub'), W / 2, H / 2 - 20, { size: 40, al: 0.5, a: al, col: '#fff0c8' });
+      L.label('seas3', T('season_rw', { xp: SIM.K.FINALE.xp, c: SIM.K.FINALE.coins }), W / 2, H / 2 + 50, { size: 30, al: 0.5, a: al * 0.95, col: '#ffe9c0' });
+      if (a > 1) L.label('seas4', T('tap_close'), W / 2, H / 2 + 150, { size: 26, al: 0.5, a: al * (0.6 + 0.3 * Math.sin(GT * 3)), col: '#d8ccb4' }); }
+    if (ST.menu) { L.rrect(0, 0, W, H, 0, [0.05, 0.04, 0.03], [0.05, 0.04, 0.03], ST.menu === 'bigmap' || ST.menu === 'hero' || ST.menu === 'quests' || ST.menu === 'bag' || ST.menu === 'shop' || ST.menu === 'gear' || ST.menu === 'workers' ? 0.92 : 0.78);
       const rb = (b, label, hot, warn) => { L.shadow(b.x, b.y + b.h / 2, b.w / 2, 16, 0.35);
         L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26, warn ? [0.85, 0.35, 0.25] : hot ? [1, 0.88, 0.55] : [1, 0.95, 0.82], warn ? [0.6, 0.2, 0.15] : hot ? [0.9, 0.65, 0.3] : [0.88, 0.78, 0.58], 1);
         L.label('mb_' + b.id, label, b.x, b.y, { size: 40, al: 0.5, col: warn ? '#fff4d8' : '#3a2418', out: warn ? '#3a1410' : '#fff4d8' }); };
@@ -1503,8 +1582,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.label('qlr' + i, T('reward') + ': ' + rewardOf(q), x0 + 1084, y + 56, { size: 26, al: 1, col: '#a0521a', out: '#fff4d8' });
           if ((ST.qready || {})[q.id]) { const B = SIM.QCLAIM; L.glow(B.x, B.y, 170, [0.5, 1, 0.4], 0.3 + 0.15 * Math.sin(GT * 6), 2.2); L.shadow(B.x, B.y + B.h / 2, B.w / 2, 14, 0.35);
             L.rrect(B.x - B.w / 2, B.y - B.h / 2, B.w, B.h, 26, [0.55, 0.9, 0.4], [0.3, 0.65, 0.22], 1); L.label('qcb', T('claim'), B.x, B.y, { size: 40, al: 0.5, col: '#fffbe8', out: '#24501a' }); } });
-        const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]);
-        if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
+        const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]), DL = ST.daily && SIM.DAILY_ROWS ? ST.daily.list : null;
+        if (DL) { L.label('qdt', T('daily_t'), x0, 470, { size: 34, al: 0, col: '#ffe27a' }); L.label('qdt2', T('daily_sub'), x0 + 1120, 470, { size: 24, al: 1, col: '#d8ccb4' });   /* daily tasks (willy.md §14.6а) */
+          if (!DL.length) L.label('qdnone', T('daily_none'), W / 2, 600, { size: 30, al: 0.5, col: '#d8ccb4' });
+          DL.forEach((o, i) => { const B = SIM.DAILY_ROWS[i], y = B.y, h = SIM.dailyProg(ST, o), ok = h >= o.n;
+            L.rrect(x0, y - 50, 1120, 100, 22, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
+            L.label('qdl' + i, T('d_' + o.id, { n: o.n, loc: o.loc ? (SIM.LOCS[o.loc] || {}).name || o.loc : '' }), x0 + 30, y - 16, { size: 32, al: 0, col: '#3a2418', out: '#fff4d8' });
+            L.rrect(x0 + 30, y + 14, 520, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 32, y + 16, 516 * Math.min(1, h / o.n), 14, 7, [0.45, 0.8, 0.35], [0.3, 0.6, 0.22], 1);
+            L.label('qdp' + i, h + ' / ' + o.n, x0 + 570, y + 23, { size: 24, al: 0, col: '#3a2418', out: '#fff4d8' });
+            if (ok) { L.glow(B.x, B.y, 150, [0.5, 1, 0.4], 0.25 + 0.12 * Math.sin(GT * 6), 2.2); L.rrect(B.x - B.w / 2, B.y - B.h / 2, B.w, B.h, 24, [0.55, 0.9, 0.4], [0.3, 0.65, 0.22], 1);
+              L.label('qdc' + i, T('claim'), B.x, B.y, { size: 34, al: 0.5, col: '#fffbe8', out: '#24501a' }); }
+            else L.label('qdr' + i, T('reward') + ': ' + T('crate_s'), B.x + B.w / 2 - 24, B.y + 20, { size: 24, al: 1, col: '#a0521a', out: '#fff4d8' }); }); }
+        else if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
           done.slice(-9).forEach((q, i) => L.label('qd' + i, '• ' + T('q_' + q.id), W / 2 - 520 + (i % 3) * 360, 760 + Math.floor(i / 3) * 50, { size: 26, al: 0, col: '#d8f0c0' })); }
         L.label('qclose', T('tap_close'), W / 2, H - 60, { size: 28, al: 0.5, a: 0.8 }); }
       if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(ST), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
@@ -1553,6 +1642,32 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.label('shb' + b.id, lab, b.x, b.y - (sub && b.id.startsWith('up_') ? 14 : 0), { size: b.id.startsWith('up_') ? 26 : 30, al: 0.5, col: on ? '#fffbe8' : '#4a3a2a', out: on ? '#24501a' : '#f0e4cc' });
           if (sub) L.label('shs' + b.id, sub, b.id.startsWith('up_') ? b.x : b.x - b.w / 2 - 16, b.id.startsWith('up_') ? b.y + 22 : b.y + 34, { size: 24, al: b.id.startsWith('up_') ? 0.5 : 1, col: b.id.startsWith('up_') ? (on ? '#fffbe8' : '#4a3a2a') : '#a0521a', out: '#f0e4cc' }); }
         rb(SIM.SHOP_CLOSE, T('m_resume'), true); }
+      if (ST.menu === 'workers') { const rows = SIM.WORK_ROWS(ST), K2 = SIM.K.JOBS, sel = ST.wsel, pick = ST.wpick;   /* the WORKERS panel (willy.md §14.3а) */
+        L.label('wtitle', T('workers'), W / 2, 100, { size: 64, al: 0.5, col: '#ffe27a' });
+        L.label('wsub', T(pick ? 'w_pickjob' : sel ? 'w_pickman' : 'w_hint'), W / 2, 162, { size: 28, al: 0.5, col: pick || sel ? '#8dff8a' : '#d8c8a8' });
+        const who = (w) => { const r = SIM.resOf(ST, w); return r ? { rg: 's_' + r.role, nm: T(r.nm ? 'sv_' + r.role + '_' + r.nm : 'sv_' + r.role), lv: r.lv || 1 } : { rg: w === 'doctor' ? 'npc_doctor' : 'npc_mechanic', nm: w === 'doctor' ? 'DOC' : 'MAC', lv: 1 }; };
+        L.label('wbeds', T('w_beds', { n: (ST.rescued || []).length, m: SIM.beds(ST) }), W / 2 + 600, 100, { size: 28, al: 1, col: '#d8c8a8' });
+        const person = (w, b, job) => { const P = who(w), own = job && SIM.ownJob(ST, w, job); if (RIGS[P.rg]) L.inked(() => rig(P.rg, b.x - b.w / 2 + 40, b.y + 46, 92, 1, { p: 0, run: 0, cyc: cycOf(P.rg, HCYC), lift: 0, lean: 0, aim: null, arm: 0, u: { tint: [1, 1, 1, 0] }, id: 'wp' + w }), { r: 1.2, col: INK });
+          L.label('wpn' + w + (job || ''), P.nm, b.x - b.w / 2 + 80, b.y - 20, { size: P.nm.length > 10 ? 17 : P.nm.length > 8 ? 19 : 23, al: 0, col: '#3a2418', out: '#fff4d8' });
+          const tr = job === 'sortie' && (ST.trips || {})[w], ts = tr && tr.loc ? T('sl_' + tr.loc) + ' ' + Math.floor(Math.max(0, tr.left) / 60) + ':' + String(Math.floor(Math.max(0, tr.left) % 60)).padStart(2, '0') : null;   /* willy.md §14.6б */
+          const tsz = ts ? Math.min(20, 20 * (b.w - 92) / Math.max(1, L.labelW('wplm', ts, { size: 20 }))) : 24;
+          L.label('wpl' + w + (job || ''), ts || T('lv_s') + ' ' + P.lv + (own ? '  ★' : ''), b.x - b.w / 2 + 80, b.y + 16, { size: tsz, al: 0, col: own ? '#a0521a' : '#6a4a30', out: '#fff4d8' }); };
+        const JJ = SIM.workJobs(ST), RH = JJ.length > 5 ? 90 : JJ.length > 4 ? 104 : 116;
+        JJ.forEach((id, i) => { const y = 236 + i * (JJ.length > 5 ? 96 : JJ.length > 4 ? 112 : 128), x0 = W / 2 - 600, built = id === 'sortie' ? SIM.slotsOf(ST, id) > 0 : ST.built && ST.built[id], lv = SIM.blvOf ? SIM.blvOf(ST, id) : 1, Y = SIM.yieldOf(ST, id), hot = sel === id;
+          L.rrect(x0, y - RH / 2, 1240, RH, 24, hot ? [1, 0.9, 0.6] : [1, 0.95, 0.82], hot ? [0.9, 0.7, 0.35] : [0.88, 0.78, 0.58], built ? 0.95 : 0.55);
+          const ik = id === 'pump' ? 'bld_watertower' : id === 'sortie' ? 'truck_home' : id, A = ASSETS[ik]; if (A) { const ih = 92, iw = Math.min(120, ih * A.w / A.h), ih2 = iw * A.h / A.w; L.sprite(ik, x0 + 70 - iw / 2, y - ih2 / 2, { w: iw, h: ih2, u: { alpha: built ? 1 : 0.5 } }); }
+          L.label('wn' + id, T('n_' + id) + (built && id !== 'pump' && id !== 'sortie' ? '  ' + T('lv_s') + ' ' + lv : ''), x0 + 140, y - 18, { size: 32, al: 0, col: '#3a2418', out: '#fff4d8' });
+          const sd = id === 'sortie' ? SIM.sortieDay(ST) : 0, out = id === 'sortie' ? (sd == null ? T('w_noclr') : sd > 0 ? T('w_sortie', { n: Math.round(sd * 10) / 10 }) : T('w_sortie0')) : !built ? T(id === 'pump' ? 'w_pumpfix' : 'w_build') : id === 'post' ? T('w_post') : Object.keys(Y).map((k) => '+' + (Math.round(Y[k] * 10) / 10) + ' ' + T(k === 'food' ? 'food_n' : k === 'med' ? 'm_med' : k === 'scrap' ? 'm_scrap' : k === 'water' ? 'water_n' : 'shells')).join(' · ') + (Object.keys(Y).length ? ' / ' + T('w_day') : '');
+          L.label('wo' + id, out || T('w_nobody'), x0 + 140, y + 22, { size: 23, al: 0, col: built ? '#6a4a30' : '#a0521a', out: '#fff4d8' }); });
+        for (const b of rows) { if (b.id !== 'slot') continue; const empty = !b.who, hot = empty && !b.lock && !b.none && (sel === b.job || pick);
+          L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 20, b.none || b.lock ? [0.75, 0.68, 0.58] : hot ? [0.55, 0.9, 0.4] : empty ? [0.98, 0.92, 0.78] : [1, 0.98, 0.9], b.none || b.lock ? [0.6, 0.52, 0.42] : hot ? [0.3, 0.65, 0.22] : [0.8, 0.68, 0.48], b.none ? 0.35 : 1);
+          if (b.none) continue; if (b.lock) { L.label('wlk' + b.job + b.k, T('w_lock', { n: b.k + 1 }), b.x, b.y, { size: 24, al: 0.5, col: '#4a3a2a' }); continue; }
+          if (empty) { L.label('wpl' + b.job + b.k, '+', b.x, b.y - 4, { size: 64, al: 0.5, col: hot ? '#fffbe8' : '#a08060', out: hot ? '#24501a' : '#fff4d8' }); continue; }
+          person(b.who, b, b.job); }
+        const fr = rows.filter((b) => b.id === 'idle');
+        L.label('wfree', fr.length ? T('w_free') : T((ST.rescued || []).length ? 'w_allbusy' : 'w_noone'), W / 2, 774, { size: 28, al: 0.5, col: '#d8c8a8' });
+        for (const b of fr) { const on = pick === b.who; L.rrect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 20, on ? [0.55, 0.9, 0.4] : sel ? [1, 0.92, 0.6] : [1, 0.95, 0.82], on ? [0.3, 0.65, 0.22] : [0.88, 0.78, 0.58], 1); person(b.who, b, sel); }
+        rb(SIM.WORK_CLOSE, T('m_resume'), true); }
       if (ST.menu === 'bag') { const list = SIM.bagList(ST), sel = ST.bagSel ?? -1;
         L.label('btitle', T('backpack'), W / 2, 110, { size: 70, al: 0.5, col: '#ffe27a' });
         const BC = SIM.bagCap(ST), BN = SIM.bagNext(ST);
