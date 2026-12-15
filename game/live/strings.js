@@ -47,6 +47,11 @@ STR.en = {
   tip_workers: 'A new pair of hands! Tap WORKERS to give them a job', tip_sos: 'An SOS on the radio: rescue them in time, the map shows where',
   tip_horde: 'A Horde comes tomorrow night: fix the fence, stock up on shells', tip_part: 'A radio part! Bring it home to Mitch',
   tip_crate: 'Radio crates put materials straight into the storehouse', tip_night: 'Night: more zombies, but the loot is worth ×1.5',
+  /* sorties without the hero (willy.md §14.6б) */
+  n_sortie: 'SORTIE', w_sortie: '~+{n} planks and more / day', w_sortie0: 'Send a survivor out: they bring loot back', w_noclr: 'Clear a location first',
+  back_t: '{name} IS BACK FROM {loc}', back_none: 'Came back empty-handed', away_sort: 'sorties: {n}',
+  sl_suburb: 'SUBURB', sl_gas: 'GAS STATION', sl_supermarket: 'SUPERMARKET', sl_industrial: 'INDUSTRIAL', sl_school: 'SCHOOL', sl_park: 'FUNFAIR',
+  tip_sortie: 'Survivors can go on sorties now: WORKERS → SORTIE',
   tip_daily: 'New daily tasks every morning: see TASKS', tip_finale: 'The radio is complete: talk to Mitch about the Great Broadcast', food_n: 'FOOD', free: 'FREE', tasks: 'TASKS', coins_s: 'coins', new_task: 'NEW TASK', task_done: 'TASK COMPLETE!', reward: 'Reward', done_list: 'DONE', tap_tasks: 'tap for details',
   q_clear: 'Clear the farm', qi_clear: 'Hold FIRE to shoot. Zombies wind up before they hit: step away!',
   q_meet: 'Rescue the survivors', qi_meet: 'Doc and Mac are hiding in the old house. Walk up to them and listen.',
