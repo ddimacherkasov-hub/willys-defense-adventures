@@ -391,11 +391,15 @@ void main() {
       trace('sh'+id,a); trace('elbow'+id,elbow); trace('wrist'+id,wrist); trace('hand'+id,palm);
     };
     const last=front?(mv[1]*gait(-1)[0]>0?-1:1):near;
+    // In profile and three-quarter views the far hand passes behind both thighs.
+    const behindBody = side => (side===held && aiming && weight>.5) ? behind : (!front && side!==near);
+    const leftBehind=behindBody(-1), rightBehind=behindBody(1);
+    if (leftBehind) arm(-1);
+    if (rightBehind) arm(1);
     leg(-last); leg(last);
-    const hidden = side => (side===held && aiming && weight>.5) ? behind : (!front && side!==near);
-    for(const side of [-1,1]) if(hidden(side)) arm(side);
     body();
-    for(const side of [-1,1]) if(!hidden(side)) arm(side);
+    if (!leftBehind) arm(-1);
+    if (!rightBehind) arm(1);
     if (pins) {
       const link = (a,b) => {
         const [x,y]=pins[a], [u,v]=pins[b], len=Math.hypot(u-x,v-y);
