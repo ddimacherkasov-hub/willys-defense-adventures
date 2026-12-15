@@ -561,6 +561,38 @@ void main() {
     if (farS) { leg(farS); leg(near); arm(farS); if (back && gunS === near) arm(near); body(); if (R.pack.z === 'front') pk(); if (!(back && gunS === near)) arm(near); }
     else { const first = dir[1] * legOf('L').fw > 0 ? 'R' : 'L'; leg(first); leg(first === 'L' ? 'R' : 'L'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
   }
+  // Mac stays on his normal route until he reaches the workshop. No extra save state.
+  const atDesk = (n,st) => n.k==='mechanic' && st.built?.workshop && !n.sp &&
+    Math.hypot(n.x-n.tx,n.y-n.ty)<=4;
+  function macDesk(x,y,t,job,bench,zoom=1) {
+    const k=.129*zoom, world=M.of(M.t(x,y),M.s(k,k),M.t(-240,-990));
+    const part=(rect,X,Y,px,py,angle=0,sx=1,sy=sx)=>{
+      const [l,u,r,b]=rect;
+      L.sprite('mac_desk',0,0,{src:[l/1536,u/1024,r/1536,b/1024],w:r-l,h:b-u,
+        m:M.of(world,M.t(X,Y),M.r(angle),M.s(sx,sy)),pivot:[px-l,py-u]});
+    };
+    // Pause to inspect the radio between turns. A real work order drives a faster cycle.
+    const elapsed=job?t-job.t0:t, period=job?1.55:4.8;
+    const phase=(elapsed/period)%1, pause=job?.16:.41;
+    const work=sstep(phase/.12)*(1-sstep((phase-1+pause+.12)/.12));
+    const twist=work*Math.sin(phase*Math.PI*(job?8:12));
+    const inspect=1-work, lift=inspect*62+4*twist;
+    L.shadow(x,y,54*zoom,15*zoom,.55);
+    if (!bench) L.shadow(x+54*zoom,y,48*zoom,15*zoom,.48);
+    part([1028,707,1528,984],392,bench?331:365,1100,785,.16+.052*twist,.65);
+    part([5,173,584,1014],0,0,0,0);
+    part([597,7,1001,510],265,214,767,340,.14*work+.019*twist+.018*Math.sin(t*2.4),.79);
+    if (!bench) part([585,550,1033,970],405,558,585,558,0,1.09);
+    const radioX=bench?548:545, radioY=bench?549:596;
+    part([1088,459,1528,698],radioX,radioY,1226,683,.012*twist,.63);
+    const toolX=radioX+5-inspect*12, toolY=radioY-129-lift*.66;
+    // Pin the tool tip to the panel, rotate the wrist around it and keep the elbow on the sleeve.
+    const vx=.18+.12*twist+.07*inspect, vy=.89;
+    const forearm=[(toolX-152-vx*152)/269,(toolY-466-vy*152)/269,vx,vy,0,0];
+    L.sprite('mac_desk',0,0,{src:[1040/1536,20/1024,1480/1536,328/1024],w:440,h:308,
+      m:M.of(world,M.t(toolX,toolY),forearm),pivot:[369,367]});
+    part([1390,325,1427,450],toolX,toolY,1409,440,-Math.atan2(vx,vy),1,62*Math.hypot(vx,vy)/115);
+  }
   // Dog v2. The four chains share an atlas, but each paw has its own ground target.
   // Inverse skinning interpolates shoulder/hip, elbow/hock and paw without cutting the fur.
   const DOG_SKIN = `
@@ -1278,6 +1310,7 @@ void main() {
     if (FARM && SIM.WATER_TOWER) for (const b of [].concat(ST.buildT || [])) if (b.id === 'ladder' || b.id === 'pump') { const F = SIM.TOWER_FOOT(), q = Math.max(0, Math.min(1, (GT - b.t0) / (b.dur || 3)));   /* ladder / pump at work */
       Y.push([F[1] + 60, () => { L.rrect(sx(F[0]) - 80, sy(F[1]) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(sx(F[0]) - 77, sy(F[1]) + 45, 154 * q, 12, 6, b.id === 'pump' ? [0.55, 0.8, 1] : [1, 0.85, 0.4], b.id === 'pump' ? [0.35, 0.6, 0.9] : [0.9, 0.6, 0.2], 1); }]); }
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y) - (n.up || 0), run = Math.min(1, n.sp / 200);
+      if (atDesk(n,ST)) return macDesk(sx(n.tx),sy(n.ty),GT,ST.fixJob,n.at);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
         arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2) + (1 - run) * (n.k === 'doctor' ? -0.38 : 0.27) * Math.max(0, Math.sin(GT * 0.91 + n.i * 2)) ** 6,
