@@ -1046,6 +1046,10 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (e.k === 'built' && a < 1.2) { const q = a / 1.2; for (let j = 0; j < 6; j++) L.puff(ex - 120 + 48 * j, ey + 100 - 30 * q, 40 + 50 * q, DUST, 0.6 * (1 - q), e.t + j);
         L.label('built', T('built_' + e.id), ex, ey - 60 * q, { size: 54, al: 0.5, a: Math.min(1, 3 * (1 - q)), col: '#ffe27a' }); }
       if (e.k === 'harvest' && a < 1.4) L.label('harv', '+' + e.n + ' ' + T('food_n'), ex, ey - 50 * a, { size: 44, al: 0.5, a: Math.min(1, 3 * (1 - a / 1.4)), col: '#8dff8a' });
+      if (e.k === 'crate' && a < 4 && ASSETS.crate_air) { const A = ASSETS.crate_air, w = 240, h = w * A.h / A.w, q = Math.min(1, a / 1), gx = sx(e.x + 90), gy = sy(e.y + 200);   /* a radio crate floats down (willy.md §14.6а) */
+        const yy = gy - (1 - q * q) * 520, sw2 = Math.sin(a * 3) * 0.08 * (1 - q), al = Math.min(1, (4 - a) * 2);
+        L.shadow(gx, gy, 60 * (0.4 + 0.6 * q), 16, 0.45 * q * al); if (q >= 1 && a < 1.5) for (let j = 0; j < 4; j++) L.puff(gx - 60 + 40 * j, gy - 6, 30 + 40 * (a - 1), DUST, 0.5 * (1.5 - a) * 2, e.t + j);
+        L.sprite('crate_air', 0, 0, { m: M.of(M.t(gx, yy), M.r(sw2)), w, h, pivot: [w / 2, h * 0.95], u: { alpha: al } }); }
       if (e.k === 'made' && a < 1.6) { const q = a / 1.6, col = { food: '#8dff8a', water: '#8ad4ff', shells: '#ffe27a', scrap: '#e0c8a0', med: '#ff9a9a' }[e.it] || '#fff';   /* the output popping out of a building (willy.md §14.3а) */
         itemIcon(e.it, ex - 40, ey - 60 * q, 46 * Math.min(1, a * 6)); L.label('made' + e.it, '+' + e.n, ex + 14, ey - 60 * q, { size: 40, al: 0, a: Math.min(1, 3 * (1 - q)), col }); }
       if (e.k === 'postshot' && a < 0.14) { const q = a / 0.14, tx = sx(e.tx), ty = sy(e.ty), dx = tx - ex, dy = ty - ey, d = Math.hypot(dx, dy), an = Math.atan2(dy, dx);   /* the defender's shot: flash + tracer */
@@ -1118,6 +1122,11 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.rrect(x, yy - 17, w2, 34, 17, low ? [0.5, 0.08, 0.06] : [0.1, 0.07, 0.06], low ? [0.5, 0.08, 0.06] : [0.1, 0.07, 0.06], low ? 0.85 : 0.6);
           const ih = 28, iw = ih * A.w / A.h; L.sprite(k, x + 22 - iw / 2, yy - ih / 2, { w: iw, h: ih });
           L.label('hs' + k, txt, x + 40, yy, { size: 24, al: 0, a: 0.95, col: low ? '#ffb0a0' : '#d8ccb4' }); }); }
+      { const hi = sub && ST.loc === 'farm' && SIM.hordeIn ? SIM.hordeIn(ST) : null;   /* the Horde under DAY N (willy.md §14.6а) */
+        if (ST.horde || (hi != null && hi <= K.HORDE.warn)) { const now = !!ST.horde, left = now ? ST.z.filter((z) => z.horde && z.deadT < 0).length + Math.max(0, ST.horde.n - (ST.horde.made || 0)) : 0;
+          const txt = now ? T('horde_left', { n: left }) : hi === 0 ? T('horde_tonight') : T('horde_in', { n: hi }), w3 = L.labelW('hordec', txt, { size: 24 }) + 34, yy = cy2 + 88, hot = now || hi === 0;
+          L.rrect(W / 2 - w3 / 2, yy - 17, w3, 34, 17, hot ? [0.55, 0.08, 0.06] : [0.1, 0.07, 0.06], hot ? [0.55, 0.08, 0.06] : [0.1, 0.07, 0.06], hot ? 0.75 + 0.2 * Math.sin(GT * 5) : 0.6);
+          L.label('hordec', txt, W / 2, yy, { size: 24, al: 0.5, col: hot ? '#ffd0c0' : '#ffb070' }); } }
       const nb = ST.ev.filter((e) => /^(dusk|nightfall|fdusk|fnight|fmorning)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.2 && ST.hp > 0).slice(-1);   // not over the death line (willy.md §13ac)   /* one banner: the newest */
       for (const e of nb) { const a = GT - e.t;   /* the dusk / nightfall banner */
         const al = Math.min(1, a / 0.25) * Math.min(1, (3.2 - a) / 0.5);
@@ -1132,6 +1141,13 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         const str = e.k === 'arrive' ? T('arrive_t', { name: T(e.nm ? 'sv_' + e.role + '_' + e.nm : 'sv_' + e.role) }) : sos ? T('sos_t', { loc: (SIM.LOCS[e.loc] || {}).name || e.loc }) : e.k === 'onair' ? T('onair_t') : T('got_battery');
         L.label('radiob', str, W / 2, H / 2 - 210, { size: sos ? 54 : 50, al: 0.5, a: al, col: sos ? '#ff8a7a' : e.k === 'arrive' ? '#8dff8a' : '#ffe27a' });
         if (sos || e.k === 'arrive') L.label('radiob2', T(sos ? 'sos_sub' : 'arrive_sub'), W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
+    { const hb = ST.ev.filter((e) => /^(horde|hordewon|hordelost|hordeno|crate)$/.test(e.k) && GT - e.t >= 0 && GT - e.t <= 3.8).slice(-1);   /* the Horde, radio crates (willy.md §14.6а) */
+      for (const e of hb) { const a = GT - e.t, al = Math.min(1, a * 3, (3.8 - a) * 2), bad = e.k === 'horde' || e.k === 'hordelost' || e.k === 'hordeno';
+        const list = (o) => Object.keys(o || {}).filter((k) => o[k] > 0).map((k) => (e.k === 'hordelost' ? '−' : '+') + o[k] + ' ' + T('m_' + k)).join(' · ');
+        const str = e.k === 'horde' ? T('horde_t', { n: e.hk }) : e.k === 'hordewon' ? T('hordewon_t') : e.k === 'hordelost' ? T('hordelost_t') : e.k === 'hordeno' ? T('hordeno_t') : T('crate_t');
+        const sub2 = e.k === 'horde' ? T('horde_sub') : e.k === 'hordewon' ? T('hordewon_sub', { xp: e.xp, c: e.coins }) : e.k === 'hordelost' ? list(e.lost) : e.k === 'crate' ? [list(e.got), '+' + e.coins + ' ' + T('m_coin')].concat(e.gear ? [T(e.gear > 1 ? 'crate_leg' : 'crate_gear')] : []).join(' · ') : '';
+        L.label('hordeb', str, W / 2, H / 2 - 210, { size: 56, al: 0.5, a: al, col: bad ? '#ff8a7a' : '#ffe27a' });
+        if (sub2) L.label('hordeb2', sub2, W / 2, H / 2 - 150, { size: 30, al: 0.5, a: al * 0.9, col: '#ffe9c0' }); } }
     { const pb = ST.ev.filter((e) => e.k === 'plv' && GT - e.t >= 0 && GT - e.t <= 3).slice(-1);   /* a survivor's new level (willy.md §14.3а) */
       for (const e of pb) { const a = GT - e.t, al = Math.min(1, a * 3, (3 - a) * 2); L.label('plvb', T('p_lvup', { name: T('sv_' + e.role), n: e.lv }), W / 2, H / 2 - 210, { size: 50, al: 0.5, a: al, col: '#ffe27a' }); } }
     { const ab = ST.ev.filter((e) => e.k === 'away' && GT - e.t >= 0 && GT - e.t <= 5).slice(-1);   /* the farm while the game was closed (willy.md §14.3а) */
@@ -1336,12 +1352,12 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (c.k === 'build') { const p = V.PLOTS.find((q) => q.id === c.id); big(b1, c.busy ? '...' : c.other ? T('busy_b') : T('build'), c.other ? T('onebuild') : cost(p.cost), c.ok && !c.busy, p.id);
         L.label('ctx', T('plot_' + c.id), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' }); }
       if (c.k === 'upgrade') { big(b1, T('upgrade'), cost(c.cost || K.BASE.up), c.ok, 'bld_home' + Math.min(3, SIM.homeLv(ST) + 1)); L.label('ctx', T('base_lv') + ' ' + (ST.baseLv || 1) + ' → ' + ((ST.baseLv || 1) + 1), W / 2, H / 2 - 120, { size: 40, al: 0.5, col: '#ffe27a' });
-        L.label('ctx2', T((ST.baseLv || 1) === 1 ? 'up_hint' : 'up_hint' + Math.min(3, SIM.homeLv(ST) + 1)), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
+        L.label('ctx2', (ST.baseLv || 1) >= 4 ? T('up_hint4', { n: (ST.baseLv || 1) + 1, d: 2 * ((ST.baseLv || 1) + 1) }) : T((ST.baseLv || 1) === 1 ? 'up_hint' : 'up_hint' + Math.min(3, SIM.homeLv(ST) + 1)), W / 2, H / 2 - 70, { size: 26, al: 0.5 }); }
       if ((c.k === 'upgrade' && c.turn) || c.k === 'hturn') big(c.k === 'hturn' ? b1 : b2, T('turn'), '', 1, null);   /* TURN Willy's home by 45° (willy.md §13yb) */
       /* building level 2 (willy.md §13k): an UPGRADE button above the others, the level in the title */
       const upB = (b, id) => { if (!c.up) return; big(b, c.ubusy ? '...' : c.uother ? T('busy_b') : T('upgrade'), c.uother ? T('onebuild') : cost(c.ucost), c.uok, null);
-        L.label('ctx2', T('up_' + id), W / 2, H / 2 - 300, { size: 26, al: 0.5 }); };
-      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up && c.k === 'bup' ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up && c.k === 'bup' ? 350 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
+        L.label('ctx2', T(c.lv >= 2 && /^(workshop|hospital|garden)$/.test(id) ? 'up_more' : 'up_' + id), W / 2, H / 2 - 195, { size: 26, al: 0.5 }); };   // past level 2: the E6 levels (willy.md §14.6а)
+      const title = (id) => L.label('ctx', T('n_' + id) + '  ' + T('lv_s') + ' ' + c.lv + (c.up && c.k === 'bup' ? ' → ' + (c.lv + 1) : ''), W / 2, H / 2 - (c.up && c.k === 'bup' ? 240 : 120), { size: 40, al: 0.5, col: '#ffe27a' });
       if (c.k === 'work' || c.k === 'mac') { big(b1, T('mac_b'), c.fleft > 0 ? T('repairing') + ' ' + Math.ceil(c.fleft) + ' ' + T('sec') : T('mac_sub'), true, 'shotgun');   // MAC: the workshop window (willy.md §13v)
         if (c.k === 'work') { title('workshop'); } }
       if (c.k === 'doc') big(b1, T('doc_b'), T('doc_sub'), true, 'medkit');
@@ -1487,8 +1503,18 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
           L.label('qlr' + i, T('reward') + ': ' + rewardOf(q), x0 + 1084, y + 56, { size: 26, al: 1, col: '#a0521a', out: '#fff4d8' });
           if ((ST.qready || {})[q.id]) { const B = SIM.QCLAIM; L.glow(B.x, B.y, 170, [0.5, 1, 0.4], 0.3 + 0.15 * Math.sin(GT * 6), 2.2); L.shadow(B.x, B.y + B.h / 2, B.w / 2, 14, 0.35);
             L.rrect(B.x - B.w / 2, B.y - B.h / 2, B.w, B.h, 26, [0.55, 0.9, 0.4], [0.3, 0.65, 0.22], 1); L.label('qcb', T('claim'), B.x, B.y, { size: 40, al: 0.5, col: '#fffbe8', out: '#24501a' }); } });
-        const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]);
-        if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
+        const done = SIM.QUESTS.filter((q) => (ST.qdone || {})[q.id]), DL = ST.daily && SIM.DAILY_ROWS ? ST.daily.list : null;
+        if (DL) { L.label('qdt', T('daily_t'), x0, 470, { size: 34, al: 0, col: '#ffe27a' }); L.label('qdt2', T('daily_sub'), x0 + 1120, 470, { size: 24, al: 1, col: '#d8ccb4' });   /* daily tasks (willy.md §14.6а) */
+          if (!DL.length) L.label('qdnone', T('daily_none'), W / 2, 600, { size: 30, al: 0.5, col: '#d8ccb4' });
+          DL.forEach((o, i) => { const B = SIM.DAILY_ROWS[i], y = B.y, h = SIM.dailyProg(ST, o), ok = h >= o.n;
+            L.rrect(x0, y - 50, 1120, 100, 22, [1, 0.95, 0.82], [0.88, 0.78, 0.58], 0.95);
+            L.label('qdl' + i, T('d_' + o.id, { n: o.n, loc: o.loc ? (SIM.LOCS[o.loc] || {}).name || o.loc : '' }), x0 + 30, y - 16, { size: 32, al: 0, col: '#3a2418', out: '#fff4d8' });
+            L.rrect(x0 + 30, y + 14, 520, 18, 9, [0.35, 0.28, 0.22], [0.35, 0.28, 0.22], 0.7); L.rrect(x0 + 32, y + 16, 516 * Math.min(1, h / o.n), 14, 7, [0.45, 0.8, 0.35], [0.3, 0.6, 0.22], 1);
+            L.label('qdp' + i, h + ' / ' + o.n, x0 + 570, y + 23, { size: 24, al: 0, col: '#3a2418', out: '#fff4d8' });
+            if (ok) { L.glow(B.x, B.y, 150, [0.5, 1, 0.4], 0.25 + 0.12 * Math.sin(GT * 6), 2.2); L.rrect(B.x - B.w / 2, B.y - B.h / 2, B.w, B.h, 24, [0.55, 0.9, 0.4], [0.3, 0.65, 0.22], 1);
+              L.label('qdc' + i, T('claim'), B.x, B.y, { size: 34, al: 0.5, col: '#fffbe8', out: '#24501a' }); }
+            else L.label('qdr' + i, T('reward') + ': ' + T('crate_s'), B.x + B.w / 2 - 24, B.y + 20, { size: 24, al: 1, col: '#a0521a', out: '#fff4d8' }); }); }
+        else if (done.length) { L.label('qdn', T('done_list') + ' (' + done.length + '/' + SIM.QUESTS.length + ')', W / 2, 700, { size: 34, al: 0.5, col: '#c8e8a0' });
           done.slice(-9).forEach((q, i) => L.label('qd' + i, '• ' + T('q_' + q.id), W / 2 - 520 + (i % 3) * 360, 760 + Math.floor(i / 3) * 50, { size: 26, al: 0, col: '#d8f0c0' })); }
         L.label('qclose', T('tap_close'), W / 2, H - 60, { size: 28, al: 0.5, a: 0.8 }); }
       if (ST.menu === 'hero') { const P = K.HERO.per, R = SIM.HERO_ROWS(ST), lvl = ST.lvl || 1, need = SIM.xpNeed(lvl), x0 = W / 2 - 600;
