@@ -1,13 +1,15 @@
 // Level art is derived from the live layouts. Unclassified sprites stay shared.
 (function (root) {
-  function groups(levels, assets) {
+  function groups(levels, assets, pins = {}) {
     const local = new Map(), shared = new Set(Object.keys(assets));
-    const farm = new Set(levels.farm.DECOR.map(d => d[0]));
+    const always = new Set(levels.farm.DECOR.map(d => d[0]));
+    // County map overlays must render before the destination loads.
+    for (const pin of Object.values(pins)) if (pin.art) always.add(pin.art);
     for (const [id, level] of Object.entries(levels)) {
       const names = new Set();
       if (id !== 'farm') {
         const add = n => {
-          if (assets[n] && !farm.has(n)) { names.add(n); shared.delete(n); }
+          if (assets[n] && !always.has(n)) { names.add(n); shared.delete(n); }
         };
         add('bg_mm_' + id);
         for (const d of level.DECOR) add(d[0]);
@@ -19,8 +21,8 @@
     return { shared, local };
   }
 
-  function create(levels, assets, load, release, progress, eager = false) {
-    const { shared, local } = groups(levels, assets);
+  function create(levels, assets, load, release, progress, eager = false, pins = {}) {
+    const { shared, local } = groups(levels, assets, pins);
     const loaded = new Set();
     let current = '';
     const key = (id, next) => eager ? '*' : id + '/' + (next || id);

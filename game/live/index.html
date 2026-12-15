@@ -110,7 +110,7 @@ const load = (src) => new Promise((res, rej) => { const s = document.createEleme
   const art = TextureSets.create(SIM.LOCS, ASSETS, get, SCENE.releaseArt, (done, total) => {
     status.style.opacity = 1;
     status.textContent = 'Loading… ' + done + ' / ' + total;
-  }, (render && !q.has('stream')) || !!DOLL || q.has('edit') || q.has('lab') || q.has('eager'));
+  }, (render && !q.has('stream')) || !!DOLL || q.has('edit') || q.has('lab') || q.has('eager'), SIM.RAID?.PINS);
   let loading = false;
   async function prepare(id, next) {
     loading = true;

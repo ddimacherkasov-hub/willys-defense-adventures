@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
-const { LOCS } = require('../../live/sim.js');
+const { LOCS, RAID } = require('../../live/sim.js');
 const { TextureSets } = require('../../live/textures.js');
 const fs = require('node:fs');
 const source = fs.readFileSync(require.resolve('../../live/assets.js'), 'utf8');
 const assets = JSON.parse(source.replace(/^window\.ASSETS = /, '').replace(/;\s*$/, ''));
 
 async function test() {
-  const { shared, local } = TextureSets.groups(LOCS, assets);
+  const { shared, local } = TextureSets.groups(LOCS, assets, RAID.PINS);
   const all = Object.keys(assets);
   assert(shared.size < all.length);
   for (const [id, level] of Object.entries(LOCS)) {
@@ -25,8 +25,10 @@ async function test() {
     active--;
     if (fail && n === 'bg_mm_gas') throw Error('offline');
     resident.add(n);
-  }, n => assert(resident.delete(n)), () => {});
+  }, n => assert(resident.delete(n)), () => {}, false, RAID.PINS);
   await art.prepare('farm');
+  for (const pin of Object.values(RAID.PINS)) if (pin.art) assert(resident.has(pin.art), pin.art);
+  console.log('PASS county map overlays available from farm');
   assert(peak <= 12);
   assert.deepEqual(resident, shared);
   await art.prepare('school');

@@ -6,7 +6,15 @@ const tap = (S, x, y) => SIM.step(S, { click: 1, cx: x, cy: y, px: x, py: y });
 const idle = (S, n) => { for (let i = 0; i < n; i++) SIM.step(S, {}); };
 const pin = (id) => SIM.mapCards().find((c) => c.id === id);
 ok(SIM.pinMode, 'pin mode on (every location has a pin in raid.js)');
-let S = SIM.spawn(0); S.clearT = 0; S.mapOpen = 1;
+let S = SIM.spawn(0);
+const mini = SIM.miniRect(SIM.lv(S)), routes = SIM.ROUTES_BTN;
+tap(S, mini.x, mini.y); tap(S, routes.x, routes.y);
+ok(!S.mapOpen && !S.travel, 'farm must be cleared before departure');
+S.clearT = 0;
+tap(S, mini.x, mini.y);
+ok(S.menu === 'bigmap', 'minimap opens local map');
+tap(S, routes.x, routes.y);
+ok(S.mapOpen && !S.menu, 'local map opens county destinations');
 // tap the suburb pin → briefing, no travel yet
 tap(S, pin('suburb').x, pin('suburb').y);
 ok(S.brief === 'suburb' && S.mapOpen && !S.travel, 'suburb pin opens the briefing');

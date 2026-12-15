@@ -2304,10 +2304,12 @@ void main() {
         for (const b of SIM.MENU()) rb(b, b.id === 'blood' ? T('blood') + ': ' + T(ST.blood === 'slime' ? 'slime' : 'red') : b.id === 'sound' || b.id === 'music' ? T(b.id) + ': ' + T(ST[b.id] === 0 ? 'off' : 'on') : T('m_' + b.id), b.id === 'resume', b.id === 'newgame'); }
       if (ST.menu === 'confirm') { L.label('ctitle', T('new_q'), W / 2, H / 2 - 120, { size: 64, al: 0.5, col: '#ffe27a' });
         L.label('csub', T('new_sub'), W / 2, H / 2 - 40, { size: 32, al: 0.5 }); rb(SIM.CONFIRM[0], T('yes'), false, true); rb(SIM.CONFIRM[1], T('no'), true); }
-      if (ST.menu === 'bigmap') { const ar = (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0), MW = Math.min(W - 360, (H - 230) / ar), MH = MW * ar;
+      if (ST.menu === 'bigmap') { const ar = (V.WORLD.y1 - V.WORLD.y0) / (V.WORLD.x1 - V.WORLD.x0), MW = Math.min(W - 360, (H - 300) / ar), MH = MW * ar;
         L.label('bmt', V.name, W / 2, 62, { size: 52, al: 0.5, col: '#ffe27a' });
         drawMap(W / 2 - MW / 2, 110, MW, MH, MW / 360 * 0.55);
-        L.label('bmh', T('tap_close'), W / 2, H - 40, { size: 28, al: 0.5, a: 0.85 }); } }
+        if (SIM.routesOn(ST)) rb(SIM.ROUTES_BTN, T('map_title'), true);
+        else L.label('routeHint', T(FARM ? 'truck_locked' : 'return_truck'), W / 2, H - 116, { size: 36, al: 0.5, col: '#ffe27a' });
+        L.label('bmh', T('tap_close'), W / 2, H - 30, { size: 28, al: 0.5, a: 0.85 }); } }
   };
 
   // QA hooks (engine.md §7, willy.md §12): worst-case HUD, a fight, the dog carrying, the farm cleared
