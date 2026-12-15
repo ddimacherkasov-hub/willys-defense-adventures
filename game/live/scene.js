@@ -154,7 +154,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
      layers (cap, head, pack, torso, arm, hand, leg, foot) from live/rig8.js, so the gear can swap a layer later.
      o.hd = the heading on screen [dx, dy] (the move, or the aim while shooting); the rest of o is the same as rig(). */
   const V8 = ['e', 'se', 's', 'se', 'e', 'ne', 'n', 'ne'], M8 = [1, 1, 1, -1, -1, -1, 1, 1];   // sector (0 = east, 45° steps clockwise on screen) → view, mirror
-  const GUN8 = { s: 'L', se: 'L', e: 'L', ne: 'L', n: 'R' }, SW8 = { s: 0, se: 0.75, e: 1, ne: 0.75, n: 0 }, DP8 = { s: 1, se: 0.55, e: 0, ne: -0.55, n: -1 };
+  const GUN8 = { s: 'L', se: 'L', e: 'L', ne: 'R', n: 'R' }, SW8 = { s: 0, se: 0.75, e: 1, ne: 0.75, n: 0 }, DP8 = { s: 1, se: 0.55, e: 0, ne: -0.55, n: -1 };
   const OLDRIG = typeof location !== 'undefined' && /[?&]rig=old/.test(location.search);
   /* the view: from the heading hd (aim / swing target) if given, else the sector the sim keeps (ST.look8); no render-time memory, so any
      state draws the same, in any order */
@@ -164,11 +164,38 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
 uniform sampler2D u_tex;
 uniform vec4 u_src, u_tint;
 uniform vec4 u_ink;
-uniform vec2 u_blink;
+uniform vec3 u_faceFoot; // blink, face view, rear shoe view
+// Rear views show the rubber heel and collar. The diagonal toe recedes up-screen.
+float sole(vec2 p, vec2 endPt) {
+  float t = clamp(dot(p,endPt) / dot(endPt,endPt),0.,1.);
+  return length(p - endPt*t) + .042*t;
+}
+vec4 rearShoe(vec2 uv, float diagonal) {
+  vec2 p = vec2((uv.x-.5)*mix(.81,1.24,diagonal),uv.y);
+  vec2 toe = mix(vec2(.001,-.065),vec2(.43,-.135),diagonal);
+  vec2 heel = vec2(-.22*diagonal,.71);
+  float base = sole((p-heel)*vec2(1.,1.55),toe*vec2(1.,1.55));
+  float upper = sole((p-heel+vec2(0,.145))*vec2(1.,1.21),toe*vec2(1.,1.21));
+  vec2 q = p - heel + vec2(0,.37);
+  float collar = length(vec2(q.x,max(0.,abs(q.y)-.075)*1.9));
+  float d = min(base-.36,min(upper-.338,collar-.282));
+  float a = 1.-smoothstep(-.044,.044,d);
+  vec3 ink = vec3(.245,.135,.105);
+  vec3 col = mix(ink,vec3(.92,.83,.68),1.-smoothstep(.248,.329,base));
+  col = mix(col,ink,1.-smoothstep(.285,.36,upper));
+  col = mix(col,vec3(.64,.215,.174),1.-smoothstep(.225,.303,upper));
+  col = mix(col,ink,1.-smoothstep(.22,.31,collar));
+  col = mix(col,vec3(.56,.195,.15),1.-smoothstep(.16,.25,collar));
+  float tab = max(abs(q.x)-.046,abs(q.y-.14)-.108);
+  col = mix(col,vec3(.76,.58,.42),1.-smoothstep(-.035,.035,tab));
+  col *= .91 + .14 * smoothstep(-.28,.12,q.x);
+  return vec4(col*a,a);
+}
 uniform vec4 u_light; // horizontal light direction, top occlusion, occlusion reach
 void main(){
   vec2 uv = mix(u_src.xy, u_src.zw, v_uv);
   vec4 c = texture(u_tex, uv);
+  if (u_faceFoot.z > .0) c = rearShoe(uv, u_faceFoot.z - 1.);
   // Round both overlapping ends of the trouser leg, including the outline.
   if (u_src.y > .0 || u_src.w < 1.) {
     float tip = u_src.y > .0 ? v_uv.y : 1. - v_uv.y;
@@ -176,13 +203,13 @@ void main(){
     c *= 1. - smoothstep(.94,1.04,dot(d,d));
   }
   if (u_ink.a > .0) { o = u_ink*c.a; return; }
-  if (u_blink.x > .0) {
-    vec4 eye = u_blink.y < .5 ? (uv.x < .61 ? vec4(.433,.537,.10,.088) : vec4(.77,.52,.086,.087))
-      : u_blink.y < 1.5 ? (uv.x < .66 ? vec4(.503,.499,.101,.082) : vec4(.798,.493,.064,.079))
+  if (u_faceFoot.x > .0) {
+    vec4 eye = u_faceFoot.y < .5 ? (uv.x < .61 ? vec4(.433,.537,.10,.088) : vec4(.77,.52,.086,.087))
+      : u_faceFoot.y < 1.5 ? (uv.x < .66 ? vec4(.503,.499,.101,.082) : vec4(.798,.493,.064,.079))
       : vec4(.781,.515,.073,.087);
     vec2 q = (uv-eye.xy)/eye.zw;
     float lid = .31 - .22*q.x*q.x;
-    float cover = (1. - smoothstep(.80,1.09,dot(q,q))) * u_blink.x;
+    float cover = (1. - smoothstep(.80,1.09,dot(q,q))) * u_faceFoot.x;
     vec3 skin = textureLod(u_tex,vec2(uv.x,eye.y+eye.w*1.11),0.).rgb;
     float line = 1. - smoothstep(.055,.18,abs(q.y-lid));
     c.rgb = mix(c.rgb,mix(skin,vec3(.22,.10,.065),line)*c.a,cover);
@@ -207,7 +234,9 @@ void main(){
   function rig8(key, gx, gy, Hpx, o) {
     const RG = window.RIG8, sec = sector8(o.hd || [0, 0], o.sec), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
     const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k * sq, k), M.t(0, -H)), P = (q) => M.ap(Mw, q);
-    const mir = R.mir || {}, near = R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
+    const rearDiag = vw === 'ne', side = vw === 'e';
+    // The NE torso and pack were drawn facing opposite the head. L/R are screen slots.
+    const mir = R.mir || {}, near = rearDiag ? 'R' : R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
     const run = Math.min(1, (o.run || 0) * 1.2), ph = o.p || 0, tt = o.t !== undefined ? o.t : RT, sd = seedOf(key), idl = (o.idle !== undefined ? o.idle : 1) * (1 - run);
     const br = 0.6 * Math.sin(2 * Math.PI * tt / 3.3 + sd) + 0.4 * Math.sin(2 * Math.PI * tt / 2.05 + sd * 1.7);
     const step = 2 * Math.PI * ph, sway = Math.sin(step) * run;
@@ -226,29 +255,33 @@ void main(){
        mm = mirrored drawing, sy = vertical stretch, src = a slice of the drawing (the thigh / shin halves) */
     const lay = (r, at, a, mm, u, sy, src) => { const nm = r.img, A = ASSETS[nm]; if (!A) return; const c = A.crop, s = r.s * k, pp = P(at), m1 = mm ? -1 : 1;
       const depth = u?.depth || 0, end = r === R.handL || r === R.handR || r === R.footL || r === R.footR;
+      const rearFoot = (r === R.footL || r === R.footR) && dpK < 0 ? (rearDiag ? 2 : 1) : 0;
       const sx = s * (1 + depth * (end ? .095 : .059)), syPx = s * (sy || 1) * (end ? 1 + depth * .075 : 1);
-      const sv = src || [0, 0, 1, 1], w = (c[2] - c[0]) * sx, h = (c[3] - c[1]) * syPx, hh = h * (sv[3] - sv[1]);
+      const sv = src || [0, 0, 1, 1], w = rearFoot ? (rearDiag ? 44 : 29) * k : (c[2] - c[0]) * sx, h = rearFoot ? 41 * k : (c[3] - c[1]) * syPx, hh = h * (sv[3] - sv[1]);
       const m = M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq * m1, 1), M.r(a * m1));
-      const pivot = [(r.piv[0] - c[0]) * sx, (r.piv[1] - c[1]) * syPx - sv[1] * h];
+      const pivot = rearFoot ? [w * (rearDiag ? .32 : .5), h * .13] : [(r.piv[0] - c[0]) * sx, (r.piv[1] - c[1]) * syPx - sv[1] * h];
       if ((L.sp && !L.sp.ink) || L.ONLY.length) return L.sprite(nm, 0, 0, { m, w, h: hh, src: sv, pivot, u: u || o.u });
       const F = M.mul(m, [w, 0, 0, hh, -pivot[0], -pivot[1]]);
       const contact = r === R.head ? 0.32 : r === R.torso ? 0.41 : r === R.cap ? 0 : 0.23;
       G.draw(L.P.willy, { u_tex: G.tex(nm), u_src: sv, u_ink: L.sp ? [...L.sp.ink, 1] : [0,0,0,0],
-        u_blink: r === R.head && dpK >= 0 ? [blink, vw === 's' ? 0 : vw === 'se' ? 1 : 2] : [0,0], u_tint: (u || o.u).tint,
+        u_faceFoot: [r === R.head && dpK >= 0 ? blink : 0, vw === 's' ? 0 : vw === 'se' ? 1 : 2, rearFoot], u_tint: (u || o.u).tint,
         u_light: [f * m1 + twist * 3, contact, r === R.head ? 0.57 : 0.36, depth] },
         [F[0], F[1], 0, F[2], F[3], 0, F[4] + (L.sp ? L.sp.dx : 0), F[5] + (L.sp ? L.sp.dy : 0), 1]); };
     /* planted feet (like rig()): in stance a foot slides back along the real move at body speed, in swing it lifts and reaches forward;
        the leg is a two-bone IK to that foot. Side-on views bend the knee; facing / back views mostly shorten the leg instead (the bend is in depth) */
     const mv = o.mv || [0, 0], mvl = Math.hypot(mv[0], mv[1]), dir = mvl > 1 ? [mv[0] * f / mvl, mv[1] / mvl] : [0, 0], STR = (o.cyc || 62) / 2 / k;   // stride: half a cycle, in rig units
-    const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = 0.25 + 0.75 * swK;
+    const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = swK;
     const legOf = (s) => { let u = (ph + (s === 'L' ? 0 : 0.5)) % 1; if (u < 0) u += 1; let st, lift = 0;
       if (u < 0.5) st = 0.5 - 2 * u; else { const v = (u - 0.5) / 0.5, e = v * v * (3 - 2 * v); st = -0.5 + e; lift = Math.sin(Math.PI * v); }
       const rr = sstep(run * 2.45);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
       return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * (15 + 3 * st), fw: st * 2, sw: lift }; };
     const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = light(s, g.fw * dir[1] * run), A = ASSETS[r.img]; if (!A) return;
-      const at = [r.at[0] + shift, r.at[1] + drop], c = A.crop, L1 = r.len * 0.5;
-      const T = [r.at[0] + g.off[0], r.at[1] + r.len + g.off[1] - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
-      const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw, sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
+      const z = farS ? (s === near ? 1 : -1) : 0;
+      const hipX = r.at[0] * (rearDiag ? .77 : 1);
+      const at = [hipX + shift, r.at[1] + drop + z * 2], c = A.crop, L1 = r.len * 0.5;
+      const stance = (s === 'L' ? -1 : 1) * (side ? 7 : 3) * (1 - run);
+      const T = [hipX + stance + g.off[0], r.at[1] + r.len + z * 4 + g.off[1] * .66 - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
+      const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw * (.36 + .56 * g.sw * run), sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
       const th = aT - al * fs, sa = aT + al * fs;
       const kv = Math.min(0.8, Math.max(0.2, (r.piv[1] + L1 / r.s - c[1]) / (c[3] - c[1])));   // the knee as a fraction of the drawing's height
       const knee = [at[0] - Math.sin(th) * L1 * sy, at[1] + Math.cos(th) * L1 * sy], ank = [knee[0] - Math.sin(sa) * L1 * sy, knee[1] + Math.cos(sa) * L1 * sy];
@@ -266,15 +299,16 @@ void main(){
         const ga = Math.atan2(-ax, ay) - (o.kick || 0) * 0.25; lf = Math.hypot(ax, ay); up = Math.max(0, -ay) * 2 * aw;
         let d = ga - g; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); g += d * aw; sy = sy * (1 - aw) + lf * aw; lf = 1 - (1 - lf) * aw; }
       else if (s === gunS) g += (o.arm || 0);
-      const at = [r.at[0] + lean * 20 + shift + roll * 78 + (s === 'L' ? 1 : -1) * twist * 65, r.at[1] + drop + roll * r.at[0]];
+      const shoulder = rearDiag ? (s === 'R' ? 28 : -33) : side && s === farS ? 13 : r.at[0];
+      const at = [shoulder + lean * 20 + shift + roll * 78 + (s === 'L' ? 1 : -1) * twist * 65, r.at[1] + drop + roll * shoulder + (farS ? (s === near ? 3 : -3) : 0)];
       return { r, mm, a0, g, at, sy, lf, up, tip: [at[0] - Math.sin(g) * r.len * sy, at[1] + Math.cos(g) * r.len * sy] }; };
-    const arm = (s) => { const A = armOf(s), u = light(s, (A.tip[1] - A.at[1] - A.r.len) * .005 + (s === 'L' ? -1 : 1) * Math.cos(step) * dpK * run); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, A.mm, u);
-      if (s === gunS && o.gun && ASSETS[o.gun]) { const G = ASSETS[o.gun], hp = P(A.tip), bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer';
+    const arm = (s) => { const A = armOf(s), u = light(s, (A.tip[1] - A.at[1] - A.r.len) * .005 + (s === 'L' ? -1 : 1) * Math.cos(step) * dpK * run); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, near === 'both' ? s === 'R' : s === farS, u);
+      if (s === gunS && o.gun && ASSETS[o.gun]) { const G = ASSETS[o.gun], hp = P([A.tip[0] - 18 * Math.sin(A.g), A.tip[1] + 18 * Math.cos(A.g)]), bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer';
         const gw = H * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k * A.lf, gh = gw * G.h / G.w / A.lf, ga = Math.PI / 2 + A.g;
         L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f * sq, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) L.joint(o.id, 'grip', hp); }
       if (L.TRACE) L.joint(o.id, 'sh' + s, P(A.at)); };
-    const body = () => { lay(tor, [tor.at[0] + lean * 10 + shift, tor.at[1] + drop], lean * 0.5 + roll, false, o.u, 1 + 0.008 * br * idl);
+    const body = () => { lay(tor, [tor.at[0] + lean * 10 + shift, tor.at[1] + drop], lean * 0.5 + roll, rearDiag, o.u, 1 + 0.008 * br * idl);
       const nod = run * Math.sin(2 * step - 0.7);
       const hd = R.head, ha = lean * 0.6 + idl * 0.028 * Math.sin(2 * Math.PI * tt / 4.1 + sd) + nod * 0.018;
       const hat = [hd.at[0] + lean * 25 + shift + roll * 68 + twist * 38, hd.at[1] + drop - 1.8 * br * idl + nod * 1.3];
@@ -283,12 +317,12 @@ void main(){
     // Shoulder straps follow the torso, the bottom of the pack settles a little later.
     const lag = Math.sin(ph * Math.PI * 2 - 0.75) * run;
     const bounce = run * (Math.cos(ph * Math.PI * 4 - 0.95) - Math.cos(ph * Math.PI * 4)) * 4;
-    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12 + shift + 54 * roll + 2 * lag - twist * 48, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + roll + lag * 0.04, false, o.u);
+    const pk = () => lay(R.pack, [(rearDiag ? -15 : R.pack.at[0]) + lean * 12 + shift + 54 * roll + 2 * lag - twist * 48, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + roll + lag * 0.04, rearDiag, o.u);
     if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([shift, tor.at[1] + drop])); }
     if (R.pack.z === 'back') pk();
     const back = armOf(gunS).up > 0.5;   /* aimed away from the camera: the gun arm is beyond the body, drawn behind it */
     if (farS) { leg(farS); leg(near); arm(farS); if (back && gunS === near) arm(near); body(); if (R.pack.z === 'front') pk(); if (!(back && gunS === near)) arm(near); }
-    else { leg('L'); leg('R'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
+    else { const first = dir[1] * legOf('L').fw > 0 ? 'R' : 'L'; leg(first); leg(first === 'L' ? 'R' : 'L'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
   }
   // the dog: hind and fore leg strips swing about their hip/shoulder line in alternation, body rides the stride
   function dog(x, y, face, ph, run, bark, sq, t) {
