@@ -53,7 +53,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
   const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
-  S.programs = () => { L.init(W, H, { docDesk: DOC_DESK, dogSkin: DOG_SKIN, willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  S.programs = () => { L.init(W, H, { docFace: DOC_FACE, docDesk: DOC_DESK, dogSkin: DOG_SKIN, willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -563,6 +563,25 @@ void main() {
   }
   // Mac stays on his normal route until he reaches the workshop. No extra save state.
   // Keep the elbow and journal stationary. Only the hand, pen and cuff follow each stroke.
+  // Eye masks stay inside the two lenses in atlas space.
+  const DOC_FACE = `
+uniform sampler2D u_tex;
+uniform float u_close;
+void main(){
+  vec2 p=vec2(960.,100.)+v_uv*vec2(576.,750.);
+  vec4 c=texture(u_tex,p/vec2(1536.,1024.));
+  if(u_close>0.){
+    bool left=p.x<1375.;
+    vec2 q=left?(p-vec2(1292.,604.))/vec2(49.,45.):(p-vec2(1432.,618.))/vec2(34.,45.);
+    q.y+=q.x*(left?.22:.39);
+    float edge=mix(-1.25,.92,u_close)+.15*(1.-q.x*q.x);
+    float lid=1.-smoothstep(edge-.08,edge+.08,q.y);
+    float line=1.-smoothstep(.055,.145,abs(q.y-min(edge,.26-.23*q.x*q.x)));
+    vec3 skin=mix(vec3(.74,.51,.37),vec3(.91,.71,.52),smoothstep(-1.,.8,q.y));
+    c.rgb=mix(c.rgb,mix(skin,vec3(.22,.125,.09),line),max(lid,line)*(1.-smoothstep(.82,1.06,dot(q,q))));
+  }
+  o=c;
+}`;
   const DOC_DESK = `
 uniform sampler2D u_tex;
 uniform vec2 u_pen;
@@ -588,8 +607,11 @@ void main(){
     const F=M.mul(base,M.s(944,1024));
     G.draw(L.P.docDesk,{u_tex:G.tex('doctor_desk'),u_pen:pen,u_breath:breath},
       [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
-    L.sprite('doctor_desk',0,0,{src:[960/1536,100/1024,1,850/1024],w:576,h:750,
-      m:M.of(base,M.t(410,66+breath),M.r(nod),M.s(.65,.65)),pivot:[279,633]});
+    const H=M.of(base,M.t(410,66+breath),M.r(nod),M.s(.65,.65),M.t(-279,-633),M.s(576,750));
+    const beat=t%8.7, dt=Math.min(Math.abs(beat-1.84),Math.abs(beat-5.61));
+    const blink=1-sstep((dt-.026)/.062);
+    G.draw(L.P.docFace,{u_tex:G.tex('doctor_desk'),u_close:blink},
+      [H[0],H[1],0,H[2],H[3],0,H[4],H[5],1]);
   }
   const atDesk = (n,st) => n.k==='mechanic' && st.built?.workshop && !n.sp &&
     Math.hypot(n.x-n.tx,n.y-n.ty)<=4;
