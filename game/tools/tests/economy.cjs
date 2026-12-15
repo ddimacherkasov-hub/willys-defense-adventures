@@ -48,7 +48,7 @@ ok(SIM.upCost('house', 1) && SIM.upCost('post', 1), 'the survivors\' house and t
   ok((S.cnt || {}).hclean === 1, 'no fence broken: counted for "beat the Horde with no broken fence"');
   ok(SIM.hordeIn(S) === 5, 'the next Horde: in 5 days'); run(S, 3); ok(!S.horde, 'it does not start again the same night'); }
 { ok(SIM.hordeBosses(1).length === 0 && SIM.hordeBosses(2).join() === 'neighbor' && SIM.hordeBosses(3).join() === 'trucker', 'leaders: from Horde #2, season bosses in turn');
-  ok(SIM.hordeBosses(5).length === 2 && SIM.hordeBosses(6).length === 2, 'two of them on every 5th Horde and from #6');
+  ok(SIM.hordeBosses(5).join() === 'bertha,foreman' && SIM.hordeBosses(10)[0] === 'bertha' && SIM.hordeBosses(6).length === 2, 'Big Bertha and a season boss lead every 5th Horde; two from #6');
   ok(SIM.hordeType(1, 0.1) === 'runner' && SIM.hordeType(1, 0.5) === 'shambler' && SIM.hordeType(2, 0.05) === 'stalker' && SIM.hordeType(4, 0.02) === 'fatty', 'new zombie types with every Horde');
   const S = clearFarm(); Object.assign(S, { radio: 1, hordeN: 1, food: 999, water: 999, day: 10, hordeLast: 5 }); toPhase(S, 'night'); run(S, 0.5);
   const B = S.z.find((z) => z.horde && z.boss); ok(S.horde && S.horde.k === 2 && B && B.t === 'neighbor', 'Horde #2 is led by Mister Neighbor');
@@ -64,7 +64,8 @@ ok(SIM.upCost('house', 1) && SIM.upCost('post', 1), 'the survivors\' house and t
 // ---- daily tasks after season 1
 { const S = clearFarm(); S.food = S.water = 999; toMorning(S); ok(!S.daily, 'no daily tasks before season 1');
   S.bossK = {}; for (const id of Object.keys(SIM.LOCS)) if (!SIM.LOCS[id].home && SIM.LOCS[id].BOSS) S.bossK[id] = 1;
-  ok(SIM.seasonDone(S), 'all six bosses beaten: season 1 is done'); run(S, 0.1);
+  ok(!SIM.seasonDone(S), 'six bosses beaten is not enough: the Great Broadcast ends season 1 (E5)'); S.season = 1;
+  ok(SIM.seasonDone(S), 'the finale won: season 1 is done'); run(S, 0.1);
   ok(S.daily && S.daily.list.length === 3 && new Set(S.daily.list.map((o) => o.id)).size === 3, 'three daily tasks appear at once: ' + S.daily.list.map((o) => o.id).join(', '));
   const o = S.daily.list[0]; S.cnt = S.cnt || {}; S.cnt[o.key] = (S.cnt[o.key] || 0) + o.n; ok(SIM.dailyProg(S, o) === o.n, 'progress counts from the moment it was given');
   const st0 = Object.values(S.store).reduce((a, b) => a + b, 0); S.menu = 'quests'; const B = SIM.DAILY_ROWS[0]; SIM.step(S, { click: 1, cx: B.x, cy: B.y });

@@ -40,7 +40,7 @@
       tiers: [{ n: 2, pts: { toughness: 6 } }, { n: 4, fx: { blastK: 0.5 } }, { n: 6, fx: { throwK: 1.3 } }], tier: 2 },
     { id: 'clown', col: [1.0, 0.45, 0.85], kinds: ['clownwig', 'polkashirt', 'clowngloves', 'clownpants', 'clownshoes', 'clownnose'],
       tiers: [{ n: 2, pts: { luck: 8 } }, { n: 4, pts: { evasion: 8 } }, { n: 6, pts: { headshot: 10, luck: 10 } }], tier: 3 }];
-  const BOSS_SET = { neighbor: ['runner', 'farmer'], manager: ['runner', 'medic'], trucker: ['biker'], foreman: ['worker', 'firefighter'], janitor: ['worker', 'medic'], bongo: ['clown', 'soldier'] };   // half of a boss's drops
+  const BOSS_SET = { neighbor: ['runner', 'farmer'], manager: ['runner', 'medic'], trucker: ['biker'], foreman: ['worker', 'firefighter'], janitor: ['worker', 'medic'], bongo: ['clown', 'soldier'], bertha: ['farmer', 'soldier'] };   // half of a boss's drops
   // the sets a location's containers lean to (willy.md §13ah); a set too high for the tier is skipped
   const LOC_SETS = { farm: ['farmer', 'worker', 'runner'], suburb: ['runner', 'farmer', 'medic'], gas: ['biker', 'worker', 'firefighter'], supermarket: ['runner', 'medic', 'farmer'],
     industrial: ['worker', 'firefighter', 'soldier'], school: ['runner', 'medic', 'worker'], park: ['clown', 'biker', 'soldier'] };

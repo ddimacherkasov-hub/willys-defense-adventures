@@ -14,7 +14,8 @@
     SHELTER: { eat: 2, drink: 2, water0: 8, barrelEvery: 150, barrelMax: 3, hungry: 0.5, unhappy: 2 },   // food and water at the farm (willy.md §14.2а)
     JOBS: { garden: { food: 3, self: 2 }, workshop: { shells: 4, scrap: 1 }, hospital: { med: 1 }, post: { R: 650, every: 1.4, kb: 120 },   // a day's output of one level-1 worker (willy.md §14.3а)
       own: 1.5, perLv: 0.2, bldLv: 0.5, lvDays: [0, 2, 5, 9, 14], awayDays: 2, pump: { water: 3 } },
-    RADIO: { meetR: 600, ladder: { plank: 3, nail: 2 }, ladderT: 6, pump: { scrap: 4, nail: 2 }, pumpT: 20, every: [3, 3, 3, 2, 2, 1, 1], sos: 0.35, sosDays: 2, beds0: 2, bedsPer: 3 },
+    FINALE: { n: 60, groups: [0, 15, 30, 45, 60], k: 5, hpk: 4, xp: 500, coins: 100 },   // the Great Broadcast (willy.md §14.5а)
+    RADIO: { meetR: 600, ladder: { plank: 3, nail: 2 }, ladderT: 6, pump: { scrap: 4, nail: 2 }, pumpT: 20, every: [3, 3, 3, 2, 2, 1, 1], sos: 0.35, sosK: 0.05, sosDays: 2, partXP: 80, beds0: 2, bedsPer: 3 },
     HORDE: { every: 5, n0: 20, nk: 8, groups: [0, 15, 30, 45], hp: 0.12, bhp: 0.2, xp0: 100, xpk: 50, coins: 15, steal: 0.15, warn: 4,   // the Horde (willy.md §14.6а)
       bosses: ['neighbor', 'trucker', 'manager', 'foreman', 'janitor', 'bongo'], post: { R: 0.08, every: 0.06 } },
     CRATE: { gear: 0.6, leg: 0.05 },   // a radio crate: the gear chances (willy.md §14.6а)   // Mitch and the radio (willy.md §14.4а)
@@ -491,7 +492,7 @@
       const a = j++ * 1.6 + 0.4; S.loot.push(landOut({ id: S.lid++, k, n: q, x: S.x, y: S.y - 20, x1: S.x + Math.cos(a) * 50, y1: S.y + Math.sin(a) * 30, t0: S.t, got: -1, by: 0 })); } }                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'lay', 'rot', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'buildT', 'zoneLv', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'ammo0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued', 'water', 'hun', 'barrel', 'grumble', 'work', 'prod', 'offEat', 'mitch', 'battery', 'radio', 'sos', 'lastCall', 'hordeN', 'hordeLast', 'daily', 'cnt', 'crates']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'lay', 'rot', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'buildT', 'zoneLv', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'ammo0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued', 'water', 'hun', 'barrel', 'grumble', 'work', 'prod', 'offEat', 'mitch', 'battery', 'radio', 'sos', 'lastCall', 'hordeN', 'hordeLast', 'daily', 'cnt', 'crates', 'parts', 'season', 'finale', 'tips', 'tipQ']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
@@ -729,8 +730,8 @@
         else { vx = Math.cos(z.atk.a) * A.speed; vy = Math.sin(z.atk.a) * A.speed;
           if (!z.atk.hit && Math.hypot(S.x - z.x, S.y - z.y) < A.w / 2 + 25) {   // as wide as the strip it drew
             z.atk.hit = 1; hurtHero(S, A.dmg * ZM.dmg, t, z.x, z.y, 1); } } }
-      if (t - z.t0 >= dur) { z.m = 'recover'; z.t0 = t; } }
-    else if (z.m === 'recover') { if (t - z.t0 > T.recover) { z.m = 'chase'; z.t0 = t; z.atk = null; z.gcd = t + 0.35; } }
+      if (t - z.t0 >= dur) { z.m = 'recover'; z.t0 = t; z.rec = A && A.stuck ? A.stuck : 0; } }
+    else if (z.m === 'recover') { if (t - z.t0 > (z.rec || T.recover)) { z.m = 'chase'; z.t0 = t; z.atk = null; z.gcd = t + 0.35; } }
     else z.m = 'chase';
     if (z.m === 'chase' || z.m === 'windup' || z.m === 'idle') z.face = (z.m === 'windup' ? Math.sign(Math.cos(z.atk.a)) : Math.sign(dx)) || z.face;
     return [vx, vy];
@@ -762,7 +763,9 @@
   function rescueLeave(S) { const RS = S.resc; S.resc = null; if (!RS || RS.loc !== S.loc || RS.st !== 'follow') return;   // one following the hero comes along, however far behind (willy.md §13aa)
     (S.rescued = S.rescued || []).push({ id: S.rescued.reduce((m, r) => Math.max(m, r.id + 1), 0), role: RS.role, nm: S.rescued.filter((r) => r.role === RS.role).length % 3, loc: RS.loc, trip: RS.trip }); gainXP(S, RES.xp, S.t);
     cnt(S, 'resc'); S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); if (S.sos && S.sos.loc === RS.loc) S.sos = null; }
-  function bossDown(S, z, t) { if (!z.horde) (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null; dropGear(S, z.x, z.y, t, (LV.tier || 1) * 97.3 + S.trip * 3.1, 2, GEAR && GEAR.BOSS_SET[z.t]);   // a boss always drops Rare or better
+  function bossDown(S, z, t) { if (!z.horde) (S.bossK = S.bossK || {})[S.loc] = 1;
+    if (!z.horde && RAID6().includes(S.loc) && !(S.parts || {})[S.loc]) { (S.parts = S.parts || {})[S.loc] = 1; S.ev.push({ k: 'part', t: t + 1.6, x: z.x, y: z.y - 200, loc: S.loc }); tip(S, 'part'); }   // a radio part (willy.md §14.5а)
+    gainXP(S, BOSSR.xp, t); z.atk = null; dropGear(S, z.x, z.y, t, (LV.tier || 1) * 97.3 + S.trip * 3.1, 2, GEAR && GEAR.BOSS_SET[z.t]);   // a boss always drops Rare or better
     S.ev.push({ k: 'bossdown', t, x: z.x, y: z.y - 160, ty: z.t });
     if (THR && THR.WEIGHTS[S.loc]) for (let j = 0; j < THR.BOSS; j++) dropThr(S, z.x, z.y, t, THR.pick(S.loc, h1(z.i * 3.9 + j * 2.71 + S.trip * 0.7)), z.i + j * 5.3);   // and two throwables (willy.md §13y)
     const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1, full: 1 }))) : [];
@@ -939,6 +942,7 @@
     S.grumble = {};   // each unhappy one grumbles once a day
     for (const r of S.rescued || []) if ((S.work || {})['r' + r.id]) { r.days = (r.days || 0) + 1; const lv = K.JOBS.lvDays.filter((d) => r.days >= d).length;   // a day at work: levels 1–5 (willy.md §14.3а)
       if (lv > (r.lv || 1)) { r.lv = lv; cnt(S, 'plv'); S.ev.push({ k: 'plv', t: t + 6.5, x: S.x, y: S.y - 200, role: r.role, lv }); } }
+    tip(S, 'food'); if (hungry) tip(S, 'hungry');
     S.ev.push({ k: 'meal', t: t + 3.4, x: S.x, y: S.y - 200, ate, drank, hungry, sad: P.filter((w) => unhappy(S, w)).length, n: P.length }); };   // after the morning banner
   /* ---- people at work (willy.md §14.3а): places in the buildings, the WORKERS panel, output straight into the storehouse ---- */
   const JOBS = ['garden', 'workshop', 'hospital', 'post', 'pump'];
@@ -1005,8 +1009,8 @@
       const role = NEWROLES[(S.day || 1) % NEWROLES.length], nm = (S.rescued || []).filter((r) => r.role === role).length % 3;
       (S.rescued = S.rescued || []).push({ id: S.rescued.reduce((m, r) => Math.max(m, r.id + 1), 0), role, nm, loc: 'radio', x: 640, y: 1780, face: 1, dist: 0 });
       S.ev.push({ k: 'arrive', t: t + 9.8, x: S.x, y: S.y - 200, role, nm }); }
-    if (!S.sos && h1((S.day || 1) * 3.71 + 0.13) < K.RADIO.sos) { const open = Object.keys(LOCS).filter((id) => !LOCS[id].home && LOCS[id].ZS && !raidInfo(S, id).locked);
-      if (open.length) { const loc = open[Math.floor(h1((S.day || 1) * 5.3 + 0.7) * open.length)]; S.sos = { loc, until: (S.day || 1) + K.RADIO.sosDays }; S.ev.push({ k: 'sos', t: t + 13.2, x: S.x, y: S.y - 200, loc }); } } };
+    if (!S.sos && h1((S.day || 1) * 3.71 + 0.13) < K.RADIO.sos + K.RADIO.sosK * Math.max(0, (S.radio || 1) - 1)) { const open = Object.keys(LOCS).filter((id) => !LOCS[id].home && LOCS[id].ZS && !raidInfo(S, id).locked);
+      if (open.length) { const loc = open[Math.floor(h1((S.day || 1) * 5.3 + 0.7) * open.length)]; S.sos = { loc, until: (S.day || 1) + K.RADIO.sosDays + Math.floor((S.radio || 1) / 3) }; tip(S, 'sos'); S.ev.push({ k: 'sos', t: t + 13.2, x: S.x, y: S.y - 200, loc }); } } };
   /* Mitch's chain at the farm: meet him at the tower, the ladder, the pump; the broadcast from the radio room */
   const radioStep = (S, t, down, nearP, act1) => {
     const [tx, ty] = WATER_TOWER, foot = TOWER_FOOT();
@@ -1029,6 +1033,15 @@
       S.ctx = { k: 'onair', ok: ok ? 1 : 0, why: !S.battery ? 'battery' : !S.built.pump ? 'pump' : null };
       if (act1 && ok) { S.radio = 1; S.lastCall = S.day || 1; say(S, t, M.i, 'mitch_onair'); S.ev.push({ k: 'onair', t, x: M.x, y: M.y - 260 }); }
       return S.ctx; }
+    if (S.radio && Math.hypot(S.x - M.x, (S.y - M.y) * 1.2) < 260) {   // radio parts and the Great Broadcast (willy.md §14.5а)
+      const id = RAID6ORD().find((q) => (S.parts || {})[q] === 1);
+      if (id) { const n = partsIn(S) + 1; S.ctx = { k: 'part', id, n, ok: 1 };
+        if (act1) { S.parts[id] = 2; S.radio = 1 + partsIn(S); gainXP(S, K.RADIO.partXP, t); say(S, t, M.i, 'ch_' + n); S.ev.push({ k: 'chapter', t, x: M.x, y: M.y - 260, n, loc: id });
+          if (S.radio >= 7) tip(S, 'finale'); }
+        return S.ctx; }
+      if (S.radio >= 7 && !S.season && !S.finale && !S.horde) { S.ctx = { k: 'finale', ok: 1 };
+        if (act1) { S.finale = 1; say(S, t, M.i, 'mitch_great'); S.ev.push({ k: 'finaleset', t, x: M.x, y: M.y - 260 }); }
+        return S.ctx; } }
     return null; };
   /* the WORKERS panel (willy.md §14.3а): a row per building, its places; the free people along the bottom */
   const WORK_BTN = { x: 110, y: 470, r: 54, hit: 72 }, WORK_CLOSE = { id: 'close', x: VIEW.W / 2, y: VIEW.H - 92, w: 360, h: 76 };
@@ -1045,32 +1058,46 @@
   const upCost = (id, lv) => { const b = K.UPG[id]; if (!b || typeof b !== 'object') return null; const c = {}; for (const k in b) c[k] = Math.ceil(b[k] * Math.pow(K.UPG.g, Math.max(0, lv - 1)) - 1e-9); return c; };
   const hordeIn = (S) => { if (!S || !S.radio) return null; const E = K.HORDE.every, d = S.day || 1; let nx = Math.max(E, Math.ceil(d / E) * E); if (nx === d && (S.hordeLast || 0) >= d) nx += E; return nx - d; };
   const hordeType = (k, u) => { let acc = 0; for (const [k0, ty, p] of [[4, 'fatty', 0.08], [3, 'spitter', 0.12], [2, 'stalker', 0.15], [1, 'runner', 0.2]]) { if (k < k0) continue; acc += p; if (u < acc) return ty; } return 'shambler'; };
-  const hordeBosses = (k) => { const B = K.HORDE.bosses, n = k >= 6 || (k >= 2 && k % 5 === 0) ? 2 : k >= 2 ? 1 : 0; return Array.from({ length: n }, (_, j) => B[(k - 2 + j * 3) % B.length]); };   // Big Bertha: E5
+  const hordeBosses = (k) => { const B = K.HORDE.bosses; if (k >= 5 && k % 5 === 0) return ['bertha', B[(k - 2) % B.length]];   // every 5th: Big Bertha and one of the season (willy.md §14.6)
+    const n = k >= 6 ? 2 : k >= 2 ? 1 : 0; return Array.from({ length: n }, (_, j) => B[(k - 2 + j * 3) % B.length]); };
   const hordeSpot = (S, seed) => { const W = LV.WORLD; let x = W.x0 + 80, y = W.y0 + 220;
     for (let tr = 0; tr < 12; tr++) { const u = h1(seed + tr * 3.3), side = Math.floor(h1(seed * 1.7 + tr * 1.9) * 4);
       x = side === 0 ? W.x0 + 80 : side === 1 ? W.x1 - 80 : W.x0 + 80 + u * (W.x1 - W.x0 - 160);
       y = side === 2 ? W.y0 + 220 : side === 3 ? W.y1 - 60 : W.y0 + 220 + u * (W.y1 - W.y0 - 280); if (Math.hypot(x - S.x, y - S.y) > 900) break; }
     return [x, y]; };
-  const hordeStart = (S, t) => { const k = (S.hordeN || 0) + 1, H = K.HORDE; S.hordeLast = S.day || 1; S.horde = { k, t0: t, sp: 0, n: H.n0 + H.nk * k, broke: 0 };
+  const hordeStart = (S, t) => { const k = (S.hordeN || 0) + 1, H = K.HORDE, F = K.FINALE; S.hordeLast = S.day || 1;
+    if (S.finale === 1) { S.finale = 2; S.horde = { k: F.k, hpk: F.hpk, fin: 1, t0: t, sp: 0, n: F.n, broke: 0 }; S.ev.push({ k: 'horde', t, x: S.x, y: S.y - 200, hk: F.k, fin: 1 }); return; }   // the Great Broadcast (willy.md §14.5а)
+    S.horde = { k, t0: t, sp: 0, n: H.n0 + H.nk * k, broke: 0 };
     S.ev.push({ k: 'horde', t, x: S.x, y: S.y - 200, hk: k }); };
   const hordeStep = (S, t, down) => { if (S.loc !== 'farm' || S.clearT == null || S.clearT < 0) return;
-    if (!S.horde) { if (!down && farmPhase(S) === 'night' && hordeIn(S) === 0) hordeStart(S, t); return; }
-    const Hd = S.horde, H = K.HORDE, G = H.groups;
+    if (!S.horde) { if (!down && farmPhase(S) === 'night' && (S.finale === 1 || hordeIn(S) === 0)) hordeStart(S, t); return; }
+    const Hd = S.horde, H = K.HORDE, G = Hd.fin ? K.FINALE.groups : H.groups, HK = Hd.hpk || Hd.k;
     while (Hd.sp < G.length && t - Hd.t0 >= G[Hd.sp]) { const g = Hd.sp++, per = Math.floor(Hd.n / G.length), m = g === G.length - 1 ? Hd.n - per * (G.length - 1) : per, [cx, cy] = hordeSpot(S, Hd.k * 13.7 + g * 5.1);
       for (let j = 0; j < m; j++) { const a = h1(Hd.k * 3.1 + g * 7.3 + j * 1.7) * 6.283, r = 40 + 110 * h1(j * 2.3 + g), ty = hordeType(Hd.k, h1(Hd.k * 9.1 + g * 2.9 + j * 0.61));
         const z = mkZ({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * 0.7, kind: Math.floor(h1(j + g * 3.3) * 5), zone: -1, t: ty }, S.z.length);
-        Object.assign(z, { night: 1, horde: 1, m: 'chase', t0: t }); z.hp *= 1 + H.hp * (Hd.k - 1); collide(z, ztT(ty).r); S.z.push(z); } Hd.made = (Hd.made || 0) + m;
-      if (g === 0) hordeBosses(Hd.k).forEach((bt, j) => { const T = ztT(bt), z = mkZ({ x: cx + (j ? 90 : -90), y: cy, kind: 3, zone: -1, t: bt }, S.z.length), hp = T.hp * bzmul().hp * (1 + H.bhp * (Hd.k - 1));
+        Object.assign(z, { night: 1, horde: 1, m: 'chase', t0: t }); z.hp *= 1 + H.hp * (HK - 1); collide(z, ztT(ty).r); S.z.push(z); } Hd.made = (Hd.made || 0) + m;
+      if (g === 0) (Hd.fin ? ['bertha'] : hordeBosses(Hd.k)).forEach((bt, j) => { const T = ztT(bt), z = mkZ({ x: cx + (j ? 90 : -90), y: cy, kind: 3, zone: -1, t: bt }, S.z.length), hp = T.hp * bzmul().hp * (1 + H.bhp * (HK - 1));
         Object.assign(z, { boss: 1, horde: 1, night: 1, m: 'chase', t0: t, cd: {}, gcd: t + 1.5, hp, hp0: hp }); collide(z, T.r); S.z.push(z); });
       S.ev.push({ k: 'zcome', t, x: cx, y: cy }); }
     if (Hd.sp >= G.length && !S.z.some((z) => z.horde && alive(z))) hordeWon(S, t); };
-  const hordeWon = (S, t) => { const k = S.horde.k, H = K.HORDE, clean = !S.horde.broke; S.horde = null; S.hordeN = k;
+  const hordeWon = (S, t) => { if (S.horde.fin) return seasonWon(S, t); const k = S.horde.k, H = K.HORDE, clean = !S.horde.broke; S.horde = null; S.hordeN = k;
     gainXP(S, H.xp0 + H.xpk * k, t); S.coins += H.coins * k; if (clean) cnt(S, 'hclean');
     S.ev.push({ k: 'hordewon', t, x: S.x, y: S.y - 200, hk: k, xp: H.xp0 + H.xpk * k, coins: H.coins * k }); airCrate(S, t + 3, 'horde'); };
-  const hordeLost = (S, t) => { const k = S.horde.k, f = K.HORDE.steal, lost = {}; S.horde = null; S.hordeN = k;
+  const hordeLost = (S, t) => { const k = S.horde.k, f = K.HORDE.steal, lost = {}, fin = S.horde.fin; S.horde = null; if (fin) S.finale = 0; else S.hordeN = k;
     for (const it of ['food', 'water']) { const q = Math.floor((S[it] || 0) * f); S[it] = (S[it] || 0) - q; lost[it] = q; }
     for (const it of MATS) { const q = Math.floor((S.store[it] || 0) * f); S.store[it] -= q; lost[it] = q; }
     S.z = S.z.filter((z) => !z.horde); return { k: 'hordelost', t, x: S.x, y: S.y - 200, hk: k, lost }; };
+  /* season 1 won (willy.md §14.5а): XP, coins, a random Legendary, the full-screen banner; the daily tasks open */
+  const seasonWon = (S, t) => { const F = K.FINALE, clean = !S.horde.broke; S.horde = null; S.finale = 0; S.season = 1; gainXP(S, F.xp, t); S.coins += F.coins; if (clean) cnt(S, 'hclean');
+    if (GEAR) dropGear(S, S.x + 80, S.y + 10, t, (S.day || 1) * 41.3 + 7, 4, GEAR.SETS[Math.floor(h1((S.day || 1) * 2.9 + 0.31) * GEAR.SETS.length)].id);
+    const M = mitchOf(S); if (M) say(S, t + 1, S.npc.indexOf(M), 'mitch_season');
+    S.ev.push({ k: 'season', t: t + 1.5, x: S.x, y: S.y - 200, xp: F.xp, coins: F.coins }); S.seasonT = t + 1.5; dailyFill(S); };
+  /* first-time tips (willy.md §14.5а): only new mechanics, one card at a time, never blocks */
+  const tip = (S, k) => { S.tips = S.tips || {}; if (S.tips[k]) return; S.tips[k] = 1; (S.tipQ = S.tipQ || []).push(k); };
+  const tipStep = (S, t) => { if (S.tip && t - S.tip.t < 6.5) return; S.tip = null; if (S.tipQ && S.tipQ.length && !S.menu) S.tip = { k: S.tipQ.shift(), t }; };
+  const RAID6ORD = () => ((LOOT && LOOT.ORDER) || []).filter((id) => RAID6().includes(id));
+  const partsIn = (S) => Object.values(S.parts || {}).filter((v) => v === 2).length;
+  const partsSync = (S) => { for (const id of RAID6()) if ((S.bossK || {})[id] && !(S.parts || {})[id]) (S.parts = S.parts || {})[id] = 1; };   // old saves: a boss already beaten
   /* a radio crate (willy.md §14.6а): two materials straight into the storehouse, coins, maybe a piece of gear on the ground */
   const airCrate = (S, t, why) => { const L = Math.max(1, S.baseLv || 1), n = (S.crates = (S.crates || 0) + 1), r = (j) => h1(n * 7.31 + j * 2.17 + (S.day || 1) * 0.37);
     const AMT = { plank: 3 + L, nail: 2 + Math.floor(L / 2), scrap: 3 + Math.floor(L / 2), cloth: 2 + Math.floor(L / 3) }, ks = MATS.slice(), got = {};
@@ -1078,14 +1105,14 @@
     const coins = 10 + 5 * L; S.coins += coins; let gear = 0;
     if (GEAR && r(5) < K.CRATE.leg) { dropGear(S, S.x + 70, S.y + 10, t, n * 31.7 + 5, 4, GEAR.SETS[Math.floor(r(6) * GEAR.SETS.length)].id); gear = 2; }
     else if (GEAR && r(7) < K.CRATE.gear) { dropGear(S, S.x + 70, S.y + 10, t, n * 31.7 + 9, 1); gear = 1; }
-    S.ev.push({ k: 'crate', t: t + 1.2, x: S.x, y: S.y - 200, why, got, coins, gear }); return got; };
+    S.ev.push({ k: 'crate', t: t + 1.2, x: S.x, y: S.y - 200, why, got, coins, gear }); tip(S, 'crate'); return got; };
   /* daily tasks after season 1 (willy.md §14.6а): three at a time, the free places fill every morning, the pick depends on the day */
   const RAID6 = () => Object.keys(LOCS).filter((id) => !LOCS[id].home && LOCS[id].BOSS && ztT(LOCS[id].BOSS.t).boss);
-  const seasonDone = (S) => { const ids = RAID6(); return ids.length > 0 && ids.every((id) => (S.bossK || {})[id]); };   // E5 will add the finale
+  const seasonDone = (S) => !!(S.season || S.daily);   // the finale won (willy.md §14.5а); a save that already has daily tasks keeps them
   const DAILY = [{ id: 'dkill', n: 40 }, { id: 'dnight', key: 'k_night', n: 25 }, { id: 'dwater', key: 'st_water', n: 20 }, { id: 'dfood', key: 'st_food', n: 20 },
     { id: 'dplank', key: 'st_plank', n: 15 }, { id: 'dnail', key: 'st_nail', n: 10 }, { id: 'dcont', key: 'cont', n: 15 }, { id: 'dupg', key: 'upg', n: 1 },
     { id: 'dplv', key: 'plv', n: 2 }, { id: 'dresc', key: 'resc', n: 1 }, { id: 'dhorde', key: 'hclean', n: 1, when: (S) => { const h = hordeIn(S); return h != null && h <= 2; } }];
-  const dailyFill = (S) => { if (!seasonDone(S)) return; const D = S.daily = S.daily || { list: [] }, day = S.day || 1;
+  const dailyFill = (S) => { if (!seasonDone(S)) return; const D = S.daily = S.daily || { list: [] }, day = S.day || 1; tip(S, 'daily');
     for (let slot = 0; D.list.length < 3 && slot < 40; slot++) { const q = DAILY[Math.floor(h1(day * 7.13 + slot * 3.71) * DAILY.length)];
       if (D.list.some((o) => o.id === q.id) || (q.when && !q.when(S))) continue;
       let key = q.key, loc = null; if (q.id === 'dkill') { const open = RAID6().filter((id) => !raidInfo(S, id).locked); if (!open.length) continue; loc = open[Math.floor(h1(day * 3.3 + slot) * open.length)]; key = 'k_' + loc; }
@@ -1155,6 +1182,7 @@
   function step(S, inp) {
     if (!S.clk) { fixClock(S); S.clk = 1; }
     const t = S.t + DT;
+    if (S.seasonT != null && t > S.seasonT + 1 && inp.click) { S.seasonT = null; inp = {}; }   // SEASON 1 COMPLETE (willy.md §14.5а): a tap closes it, and only that
     if (S.bank > 0) { S.coins += S.bank; S.bank = 0; }   // old saves: the unspendable bank joins the purse (willy.md §13aa)
     LV = LOCS[S.loc] || FARM;
     GONE = S.clean || null;
@@ -1469,7 +1497,10 @@
     if (S.loc === 'farm' && !S.travel) { const ph0 = farmPhase(S); S.fT = (S.fT || 0) + DT; const ph = farmPhase(S);   // the farm's day runs only at Home
       if (ph !== ph0) { if (ph === 'dusk') S.ev.push({ k: 'fdusk', t, x: S.x, y: S.y }); else if (ph === 'night') S.ev.push({ k: 'fnight', t, x: S.x, y: S.y });
         else if (ph === 'day') { S.day = (S.day || 1) + 1; S.ev.push({ k: 'fmorning', t, x: S.x, y: S.y, n: S.day }); breakfast(S, t); radioMorning(S, t); dailyFill(S); } }
-      if (!S.daily && seasonDone(S)) dailyFill(S); hordeStep(S, t, down); }
+      if (!S.daily && seasonDone(S)) dailyFill(S); hordeStep(S, t, down); partsSync(S);
+      if ((S.rescued || []).length) tip(S, 'workers'); if (hordeIn(S) === 1) tip(S, 'horde'); }
+    else if (S.loc !== 'farm' && !(LOCS[S.loc] || {}).home && nightF(S, t) > 0.3) tip(S, 'night');
+    tipStep(S, t); if (S.seasonT != null && t > S.seasonT + 15) S.seasonT = null;
     const ZM = zmul(), NF = nightF(S, t), NSP = NIGHT ? 1 + (NIGHT.speed - 1) * NF : 1;   // zombies are faster at night
     if (NF >= 1 && !S.nightE) { S.nightE = 1; S.duskE = 1; S.ev.push({ k: 'nightfall', t, x: S.x, y: S.y }); }   // straight into the night (a loaded save): no dusk banner
     else if (NF > 0 && !S.duskE) { S.duskE = 1; S.ev.push({ k: 'dusk', t, x: S.x, y: S.y }); }
@@ -1642,7 +1673,7 @@
   }
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
-  root.SIM = { hurtZ, upCap, upCost, hordeIn, hordeType, hordeBosses, hordeStart, airCrate, seasonDone, DAILY, dailyFill, dailyProg, DAILY_ROWS, UPB, buildList, beds, mitchOf, radioSpot, callEvery, TOWER_FOOT, workJobs, radioMorning, farmNeed, JOBS, crew, idle, yieldOf, yields, produce, offline, slotsOf, power, WORK_BTN, WORK_CLOSE, WORK_ROWS, workOn, resOf, ownJob, DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
+  root.SIM = { tip, tipStep, partsSync, partsIn, RAID6ORD, seasonWon, hurtZ, upCap, upCost, hordeIn, hordeType, hordeBosses, hordeStart, airCrate, seasonDone, DAILY, dailyFill, dailyProg, DAILY_ROWS, UPB, buildList, beds, mitchOf, radioSpot, callEvery, TOWER_FOOT, workJobs, radioMorning, farmNeed, JOBS, crew, idle, yieldOf, yields, produce, offline, slotsOf, power, WORK_BTN, WORK_CLOSE, WORK_ROWS, workOn, resOf, ownJob, DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
     SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, hudHit, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, people, workK, unhappy, daysLeft, breakfast, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
