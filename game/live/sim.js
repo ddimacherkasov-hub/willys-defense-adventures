@@ -10,11 +10,14 @@
   const K = { RUN: 330, ACC: 2600, DEC: 3200, FIRE_SLOW: 0.8, R: 26, HP: 100, IFRAME: 0.5,
     GUN: { dmg: 12, rate: 2.0, range: 560, speed: 1700, kb: 170, mag: 12, reload: 1.2, wear: 600 },   // wear: shots from mint to 0 (willy.md §13j playtest: 300 lasted less than one industrial raid)
     SG: { dmg: 9, pellets: 6, spread: 0.3, rate: 1.1, range: 380, speed: 1500, kb: 140, mag: 2, reload: 1.5, wear: 200 },   // shotgun: shells are a stock (willy.md §13g)
-    BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 4, zoneStep: 250, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
+    BASE: { up: { plank: 6, scrap: 4, nail: 3, cloth: 2 }, maxLv: 10, g: 1.25, zoneStep: 250, hospHeal: 20, gardenEvery: 90, gardenMax: 3, dogFetch: 1.3 },   // willy.md §13j
     SHELTER: { eat: 2, drink: 2, water0: 8, barrelEvery: 150, barrelMax: 3, hungry: 0.5, unhappy: 2 },   // food and water at the farm (willy.md §14.2а)
     JOBS: { garden: { food: 3, self: 2 }, workshop: { shells: 4, scrap: 1 }, hospital: { med: 1 }, post: { R: 650, every: 1.4, kb: 120 },   // a day's output of one level-1 worker (willy.md §14.3а)
       own: 1.5, perLv: 0.2, bldLv: 0.5, lvDays: [0, 2, 5, 9, 14], awayDays: 2, pump: { water: 3 } },
-    RADIO: { meetR: 600, ladder: { plank: 3, nail: 2 }, ladderT: 6, pump: { scrap: 4, nail: 2 }, pumpT: 20, every: [3, 3, 3, 2, 2, 1, 1], sos: 0.35, sosDays: 2, beds0: 2, bedsPer: 3 },   // Mitch and the radio (willy.md §14.4а)
+    RADIO: { meetR: 600, ladder: { plank: 3, nail: 2 }, ladderT: 6, pump: { scrap: 4, nail: 2 }, pumpT: 20, every: [3, 3, 3, 2, 2, 1, 1], sos: 0.35, sosDays: 2, beds0: 2, bedsPer: 3 },
+    HORDE: { every: 5, n0: 20, nk: 8, groups: [0, 15, 30, 45], hp: 0.12, bhp: 0.2, xp0: 100, xpk: 50, coins: 15, steal: 0.15, warn: 4,   // the Horde (willy.md §14.6а)
+      bosses: ['neighbor', 'trucker', 'manager', 'foreman', 'janitor', 'bongo'], post: { R: 0.08, every: 0.06 } },
+    CRATE: { gear: 0.6, leg: 0.05 },   // a radio crate: the gear chances (willy.md §14.6а)   // Mitch and the radio (willy.md §14.4а)
     WORK: { shells: { scrap: 2 }, shellsN: 6, fix: { scrap: 1, nail: 1, cloth: 1 }, shells2: { scrap: 1 }, shellsN2: 8,
       fixUnit: { scrap: 1, nail: 1, cloth: 0.5 }, fixUnit2: { scrap: 1, nail: 0.5 }, fixSec: 8, fixSec2: 5 },   // repair price and time per weapon fixed from 0 % (willy.md §13k)
     BAG: { slots: 6, stack: 10,   // the backpack (willy.md §13p): slots, and how many of one material fit in a slot (level 1)
@@ -24,7 +27,7 @@
     FENCE: { hp: 100, cost: { plank: 2, nail: 1 }, gate: { plank: 3, nail: 2 }, time: 5, fixPer: 50, fixSec: 6 },   // the base fence (willy.md §13m)
     HERO: { xpZ: 10, xpCont: 3, xpClear: 100, base: 250, pow: 1.35, maxLv: 100, cap: 50, ptsPer: 3, ver: 3,   // ver 3: points re-given once (gear was baked into skills, willy.md §13aa)   // hero levels (willy.md §13m): XP, the curve, effects per point
       per: { health: 5, agility: 0.01, accuracy: 0.005, headshot: 0.005, luck: 0.01, luckMat: 0.01, tough: 0.005, regen: 0.1, regenAfter: 2, evasion: 0.005, lead: 0.01 } },
-    UPG: { workshop: { plank: 6, scrap: 4, nail: 3 }, hospital: { plank: 4, nail: 2, cloth: 4 }, garden: { plank: 4, nail: 2 }, time: 10, maxLv: 2,   // building level 2 (willy.md §13k)
+    UPG: { workshop: { plank: 6, scrap: 4, nail: 3 }, hospital: { plank: 4, nail: 2, cloth: 4 }, garden: { plank: 4, nail: 2 }, house: { plank: 5, nail: 3, cloth: 1 }, post: { plank: 4, nail: 2, scrap: 1 }, time: 10, maxLv: 10, g: 1.3,   // building level 2 (willy.md §13k)
       healSec: 10, healSec2: 6, medEvery: 120, medMax: 2, gardenEvery2: 60, gardenMax2: 5 },   // workshop prices (willy.md §13h)
     NPC: { near: 170, walk: 110, heal: 12, repair: 0.05, gift: 10, make: 6, makeT: 45 },
     BAT: { dmg: 16, reach: 95, cd: 0.75, wind: 0.12, swing: 0.3, kb: 420, wear: 150 },   // auto melee when a zombie is close (willy.md §8a)   // pistol: endless reserve (willy.md §8a)
@@ -63,7 +66,7 @@
   const STOREH = { F: [1550, 550], ww: [270, 300, 330], L: [1404, 480], R: [1674, 478], B: [1528, 408], door: [1478, 510] };   // set back behind the hospital plot so a level-2 hospital doesn't hide its door
   STOREH.poly = [STOREH.L, STOREH.F, STOREH.R, STOREH.B];
   const homeLv = (S) => Math.max(0, Math.min(3, (S.baseLv || 1) - 1)), storeLv = (S) => Math.max(1, Math.min(3, S.baseLv || 1));
-  const baseCost = (lv) => { const c = {}; for (const k in K.BASE.up) c[k] = K.BASE.up[k] * lv; return c; };   // each level costs more                     // footprint rect (ground), drawn upward
+  const baseCost = (lv) => { const c = {}; for (const k in K.BASE.up) c[k] = Math.ceil(K.BASE.up[k] * Math.pow(K.BASE.g, lv - 1) - 1e-9); return c; };   // ×1.25 a level (willy.md §14.6а)   // each level costs more                     // footprint rect (ground), drawn upward
   const BALES = [[3100, 800], [2600, 2200], [3600, 1900]];   // the bales by the hospital and the fence corner are gone (they were in the way)
   const TRACTOR = [[2140, 760]];   // clear of the hospital plot and outside the base fence
   const ROCKS = [[2350, 1250, 1.0], [900, 2150, 0.9], [3350, 1350, 1.1], [3900, 700, 0.9]];
@@ -481,21 +484,21 @@
       rules: {}, rule: null };
   }
   const spawn = (worldT) => Object.assign(create(), { wt0: worldT });
-  const respawn = (S, worldT) => { const n = Object.assign(spawn(worldT), { bank: 0, coins: (S.bank || 0) + Math.floor(S.coins * 0.5) });   // one purse: half the coins are lost (willy.md §13aa)
+  const respawn = (S, worldT) => { const hl = S.horde && S.loc === 'farm' && S.clearT >= 0 ? hordeLost(S, S.t) : null; const n = Object.assign(spawn(worldT), { bank: 0, coins: (S.bank || 0) + Math.floor(S.coins * 0.5) });   // one purse: half the coins are lost (willy.md §13aa)
     if (S.clearT < 0) return n;
     /* died on a raid (willy.md §7, §13aa): half of the backpack spills where he fell and stays on that location for the next trip */
     if (S.loc !== 'farm' && LOCS[S.loc] && !LOCS[S.loc].home) { let j = 0; for (const k of MATS) { const q = Math.floor((S.bag[k] || 0) / 2); if (q <= 0) continue; S.bag[k] -= q;
       const a = j++ * 1.6 + 0.4; S.loot.push(landOut({ id: S.lid++, k, n: q, x: S.x, y: S.y - 20, x1: S.x + Math.cos(a) * 50, y1: S.y + Math.sin(a) * 30, t0: S.t, got: -1, by: 0 })); } }                                            // before the base opens: the farm raid starts over
     /* the base is open: wake by the barn with 1/4 HP (willy.md §13b); the base, the weapons and every location's state stay */
     for (const k of ['hasSg', 'sgItem', 'sgAmmo', 'shells', 'sgCond', 'sgGift', 'makeT', 'clearT', 'npc', 'talk', 'lines', 'store', 'bag', 'built', 'cond', 'batCond',
-      'rules', 'plotPos', 'lay', 'rot', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'buildT', 'zoneLv', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'ammo0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued', 'water', 'hun', 'barrel', 'grumble', 'work', 'prod', 'offEat', 'mitch', 'battery', 'radio', 'sos', 'lastCall']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
+      'rules', 'plotPos', 'lay', 'rot', 'away', 'kills', 'med', 'band', 'medLv', 'wup', 'food', 'lid', 'trip', 'baseLv', 'garden', 'blv', 'hospMed', 'fixJob', 'buildT', 'zoneLv', 'fence', 'clean', 'xp', 'lvl', 'pts', 'stats', 'statsV', 'clr', 'qdone', 'qseen', 'qready', 'qc', 'fT', 'day', 'bagLv', 'gear', 'pocket', 'stash', 'cond0', 'ammo0', 'thr', 'thrSel', 'fog', 'blood', 'sound', 'music', 'intro', 'introT', 'introF', 'bossK', 'best', 'rescued', 'water', 'hun', 'barrel', 'grumble', 'work', 'prod', 'offEat', 'mitch', 'battery', 'radio', 'sos', 'lastCall', 'hordeN', 'hordeLast', 'daily', 'cnt', 'crates']) if (S[k] !== undefined) n[k] = JSON.parse(JSON.stringify(S[k]));
     const farm = S.loc === 'farm' ? { z: S.z, loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont } : S.away.farm;
     if (S.loc !== 'farm') n.away[S.loc] = { z: S.z.filter((z) => !z.night && !z.minion && !z.evz), loot: S.loot.filter((l) => l.got < 0), gas: S.gas, splats: S.splats, cont: S.cont };
     if (farm) Object.assign(n, JSON.parse(JSON.stringify(farm)));
     n.npc.forEach((q) => { q.x = q.tx; q.y = q.ty; }); n.talk = []; n.lines = [];
     /* the clock runs on (willy.md §13j playtest): everything carried over (broken containers, loot, splats, gas, jobs) is stamped with
        the old clock; restarting at t 0 put those stamps in the future (a broken box's dust puff with a negative age filled the screen) */
-    Object.assign(n, { t: S.t, steps: S.steps, wt0: S.wt0, hp: maxHP(n) / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; return n; };
+    Object.assign(n, { t: S.t, steps: S.steps, wt0: S.wt0, hp: maxHP(n) / 4, x: 730, y: 1000, cam: [730 - VIEW.W / 2, 1000 - VIEW.H / 2] }); n.dog.x = 640; n.dog.y = 1040; if (hl) n.ev.push(Object.assign(hl, { t: S.t + 1 })); return n; };
   const outOfPlay = (S) => S.hp <= 0 && S.t - S.downT > 2.2;
   const alive = (z) => z.deadT < 0;
   const showRule = (S, k, t, x, y) => { if (S.rules[k]) return; S.rules[k] = t; S.rule = { k, t, x, y }; S.ev.push({ k: 'rule', t, x, y, key: k }); };
@@ -559,8 +562,8 @@
     else if (b.id === 'medup') { payBase(S, b.cost); S.medLv = (S.medLv || 0) + 1; ev('medupped', { lv: S.medLv }); }
     else if (b.id === 'buy_band') { S.coins -= b.coins; S.band = (S.band || 0) + 1; ev('bought', { item: 'bandage' }); }
     else if (b.id === 'buy_med') { S.coins -= b.coins; S.med++; ev('bought', { item: 'medkit' }); } };
-  const upCtx = (S, p) => { const lv = blvOf(S, p.id), cost = K.UPG[p.id], busy = S.buildT.some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;
-    return lv >= K.UPG.maxLv || !cost ? { up: 0, lv } : { up: 1, lv, ucost: cost, uok: canPay(baseHave(S), cost) && !busy && !other, ubusy: busy ? 1 : 0, uother: other ? 1 : 0 }; };
+  const upCtx = (S, p) => { const lv = blvOf(S, p.id), cost = upCost(p.id, lv), busy = S.buildT.some((b) => b.id === p.id), other = !busy && S.buildT.length > 0;
+    return lv >= upCap(S) || !cost ? { up: 0, lv } : { up: 1, lv, ucost: cost, uok: canPay(baseHave(S), cost) && !busy && !other, ubusy: busy ? 1 : 0, uother: other ? 1 : 0 }; };
   const startUp = (S, p, t) => { const c = upCtx(S, p); if (!c.up || c.ubusy) return;
     if (!c.uok) { S.ev.push({ k: c.uother ? 'onebuild' : 'need', t, x: S.x, y: S.y - 160 }); return; }
     payBase(S, c.ucost); S.buildT.push({ id: p.id, t0: t, x: p.x, y: p.y, dur: K.UPG.time / buildK(S), up: c.lv + 1 }); S.ev.push({ k: 'build', t, x: p.x, y: p.y }); };
@@ -572,7 +575,7 @@
     if (z.boss && (z.m === 'idle' || (z.m === 'home' && Math.hypot(z.hx - z.x, z.hy - z.y) < ztT(z.t).leash * 0.8))) { z.m = 'chase';   // going home doesn't make it deaf (willy.md §13aa)
        z.t0 = t; z.gcd = t + 0.6; S.ev.push({ k: 'bossup', t, x: z.x, y: z.y - 160, i: z.i }); }   // shot from afar: it comes
     S.ev.push({ k: 'hit', t, x: z.x, y: z.y - 60, dx: dx / d, dy: dy / d });
-    if (z.hp <= 0) { z.deadT = t; S.kills++; gainXP(S, K.HERO.xpZ * (1 + 0.5 * (LV.tier || 0)), t); S.ev.push({ k: 'zdie', t, x: z.x, y: z.y, dx: dx / d, dy: dy / d, i: z.i });
+    if (z.hp <= 0) { z.deadT = t; S.kills++; if (S.loc !== 'farm') { cnt(S, 'k_' + S.loc); if (z.night || nightF(S, t) > 0) cnt(S, 'k_night'); } gainXP(S, K.HERO.xpZ * (1 + 0.5 * (LV.tier || 0)), t); S.ev.push({ k: 'zdie', t, x: z.x, y: z.y, dx: dx / d, dy: dy / d, i: z.i });
       if (ztT(z.t).cloud) { (S.clouds = S.clouds || []).push({ x: z.x, y: z.y, t0: t, lt: -9 }); S.ev.push({ k: 'cloud', t, x: z.x, y: z.y }); }   // the fatty bursts
       S.splats.push([z.x + dx / d * 20, z.y, t, z.i]); if (S.splats.length > 80) S.splats.shift();
       if (z.boss) bossDown(S, z, t);
@@ -592,7 +595,7 @@
   }
   const roomFor = (S, l) => l.k === 'gear' ? (S.pocket || []).length < (GEAR ? GEAR.POCKET : 3) : l.k === 'thr' ? thrRoom(S, l.tk) > 0 : MATS.includes(l.k) ? bagRoom(S, l.k) > 0 : true;
   const take = (S, l) => { const n = l.n || 1; if (l.k === 'gear') { (S.pocket = S.pocket || []).push(l.item); return; }
-    if (l.k === 'thr') { S.thr = S.thr || {}; S.thr[l.tk] = Math.min(THR.T[l.tk].max, (S.thr[l.tk] || 0) + 1); if (!(S.thr[S.thrSel] > 0)) S.thrSel = l.tk; return; } if (l.k === 'med') S.med += n; else if (l.k === 'food') S.food += n; else if (l.k === 'water') S.water = (S.water || 0) + n; else if (l.k === 'battery') { S.battery = 1; S.ev.push({ k: 'gotbattery', t: S.t, x: S.x, y: S.y - 200 }); } else if (l.k === 'shells') S.shells += n;
+    if (l.k === 'thr') { S.thr = S.thr || {}; S.thr[l.tk] = Math.min(THR.T[l.tk].max, (S.thr[l.tk] || 0) + 1); if (!(S.thr[S.thrSel] > 0)) S.thrSel = l.tk; return; } if (l.k === 'med') S.med += n; else if (l.k === 'food') { S.food += n; cnt(S, 'st_food', n); } else if (l.k === 'water') { S.water = (S.water || 0) + n; cnt(S, 'st_water', n); } else if (l.k === 'battery') { S.battery = 1; S.ev.push({ k: 'gotbattery', t: S.t, x: S.x, y: S.y - 200 }); } else if (l.k === 'shells') S.shells += n;
     else if (MATS.includes(l.k)) S.bag[l.k] += Math.min(n, bagRoom(S, l.k)); else { S.coins += n; if (h1(l.id * 1.37 + 0.3) < K.HERO.per.luck * stat(S, 'luck') * n) S.coins++; } };   // Luck: sometimes a coin more
   const CAR_BODY = [[0, -78, 80], [-88, -46, 56], [88, -46, 56]];   // extra circles behind the car's ground point (its body in 3/4 view)
   const carNear = (S, cx, cy, R) => Math.hypot(S.x - cx, (S.y - cy) * 1.2) < R || CAR_BODY.some(([dx, dy, r]) => Math.hypot(S.x - cx - dx, (S.y - cy - dy) * 1.2) < r + 80);
@@ -621,7 +624,7 @@
   const landOut = (l) => { if (LV === FARM) return l; const o = { x: l.x1, y: l.y1 }; collide(o, 18); collide(o, 18); const W = LV.WORLD;
     l.x1 = Math.max(W.x0 + 40, Math.min(W.x1 - 40, o.x)); l.y1 = Math.max(W.y0 + 40, Math.min(W.y1 - 40, o.y)); return l; };
   function breakCont(S, ci, t) {
-    const c = S.cont[ci], [type, x, y] = LV.CONT[ci]; if (!c || c.brokeT >= 0) return; c.brokeT = t; c.srch = 0; gainXP(S, K.HERO.xpCont, t); if (S.qc) S.qc.cont++;
+    const c = S.cont[ci], [type, x, y] = LV.CONT[ci]; if (!c || c.brokeT >= 0) return; c.brokeT = t; c.srch = 0; gainXP(S, K.HERO.xpCont, t); if (S.qc) S.qc.cont++; cnt(S, 'cont');
     const items = LOOT ? LOOT.roll(type, { loc: S.loc, tier: LV.tier, i: ci, trip: S.trip, mul: (c.rs ? LOOT.K.RESTOCK_MUL : 1) * (nightF(S, t) >= 1 ? LOOT.K.NIGHT : 1) }) : [];   // night: ×1.5
     let p = 0; const R = CT(type).r;
     for (const { k, n } of items) { const pieces = k === 'shells' ? 1 : Math.min(n, LOOT.K.MAXPIECES);
@@ -697,7 +700,7 @@
     let vx = 0, vy = 0; const u = d || 1, hd = Math.hypot(z.hx - z.x, z.hy - z.y), A = z.atk ? T.atk[z.atk.j] : null, ZM = bzmul(); z.cd = z.cd || {};
     const notice = () => { z.m = 'chase'; z.t0 = t; z.gcd = Math.max(z.gcd || 0, t + 0.8); S.ev.push({ k: 'bossup', t, x: z.x, y: z.y - 160, i: z.i }); };
     if (z.m === 'idle') { const w = t * 0.5 + z.i; vx = Math.cos(w) * 10; if (!down && d < T.aggro) notice(); }
-    else if (z.m === 'home') { if (z.hp0) z.hp = Math.min(z.hp0, z.hp + z.hp0 * 0.04 * DT);   // back by its stash it licks its wounds: no free kiting past the leash (willy.md §13aa)
+    else if (z.m === 'home') { if (z.hp0 && !z.horde) z.hp = Math.min(z.hp0, z.hp + z.hp0 * 0.04 * DT);   // back by its stash it licks its wounds: no free kiting past the leash (willy.md §13aa)
       if (hd > 30) { vx = (z.hx - z.x) / hd * T.speed; vy = (z.hy - z.y) / hd * T.speed; z.face = Math.sign(vx) || z.face; } else z.m = 'idle';
       if (!down && d < T.aggro && hd < T.leash * 0.8) notice(); }
     else if (z.m === 'chase') {
@@ -758,8 +761,8 @@
   // leaving a location: a survivor following close by comes along (rescued); one still waiting is lost
   function rescueLeave(S) { const RS = S.resc; S.resc = null; if (!RS || RS.loc !== S.loc || RS.st !== 'follow') return;   // one following the hero comes along, however far behind (willy.md §13aa)
     (S.rescued = S.rescued || []).push({ id: S.rescued.reduce((m, r) => Math.max(m, r.id + 1), 0), role: RS.role, nm: S.rescued.filter((r) => r.role === RS.role).length % 3, loc: RS.loc, trip: RS.trip }); gainXP(S, RES.xp, S.t);
-    S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); if (S.sos && S.sos.loc === RS.loc) S.sos = null; }
-  function bossDown(S, z, t) { (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null; dropGear(S, z.x, z.y, t, (LV.tier || 1) * 97.3 + S.trip * 3.1, 2, GEAR && GEAR.BOSS_SET[z.t]);   // a boss always drops Rare or better
+    cnt(S, 'resc'); S.ev.push({ k: 'rescued', t: S.t + 0.3, x: S.x, y: S.y, role: RS.role }); if (S.sos && S.sos.loc === RS.loc) S.sos = null; }
+  function bossDown(S, z, t) { if (!z.horde) (S.bossK = S.bossK || {})[S.loc] = 1; gainXP(S, BOSSR.xp, t); z.atk = null; dropGear(S, z.x, z.y, t, (LV.tier || 1) * 97.3 + S.trip * 3.1, 2, GEAR && GEAR.BOSS_SET[z.t]);   // a boss always drops Rare or better
     S.ev.push({ k: 'bossdown', t, x: z.x, y: z.y - 160, ty: z.t });
     if (THR && THR.WEIGHTS[S.loc]) for (let j = 0; j < THR.BOSS; j++) dropThr(S, z.x, z.y, t, THR.pick(S.loc, h1(z.i * 3.9 + j * 2.71 + S.trip * 0.7)), z.i + j * 5.3);   // and two throwables (willy.md §13y)
     const items = LOOT ? [].concat(...Array.from({ length: BOSSR.rolls }, (_, r) => LOOT.roll('stash', { loc: S.loc, tier: LV.tier, i: 900 + r, trip: S.trip, mul: 1, full: 1 }))) : [];
@@ -935,7 +938,7 @@
       if (f < K.SHELTER.eat || w < K.SHELTER.drink) { S.hun[who] = (S.hun[who] || 0) + 1; hungry++; } else S.hun[who] = 0; }
     S.grumble = {};   // each unhappy one grumbles once a day
     for (const r of S.rescued || []) if ((S.work || {})['r' + r.id]) { r.days = (r.days || 0) + 1; const lv = K.JOBS.lvDays.filter((d) => r.days >= d).length;   // a day at work: levels 1–5 (willy.md §14.3а)
-      if (lv > (r.lv || 1)) { r.lv = lv; S.ev.push({ k: 'plv', t: t + 6.5, x: S.x, y: S.y - 200, role: r.role, lv }); } }
+      if (lv > (r.lv || 1)) { r.lv = lv; cnt(S, 'plv'); S.ev.push({ k: 'plv', t: t + 6.5, x: S.x, y: S.y - 200, role: r.role, lv }); } }
     S.ev.push({ k: 'meal', t: t + 3.4, x: S.x, y: S.y - 200, ate, drank, hungry, sad: P.filter((w) => unhappy(S, w)).length, n: P.length }); };   // after the morning banner
   /* ---- people at work (willy.md §14.3а): places in the buildings, the WORKERS panel, output straight into the storehouse ---- */
   const JOBS = ['garden', 'workshop', 'hospital', 'post', 'pump'];
@@ -962,7 +965,7 @@
     for (const k in y) { const v = (S.prod[k] || 0) + y[k] * sec / FDAY.len, n = Math.floor(v); S.prod[k] = v - n; if (n > 0) { PUT[k](S, n); got[k] = n;
       if (!quiet && S.loc === 'farm') { const p = k === 'water' && !(S.built || {}).barrel ? { x: TOWER_FOOT()[0], y: TOWER_FOOT()[1] - 200 } : LOCS.farm.PLOTS.find((q) => q.id === FROM[k]); if (p) S.ev.push({ k: 'made', t, x: p.x, y: p.y - 190, it: k, n }); } } } return got; };
   /* the farm while the game was closed (willy.md §14.3а): the page passes the seconds; up to 2 days per storehouse level; nobody goes hungry */
-  const offline = (S, sec) => { if (!(sec > 30) || !S || S.clearT == null || S.clearT < 0) return null; const cap = K.JOBS.awayDays * storeLv(S) * FDAY.len, T = Math.min(sec, cap);
+  const offline = (S, sec) => { if (!(sec > 30) || !S || S.clearT == null || S.clearT < 0) return null; const cap = K.JOBS.awayDays * Math.max(1, S.baseLv || 1) * FDAY.len, T = Math.min(sec, cap);
     const f0 = S.food || 0, w0 = S.water || 0, got = produce(S, T, S.t, 1), P = people(S).length;
     const e = (S.offEat || 0) + P * T / FDAY.len, d = Math.floor(e); S.offEat = e - d;   // whole meals; a part waits for the next time
     S.food = Math.max(0, (S.food || 0) - d * K.SHELTER.eat); S.water = Math.max(0, (S.water || 0) - d * K.SHELTER.drink);
@@ -983,10 +986,11 @@
       r.at = on && d <= 4 ? id : null; });
     const pp = (S.built || {}).post && LOCS.farm.PLOTS.find((q) => q.id === 'post'), g = pp && crew(S, 'post')[0], gr = g && resOf(S, g);   // the defender shoots from the post
     if (gr && gr.at === 'post' && S.clearT >= 0) { S.postT = (S.postT || 0) + DT * power(S, g, 'post') * leadK(S);
-      if (S.postT >= K.JOBS.post.every) { let best = null, bd = K.JOBS.post.R;
+      const PL = blvOf(S, 'post') - 1, every = K.JOBS.post.every / (1 + K.HORDE.post.every * PL);
+      if (S.postT >= every) { let best = null, bd = K.JOBS.post.R * (1 + K.HORDE.post.R * PL);
         for (const z of S.z) { if (!alive(z) || hidden(z) || (z.fl || 1) !== 1) continue; const dd = Math.hypot(z.x - pp.x, (z.y - pp.y) * 1.15); if (dd < bd) { bd = dd; best = z; } }
         if (best) { S.postT = 0; hurtZ(S, best, K.GUN.dmg, best.x - pp.x, best.y - pp.y, K.JOBS.post.kb, t); gr.face = Math.sign(best.x - gr.x) || gr.face; S.ev.push({ k: 'postshot', t, x: pp.x, y: pp.y - 150, tx: best.x, ty: best.y - 60 }); }
-        else S.postT = K.JOBS.post.every; } } };
+        else S.postT = every; } } };
   /* the farm's needs point at a raid (willy.md §14.3а): under a day of food → the supermarket, of water → the gas station */
   const farmNeed = (S, id) => { const d = daysLeft(S); if (!d || S.clearT == null || S.clearT < 0) return null; return id === 'supermarket' && d.food < 1 ? 'food' : id === 'gas' && d.water < 1 ? 'water' : null; };
   /* ---- Mitch and the radio (willy.md §14.4а) ---- */
@@ -1034,6 +1038,62 @@
     J.forEach((id, i) => { const y = 236 + i * dy, n = id === 'post' ? 1 : id === 'pump' ? 2 : 3, c = crew(S, id), open = slotsOf(S, id);
       for (let k = 0; k < n; k++) R.push({ id: 'slot', job: id, k, who: c[k] || null, lock: k >= open ? 1 : 0, none: open ? 0 : 1, pin: c[k] && !resOf(S, c[k]) ? 1 : 0, x: x0 + 100 + k * 200, y, w: 184, h: hh }); });
     const fr = idle(S); fr.forEach((who, j) => R.push({ id: 'idle', who, x: VIEW.W / 2 + (j - (fr.length - 1) / 2) * 200, y: 846, w: 184, h: 104 })); return R; };
+  /* ---- E6 (willy.md §14.6а): building levels, the Horde every 5th night, daily tasks and radio crates ---- */
+  const cnt = (S, k, n = 1) => { if (!(n > 0)) return; (S.cnt = S.cnt || {})[k] = (S.cnt[k] || 0) + n; };   // what the daily tasks count
+  const UPB = ['garden', 'house', 'post'];   // upgraded by a button at the building (the workshop and the hospital: in Mac's and Doc's windows)
+  const upCap = (S) => Math.min(K.UPG.maxLv, Math.max(2, S.baseLv || 1));   // a building grows up to the base level (level 2 always)
+  const upCost = (id, lv) => { const b = K.UPG[id]; if (!b || typeof b !== 'object') return null; const c = {}; for (const k in b) c[k] = Math.ceil(b[k] * Math.pow(K.UPG.g, Math.max(0, lv - 1)) - 1e-9); return c; };
+  const hordeIn = (S) => { if (!S || !S.radio) return null; const E = K.HORDE.every, d = S.day || 1; let nx = Math.max(E, Math.ceil(d / E) * E); if (nx === d && (S.hordeLast || 0) >= d) nx += E; return nx - d; };
+  const hordeType = (k, u) => { let acc = 0; for (const [k0, ty, p] of [[4, 'fatty', 0.08], [3, 'spitter', 0.12], [2, 'stalker', 0.15], [1, 'runner', 0.2]]) { if (k < k0) continue; acc += p; if (u < acc) return ty; } return 'shambler'; };
+  const hordeBosses = (k) => { const B = K.HORDE.bosses, n = k >= 6 || (k >= 2 && k % 5 === 0) ? 2 : k >= 2 ? 1 : 0; return Array.from({ length: n }, (_, j) => B[(k - 2 + j * 3) % B.length]); };   // Big Bertha: E5
+  const hordeSpot = (S, seed) => { const W = LV.WORLD; let x = W.x0 + 80, y = W.y0 + 220;
+    for (let tr = 0; tr < 12; tr++) { const u = h1(seed + tr * 3.3), side = Math.floor(h1(seed * 1.7 + tr * 1.9) * 4);
+      x = side === 0 ? W.x0 + 80 : side === 1 ? W.x1 - 80 : W.x0 + 80 + u * (W.x1 - W.x0 - 160);
+      y = side === 2 ? W.y0 + 220 : side === 3 ? W.y1 - 60 : W.y0 + 220 + u * (W.y1 - W.y0 - 280); if (Math.hypot(x - S.x, y - S.y) > 900) break; }
+    return [x, y]; };
+  const hordeStart = (S, t) => { const k = (S.hordeN || 0) + 1, H = K.HORDE; S.hordeLast = S.day || 1; S.horde = { k, t0: t, sp: 0, n: H.n0 + H.nk * k, broke: 0 };
+    S.ev.push({ k: 'horde', t, x: S.x, y: S.y - 200, hk: k }); };
+  const hordeStep = (S, t, down) => { if (S.loc !== 'farm' || S.clearT == null || S.clearT < 0) return;
+    if (!S.horde) { if (!down && farmPhase(S) === 'night' && hordeIn(S) === 0) hordeStart(S, t); return; }
+    const Hd = S.horde, H = K.HORDE, G = H.groups;
+    while (Hd.sp < G.length && t - Hd.t0 >= G[Hd.sp]) { const g = Hd.sp++, per = Math.floor(Hd.n / G.length), m = g === G.length - 1 ? Hd.n - per * (G.length - 1) : per, [cx, cy] = hordeSpot(S, Hd.k * 13.7 + g * 5.1);
+      for (let j = 0; j < m; j++) { const a = h1(Hd.k * 3.1 + g * 7.3 + j * 1.7) * 6.283, r = 40 + 110 * h1(j * 2.3 + g), ty = hordeType(Hd.k, h1(Hd.k * 9.1 + g * 2.9 + j * 0.61));
+        const z = mkZ({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * 0.7, kind: Math.floor(h1(j + g * 3.3) * 5), zone: -1, t: ty }, S.z.length);
+        Object.assign(z, { night: 1, horde: 1, m: 'chase', t0: t }); z.hp *= 1 + H.hp * (Hd.k - 1); collide(z, ztT(ty).r); S.z.push(z); } Hd.made = (Hd.made || 0) + m;
+      if (g === 0) hordeBosses(Hd.k).forEach((bt, j) => { const T = ztT(bt), z = mkZ({ x: cx + (j ? 90 : -90), y: cy, kind: 3, zone: -1, t: bt }, S.z.length), hp = T.hp * bzmul().hp * (1 + H.bhp * (Hd.k - 1));
+        Object.assign(z, { boss: 1, horde: 1, night: 1, m: 'chase', t0: t, cd: {}, gcd: t + 1.5, hp, hp0: hp }); collide(z, T.r); S.z.push(z); });
+      S.ev.push({ k: 'zcome', t, x: cx, y: cy }); }
+    if (Hd.sp >= G.length && !S.z.some((z) => z.horde && alive(z))) hordeWon(S, t); };
+  const hordeWon = (S, t) => { const k = S.horde.k, H = K.HORDE, clean = !S.horde.broke; S.horde = null; S.hordeN = k;
+    gainXP(S, H.xp0 + H.xpk * k, t); S.coins += H.coins * k; if (clean) cnt(S, 'hclean');
+    S.ev.push({ k: 'hordewon', t, x: S.x, y: S.y - 200, hk: k, xp: H.xp0 + H.xpk * k, coins: H.coins * k }); airCrate(S, t + 3, 'horde'); };
+  const hordeLost = (S, t) => { const k = S.horde.k, f = K.HORDE.steal, lost = {}; S.horde = null; S.hordeN = k;
+    for (const it of ['food', 'water']) { const q = Math.floor((S[it] || 0) * f); S[it] = (S[it] || 0) - q; lost[it] = q; }
+    for (const it of MATS) { const q = Math.floor((S.store[it] || 0) * f); S.store[it] -= q; lost[it] = q; }
+    S.z = S.z.filter((z) => !z.horde); return { k: 'hordelost', t, x: S.x, y: S.y - 200, hk: k, lost }; };
+  /* a radio crate (willy.md §14.6а): two materials straight into the storehouse, coins, maybe a piece of gear on the ground */
+  const airCrate = (S, t, why) => { const L = Math.max(1, S.baseLv || 1), n = (S.crates = (S.crates || 0) + 1), r = (j) => h1(n * 7.31 + j * 2.17 + (S.day || 1) * 0.37);
+    const AMT = { plank: 3 + L, nail: 2 + Math.floor(L / 2), scrap: 3 + Math.floor(L / 2), cloth: 2 + Math.floor(L / 3) }, ks = MATS.slice(), got = {};
+    for (let j = 0; j < 2; j++) { const k = ks.splice(Math.floor(r(j) * ks.length), 1)[0]; S.store[k] += AMT[k]; got[k] = AMT[k]; }
+    const coins = 10 + 5 * L; S.coins += coins; let gear = 0;
+    if (GEAR && r(5) < K.CRATE.leg) { dropGear(S, S.x + 70, S.y + 10, t, n * 31.7 + 5, 4, GEAR.SETS[Math.floor(r(6) * GEAR.SETS.length)].id); gear = 2; }
+    else if (GEAR && r(7) < K.CRATE.gear) { dropGear(S, S.x + 70, S.y + 10, t, n * 31.7 + 9, 1); gear = 1; }
+    S.ev.push({ k: 'crate', t: t + 1.2, x: S.x, y: S.y - 200, why, got, coins, gear }); return got; };
+  /* daily tasks after season 1 (willy.md §14.6а): three at a time, the free places fill every morning, the pick depends on the day */
+  const RAID6 = () => Object.keys(LOCS).filter((id) => !LOCS[id].home && LOCS[id].BOSS && ztT(LOCS[id].BOSS.t).boss);
+  const seasonDone = (S) => { const ids = RAID6(); return ids.length > 0 && ids.every((id) => (S.bossK || {})[id]); };   // E5 will add the finale
+  const DAILY = [{ id: 'dkill', n: 40 }, { id: 'dnight', key: 'k_night', n: 25 }, { id: 'dwater', key: 'st_water', n: 20 }, { id: 'dfood', key: 'st_food', n: 20 },
+    { id: 'dplank', key: 'st_plank', n: 15 }, { id: 'dnail', key: 'st_nail', n: 10 }, { id: 'dcont', key: 'cont', n: 15 }, { id: 'dupg', key: 'upg', n: 1 },
+    { id: 'dplv', key: 'plv', n: 2 }, { id: 'dresc', key: 'resc', n: 1 }, { id: 'dhorde', key: 'hclean', n: 1, when: (S) => { const h = hordeIn(S); return h != null && h <= 2; } }];
+  const dailyFill = (S) => { if (!seasonDone(S)) return; const D = S.daily = S.daily || { list: [] }, day = S.day || 1;
+    for (let slot = 0; D.list.length < 3 && slot < 40; slot++) { const q = DAILY[Math.floor(h1(day * 7.13 + slot * 3.71) * DAILY.length)];
+      if (D.list.some((o) => o.id === q.id) || (q.when && !q.when(S))) continue;
+      let key = q.key, loc = null; if (q.id === 'dkill') { const open = RAID6().filter((id) => !raidInfo(S, id).locked); if (!open.length) continue; loc = open[Math.floor(h1(day * 3.3 + slot) * open.length)]; key = 'k_' + loc; }
+      D.list.push({ id: q.id, key, n: q.n, loc, base: (S.cnt || {})[key] || 0 }); } };
+  const dailyProg = (S, o) => Math.max(0, Math.min(o.n, ((S.cnt || {})[o.key] || 0) - o.base));
+  const DAILY_ROWS = [0, 1, 2].map((i) => ({ x: VIEW.W / 2 + 450, y: 540 + i * 116, w: 220, h: 84 }));
+  const dailyTap = (S, inp, t) => { const D = S.daily; if (!D) return false; for (let i = 0; i < D.list.length; i++) { const o = D.list[i];
+      if (inRect(inp, DAILY_ROWS[i]) && dailyProg(S, o) >= o.n) { D.list.splice(i, 1); airCrate(S, t, 'daily'); S.ev.push({ k: 'qdone', t, x: S.x, y: S.y }); return true; } } return false; };
   const beds = (S) => K.RADIO.beds0 + K.RADIO.bedsPer * ((S.built || {}).house ? ((S.blv || {}).house || 1) : 0);
   const workDo = (S, b, t) => { S.work = S.work || {};
     if (b.id === 'slot') { if (b.who && !b.pin) { S.work[b.who] = null; S.wsel = null; S.ev.push({ k: 'unassign', t, x: S.x, y: S.y }); return; }
@@ -1123,7 +1183,7 @@
         if (!hit && (inRect(inp, SHOP_CLOSE) || inp.menuKey)) S.menu = null; }
       else if (S.menu === 'workers') { let hit = false; for (const b of WORK_ROWS(S)) if (inRect(inp, b)) { workDo(S, b, t); hit = true; break; }
         if (!hit && (inRect(inp, WORK_CLOSE) || inp.menuKey || inp.workKey)) { S.menu = null; S.wsel = S.wpick = null; } }
-      else if (S.menu === 'quests') { if (inp.click && qReady(S) && inRect(inp, QCLAIM)) claimQ(S, t); else if (inp.click || inp.menuKey || inp.questKey) S.menu = null; }
+      else if (S.menu === 'quests') { if (inp.click && qReady(S) && inRect(inp, QCLAIM)) claimQ(S, t); else if (inp.click && dailyTap(S, inp, t)) { /* a radio crate */ } else if (inp.click || inp.menuKey || inp.questKey) S.menu = null; }
       else if (S.menu === 'hero') { S.heroScroll = Math.max(0, Math.min(heroMaxScroll(), (S.heroScroll || 0) + (inp.scroll || 0) + (inp.wheel || 0) * HERO_STEP));
         for (const b of HERO_ROWS(S)) if (b.vis && inRect(inp, b) && (S.pts || 0) > 0 && ((S.stats || {})[b.id] || 0) < K.HERO.cap) {   // own points only: worn gear never gets baked in (willy.md §13aa)
           S.stats = S.stats || {}; S.stats[b.id] = (S.stats[b.id] || 0) + 1; S.pts--; if (b.id === 'health' && S.hp > 0) S.hp += K.HERO.per.health; S.ev.push({ k: 'statup', t, x: S.x, y: S.y, id: b.id }); }
@@ -1161,7 +1221,7 @@
     if (up && workOn(S) && (tapped(inp, WORK_BTN) || inp.workKey)) { S.menu = 'workers'; S.wsel = null; S.wpick = null; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); return S; }   // WORKERS (willy.md §14.3а)
     if (up && !S.mapOpen && !S.travel && (inRect(inp, QUEST_PANEL) || inp.questKey)) { if (!(inp.click && claimQ(S, t))) S.menu = 'quests'; return S; }   // a finished task: the tap claims it
     if (!S.mapOpen && !S.travel && (inRect(inp, miniRect(LV)) || inp.mapKey)) { S.menu = 'bigmap'; return S; }
-    if (S.mapOpen) { const go = (id) => { S.mapOpen = 0; S.brief = null; S.travel = { to: id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: id }); };
+    if (S.mapOpen) { const go = (id) => { if (S.horde) { S.mapOpen = 0; S.brief = null; S.ev.push({ k: 'hordeno', t, x: S.x, y: S.y - 200 }); return; } S.mapOpen = 0; S.brief = null; S.travel = { to: id, t0: t }; S.ev.push({ k: 'travel', t, x: S.x, y: S.y, to: id }); };
       if (S.brief) {                                                         // the briefing: GO (key 6) or BACK (key 5)
         if (inRect(inp, BRIEF.go) || inp.slot === 6) { if (lockedBy(S, S.brief)) S.ev.push({ k: 'locked', t, x: S.x, y: S.y, id: S.brief }); else go(S.brief); }
         else if (inRect(inp, BRIEF.back) || inp.slot === 5) S.brief = null; }
@@ -1339,12 +1399,12 @@
     S.ctx = null;
     if (!down) { const V = LV, nearP = (x, y, r) => Math.hypot(S.x - x, (S.y - y) * 1.2) < r, act1 = tapped(inp, BTN.act1) || inp.slot === 5, act2 = tapped(inp, BTN.act2) || inp.slot === 6;
       if (S.loc === 'farm' && V.STORE && nearP(V.STORE[0], V.STORE[1], 190)) { const n = MATS.reduce((a, k) => a + S.bag[k], 0);
-        if (n) { for (const k of MATS) { S.store[k] += S.bag[k]; S.bag[k] = 0; } if (S.qc) S.qc.stored += n; S.ev.push({ k: 'stored', t, x: S.x, y: S.y - 160, n }); } }
+        if (n) { for (const k of MATS) { cnt(S, 'st_' + k, S.bag[k]); S.store[k] += S.bag[k]; S.bag[k] = 0; } if (S.qc) S.qc.stored += n; S.ev.push({ k: 'stored', t, x: S.x, y: S.y - 160, n }); } }
       if (!Array.isArray(S.buildT)) S.buildT = S.buildT ? [S.buildT] : [];   // several plots can build at once (old saves held one)
       S.blv = S.blv || {}; S.hospMed = S.hospMed || { n: 0, t: 0 };   // saves from before building levels
       S.buildT = S.buildT.filter((b) => { if (t - b.t0 < (b.dur || 3)) return true;
         if (b.fence != null) { S.fence[b.fence] = { hp: K.FENCE.hp }; S.ev.push({ k: b.fix ? 'ffixed' : 'fbuilt', t, x: b.x, y: b.y - 120 }); }
-        else if (b.up) { S.blv[b.id] = b.up; S.ev.push({ k: 'upgraded', t, x: b.x, y: b.y - 120, id: b.id, lv: b.up }); }
+        else if (b.up) { S.blv[b.id] = b.up; cnt(S, 'upg'); S.ev.push({ k: 'upgraded', t, x: b.x, y: b.y - 120, id: b.id, lv: b.up }); }
         else { S.built[b.id] = 1; S.ev.push({ k: 'built', t, x: b.x, y: b.y - 120, id: b.id }); } return false; });
       if (V.TRUCK && nearP(V.TRUCK[0], V.TRUCK[1], 190)) { S.ctx = { k: S.clearT >= 0 || S.loc !== 'farm' ? 'map' : 'locked' };
         if (S.ctx.k === 'map' && act1) { S.mapOpen = 1; S.brief = null; S.ev.push({ k: 'map', t, x: S.x, y: S.y }); } }
@@ -1361,7 +1421,7 @@
           S.ctx = Object.assign({ k: 'hosp', heal: miss > 0.005 && !S.healJob ? 1 : 0, hdur: Math.max(1, miss * sec / leadK(S) / workK(S, 'doctor')), hleft: S.healJob ? S.healJob.dur - S.healJob.p : 0 }, upCtx(S, p));
           if (act1) { S.menu = 'shop'; S.shop = 'doc'; S.ev.push({ k: 'menu', t, x: S.x, y: S.y }); }   // DOC: the hospital window, its upgrade is inside (willy.md §13v)
           break; }
-        if (S.built[p.id] && p.id === 'garden' && nearP(p.x, p.y, 230) && blvOf(S, p.id) < K.UPG.maxLv) {   // UPGRADE at the garden
+        if (S.built[p.id] && UPB.includes(p.id) && nearP(p.x, p.y, 230) && blvOf(S, p.id) < upCap(S)) {   // UPGRADE at the garden, the survivors' house, the post (willy.md §14.6а)
           S.ctx = Object.assign({ k: 'bup', id: p.id }, upCtx(S, p)); if (act1) startUp(S, p, t); break; } }
       if (S.loc === 'farm') radioStep(S, t, down, nearP, act1);
       if (!S.ctx && S.loc === 'farm' && S.npc && S.npc.length) for (const n of S.npc) { const sh = n.k === 'mechanic' && S.built.workshop ? 'mac' : n.k === 'doctor' && S.built.hospital ? 'doc' : null;   // talk to Mac / Doc anywhere on the farm
@@ -1408,7 +1468,8 @@
     // ---- zombies: idle shuffle → chase when the hero is near → wind-up (telegraph) → strike → recover; numbers per type (willy.md §6, §13j 6a) ----
     if (S.loc === 'farm' && !S.travel) { const ph0 = farmPhase(S); S.fT = (S.fT || 0) + DT; const ph = farmPhase(S);   // the farm's day runs only at Home
       if (ph !== ph0) { if (ph === 'dusk') S.ev.push({ k: 'fdusk', t, x: S.x, y: S.y }); else if (ph === 'night') S.ev.push({ k: 'fnight', t, x: S.x, y: S.y });
-        else if (ph === 'day') { S.day = (S.day || 1) + 1; S.ev.push({ k: 'fmorning', t, x: S.x, y: S.y, n: S.day }); breakfast(S, t); radioMorning(S, t); } } }
+        else if (ph === 'day') { S.day = (S.day || 1) + 1; S.ev.push({ k: 'fmorning', t, x: S.x, y: S.y, n: S.day }); breakfast(S, t); radioMorning(S, t); dailyFill(S); } }
+      if (!S.daily && seasonDone(S)) dailyFill(S); hordeStep(S, t, down); }
     const ZM = zmul(), NF = nightF(S, t), NSP = NIGHT ? 1 + (NIGHT.speed - 1) * NF : 1;   // zombies are faster at night
     if (NF >= 1 && !S.nightE) { S.nightE = 1; S.duskE = 1; S.ev.push({ k: 'nightfall', t, x: S.x, y: S.y }); }   // straight into the night (a loaded save): no dusk banner
     else if (NF > 0 && !S.duskE) { S.duskE = 1; S.ev.push({ k: 'dusk', t, x: S.x, y: S.y }); }
@@ -1420,7 +1481,7 @@
       z.x += z.kx * DT; z.y += z.ky * DT; z.kx *= Math.exp(-9 * DT); z.ky *= Math.exp(-9 * DT);
       const dx = S.x - z.x, dy = S.y - z.y, d = Math.hypot(dx, dy * 1.15);
       let vx = 0, vy = 0;
-      if (T.boss) { const ox = z.x, oy = z.y, v = bossStep(S, z, T, t, d, dx, dy, down, NSP); if (z.slowT > t && THR) { v[0] *= 1 - THR.T.acid.slow; v[1] *= 1 - THR.T.acid.slow; } z.x += v[0] * DT; z.y += v[1] * DT; z.dist += Math.hypot(v[0], v[1]) * DT;
+      if (T.boss && z.horde) { z.hx = S.x; z.hy = S.y; } if (T.boss) { const ox = z.x, oy = z.y, v = bossStep(S, z, T, t, d, dx, dy, down, NSP); if (z.slowT > t && THR) { v[0] *= 1 - THR.T.acid.slow; v[1] *= 1 - THR.T.acid.slow; } z.x += v[0] * DT; z.y += v[1] * DT; z.dist += Math.hypot(v[0], v[1]) * DT;
         collide(z, T.r); clampW(z); if (HOUSE && LV.HOUSES) HOUSE.track(LV, z); z.mv = Math.hypot(z.x - ox, z.y - oy) / DT; continue; }
       if (z.m === 'under') { if (!down && d < T.wake) { z.m = 'rise'; z.t0 = t; S.ev.push({ k: 'rise', t, x: z.x, y: z.y, i: z.i }); } continue; }   // a crawler waits under the ground
       if (z.m === 'rise') { if (t - z.t0 > T.rise) { z.m = 'chase'; z.t0 = t; S.ev.push({ k: 'groan', t, x: z.x, y: z.y - 60, i: z.i }); } }   // dust, then it crawls out
@@ -1452,7 +1513,7 @@
           S.ev.push({ k: 'spit', t, x: z.x, y: z.y - 80, f: Math.sign(dx) || 1 }); }
         else { if (T.leap) { const u = Math.hypot(dx, dy) || 1; z.kx += dx / u * T.leap; z.ky += dy / u * T.leap; }   // the stalker leaps at the hero
           if (z.fz >= 0 && S.fence && S.fence[z.fz] && S.fence[z.fz].hp > 0) { const sec = S.fence[z.fz]; sec.hp = Math.max(0, sec.hp - T.dmg * ZM.dmg);
-            S.ev.push({ k: sec.hp > 0 ? 'fhit' : 'fbreak', t, x: z.x, y: z.y - 50, i: z.fz }); }
+            if (sec.hp <= 0 && S.horde) S.horde.broke++; S.ev.push({ k: sec.hp > 0 ? 'fhit' : 'fbreak', t, x: z.x, y: z.y - 50, i: z.fz }); }
           else if (!(z.fz >= 0) && d < T.reach + 24 && (z.fl || 1) === (S.fl || 1) && !wallBetween(S, z.x, z.y, S.x, S.y)) hurtHero(S, T.dmg * ZM.dmg, t, z.x, z.y, 1);
           z.fz = -1; S.ev.push({ k: 'swipe', t, x: z.x, y: z.y - 60, f: Math.sign(dx) || 1 }); } }
       else if (z.m === 'strike' && t - z.t0 > T.strike) { z.m = 'recover'; z.t0 = t; }
@@ -1581,7 +1642,7 @@
   }
   const demoCheck = (S) => S.kills >= 3;
   const selfCheck = () => { const f = []; for (const V of Object.values(LOCS)) for (const z of V.ZS) for (const s of V.SOLIDS) if (s.poly ? false : s.rect ? (z.x > s.x0 && z.x < s.x1 && z.y > s.y0 && z.y < s.y1) : Math.hypot(z.x - s.x, (z.y - s.y) * 1.4) < s.r + K.Z.r) f.push(`zombie spawn inside a solid at ${z.x | 0},${z.y | 0}`); return f; };
-  root.SIM = { buildList, beds, mitchOf, radioSpot, callEvery, TOWER_FOOT, workJobs, radioMorning, farmNeed, JOBS, crew, idle, yieldOf, yields, produce, offline, slotsOf, power, WORK_BTN, WORK_CLOSE, WORK_ROWS, workOn, resOf, ownJob, DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
+  root.SIM = { hurtZ, upCap, upCost, hordeIn, hordeType, hordeBosses, hordeStart, airCrate, seasonDone, DAILY, dailyFill, dailyProg, DAILY_ROWS, UPB, buildList, beds, mitchOf, radioSpot, callEvery, TOWER_FOOT, workJobs, radioMorning, farmNeed, JOBS, crew, idle, yieldOf, yields, produce, offline, slotsOf, power, WORK_BTN, WORK_CLOSE, WORK_ROWS, workOn, resOf, ownJob, DT, L, K, VIEW, WORLD, PATHS0, HINT, FIRE_BTN, BTN, START, BARN, HOME, STOREH, homeLv, storeLv, baseCost, BALES, TRACTOR, ROCKS, TREES, GAS, SOLIDS, DIRT, DECOR, ZONES, ZS, TUFTS,
     SG_SPOT, NPCS, FA, buildGoal, baseHave, LOCS, circleAt, startRescue, counts, MATS, mapCards, MAP_CLOSE, MAP_RECT, RAID, BRIEF, raidInfo, pinMode, ZT, ztOf: (z) => ztT(z.t), NIGHT, nightF, raidT, dayClock, farmNightF, farmPhase, FDAY, PAUSE_BTN, BUILD_BTN, PLACE_BTN, CANCEL_BTN, BUILD_CLOSE, BUILD_ROWS, buildOn, placeOk, foot2, hudHit, buildZone, MENU, CONFIRM, miniRect, goal, INTRO, blvOf, repairOf, segDist, LV_BTN, ED, EDIT_BTN, editOn, BLD_ART, VIEWS, viewOf, homeRot, inBld, WATER_TOWER, BAG_BTN, BAG_SLOT, BAG_DROP, BAG_CLOSE, bagList, bagSlots, bagRoom, bagCap, bagNext, BAG_UP, GEAR, GEAR_BTN, GEAR_UI, gearAt, gunOf: (S) => GK('gun', S), wearItem, takeOff, THR, thrRoom, breakCont, CAR_BODY, FOG, fogDims, fogOn, fogSeen, dropGear, STATS, QUESTS, activeQ, qReady, QCLAIM, SHOP_ROWS, SHOP_PANEL, SHOP_CLOSE, medHeal, bandHeal, people, workK, unhappy, daysLeft, breakfast, wK, wUpCost, QUEST_PANEL, HERO_ROWS, HERO_CLOSE, heroMaxScroll, xpNeed, maxHP, stat, LOOT, CT, clearedOf, lockedBy, lv: (S) => LOCS[S.loc] || FARM, create, spawn, respawn, outOfPlay, step, at, scriptInput, demoCheck, selfCheck, firePressed };
   if (typeof module !== 'undefined') module.exports = root.SIM;
 })(typeof window !== 'undefined' ? window : globalThis);
