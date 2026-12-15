@@ -53,7 +53,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
   const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
-  S.programs = () => { L.init(W, H, { willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  S.programs = () => { L.init(W, H, { dogSkin: DOG_SKIN, willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -560,6 +560,114 @@ void main() {
     const back = armOf(gunS).up > 0.5;   /* aimed away from the camera: the gun arm is beyond the body, drawn behind it */
     if (farS) { leg(farS); leg(near); arm(farS); if (back && gunS === near) arm(near); body(); if (R.pack.z === 'front') pk(); if (!(back && gunS === near)) arm(near); }
     else { const first = dir[1] * legOf('L').fw > 0 ? 'R' : 'L'; leg(first); leg(first === 'L' ? 'R' : 'L'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
+  }
+  // Dog v2. The four chains share an atlas, but each paw has its own ground target.
+  // Inverse skinning interpolates shoulder/hip, elbow/hock and paw without cutting the fur.
+  const DOG_SKIN = `
+uniform sampler2D u_tex;
+uniform vec4 u_rect;
+uniform vec4 u_leg; // horizontal travel, joint offset, ankle height, side padding (atlas pixels)
+uniform vec3 u_style; // shade, shoulder blend, ear motion
+void main() {
+  vec2 p = v_uv*u_rect.zw;
+  if (u_leg.z > 0.) {
+    p.x += (v_uv.x*2.-1.)*u_leg.w;
+    float y = v_uv.y*(u_leg.z+60.);
+    float t = clamp((y-39.)/(u_leg.z-39.),0.,1.);
+    p.x -= u_leg.x*t + u_leg.y*4.*t*(1.-t);
+    p.y = y < 39. ? y : mix(39.,180.,t)+max(0.,y-u_leg.z);
+  }
+  if (u_style.z != 0.) {
+    float edge = smoothstep(.18,.42,abs(v_uv.x-.5));
+    p.y -= u_style.z*edge*smoothstep(.04,.37,v_uv.y)*(1.-smoothstep(.42,.71,v_uv.y));
+  }
+  if(any(lessThan(p,vec2(0.))) || any(greaterThan(p,u_rect.zw))) discard;
+  vec4 c = texture(u_tex,(u_rect.xy+p)/vec2(1536.,1024.));
+  c *= mix(1.,smoothstep(.08,.4,v_uv.y),u_style.y);
+  o = vec4(c.rgb*u_style.x,c.a);
+}`;
+  const classicDog = typeof location !== 'undefined' && /[?&]dog=classic/.test(location.search);
+  const dogFacing = new WeakMap();
+  const dogViews = [
+    // head, trunk, scarf atlas X; neck, rump, chest joint X; projected depth
+    [156,153,151,0,0,0,1], [450,440,434,63,-74,68,.71],
+    [785,769,757,92,-94,96,0], [1086,1092,1100,64,-72,70,-.71],
+    [1378,1378,1377,0,0,0,-1]
+  ];
+  function drawDog(D,x,y,t,height=82) {
+    const speed=Math.hypot(D.vx,D.vy), run=Math.min(1,speed/220);
+    if (classicDog) {
+      dog(x,y,D.face,D.dist/46*Math.PI,run,t-D.barkT<.3,turnSq(D,D.face,t),t);
+      return [x+D.face*40,y-44];
+    }
+    let face=dogFacing.get(D);
+    if(!face || t<face.t) {
+      face={sec:D.face<0?4:0,t};
+      dogFacing.set(D,face);
+    }
+    face.t=t;
+    if(speed>14 && Math.cos(Math.atan2(D.vy,D.vx)-face.sec*Math.PI/4)<.89)
+      face.sec=sector8([D.vx,D.vy],face.sec);
+    const sec=face.sec, i=Math.abs(4-((sec+2)%8)), mirror=M8[sec];
+    const [headX,bodyX,scarfX,neck,hip,chest,depth]=dogViews[i];
+    const straight=i===0 || i===4, back=i>=3, k=height/500, phase=D.dist/92;
+    const step=phase*Math.PI*2, idle=1-run, bark=t-D.barkT;
+    const voice=bark>=0 && bark<.3 ? Math.sin(Math.PI*bark/.3) : 0;
+    const sniff=idle*(1-voice)*Math.max(0,Math.sin(t*1.24-1.6))**8;
+    const breath=idle*Math.sin(t*3.8), bounce=run*(8*Math.cos(2*step-.5)-7);
+    const world=M.of(M.t(x,y),M.s(k*mirror,k),M.t(0,-500));
+    const spine=M.of(M.t(6*depth*run*Math.sin(step),270+bounce+3*breath),
+      M.r((straight?0:.036*run*Math.sin(step)+.07*sniff-.08*voice)),M.t(0,-270));
+    const part=(rect,m,shade=1,blend=0,ear=0,leg=null)=>{
+      const w=rect[2]+(leg?2*leg[3]:0), h=leg?leg[2]+60:rect[3];
+      const F=M.of(world,m,M.s(w,h));
+      G.draw(L.P.dogSkin,{u_tex:G.tex('dog_rig'),u_rect:rect,u_style:[shade,blend,ear],u_leg:leg||[0,0,0,0]},
+        [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
+    };
+    const paw=(fore,side,far)=>{
+      // Short contact phase at speed, with diagonal pairs in sync.
+      const u=(phase+((side>0)===fore?0:.5))%1, contact=.48-.13*run;
+      const v=Math.max(0,(u-contact)/(1-contact));
+      const stride=(u<contact ? contact*.5-u : (sstep(v)-.5)*contact)*92*500/82*sstep(speed/105);
+      const lift=Math.sin(Math.PI*v)*run, lateral=straight?(fore===back?66:49):i===2?8:32;
+      const px=(fore?chest:hip)+side*lateral;
+      const z=(fore?1:-1)*depth*19+(straight?0:(far?-10:10));
+      const joint=M.ap(spine,[px,305+z*.45]);
+      const goal=[px+stride*D.vx*mirror/(speed||1),485+z+stride*D.vy/(speed||1)*.64-33*lift];
+      const idx=straight ? (back?3:0) : fore?1:2;
+      const [left,w,pin,toe]=[[100,106,52,53],[358,132,53,59],[656,160,103,48],[1030,115,60,51]][idx];
+      const scale=far ? .87 : .97, dx=(goal[0]-joint[0])/scale-(toe-pin);
+      const ankle=Math.max(91,(goal[1]-joint[1])/scale-43+39);
+      const bend=(fore?-1:1)*(straight?0:1)*(6+20*lift);
+      const pad=Math.ceil(Math.abs(dx)+Math.abs(bend)+3);
+      part([left,738,w,240],M.of(M.t(...joint),M.s(scale,scale),M.t(-pin-pad,-39)),
+        far?.73:1,far?0:1,0,[dx,bend,ankle,pad]);
+      if(L.TRACE) L.joint('dog',(fore?'front':'rear')+(side<0?'L':'R'),M.ap(world,goal));
+    };
+    const tail=()=>{
+      const wag=Math.sin(t*6.6+run*Math.sin(step))*(straight?.52:.24)+.11*Math.sin(step)*run;
+      part([1282,742,177,228],M.of(spine,M.t(straight?0:hip-15,straight?304:245),
+        M.r((straight?.64:0)+wag),M.s(straight?.54:.84,straight?.59:.91),M.t(-145,-187)));
+    };
+    const head=M.of(spine,M.t(neck+voice*9,194+sniff*31-voice*18+run*5*Math.sin(2*step-.8)),
+      M.r((straight?.055*Math.sin(t*2):.19*sniff-.16*voice)+.027*Math.sin(step)*run));
+    const skull=()=>part([headX-126,12,252,232],M.of(head,M.t(i===2?-103:-126,-199)),1,0,run*9*Math.sin(2*step-1.1)+breath*2);
+    const scarf=()=>part([scarfX-128,526,256,206],M.of(spine,M.t(neck,192+sniff*10-voice*7),
+      M.r(.033*run*Math.sin(step-.8)),M.s(.88,.84),M.t([-128,-151,-159,-152,-128][i],-62)));
+    const pair=far=>{
+      if(straight){paw(far===back,-1,far);paw(far===back,1,far);}
+      else {const side=(back?1:-1)*(far?-1:1);paw(false,side,far);paw(true,side,far);}
+    };
+    if(!back) tail();
+    pair(true);
+    if(back) skull();
+    const width=[218,284,320,276,223][i];
+    part([bodyX-width/2,272,width,230],M.of(spine,M.t(-width/2,153)));
+    pair(false);
+    scarf();
+    if(!back) skull();
+    if(back) tail();
+    return M.ap(world,M.ap(head,[straight?0:83,-12]));
   }
   // the dog: hind and fore leg strips swing about their hip/shoulder line in alternation, body rides the stride
   function dog(x, y, face, ph, run, bark, sq, t) {
@@ -1183,10 +1291,11 @@ void main() {
     if (FARM) (ST.rescued || []).forEach((q, i) => { if (q.out) return; if (q.x != null) { const up = q.at === 'post' ? 205 : 0; if (on(q.x, q.y)) actor(q.x, q.y, () => survivor(SVR(q.role), sx(q.x), sy(q.y) - up, q.face || 1, q.dist || 0, q.sp > 1 ? 0.3 : 0, false, 100 + i, !!q.at && q.at !== 'post')); return; }   /* the defender stands up on the platform */   /* at work or home (willy.md §14.3а) */
       const x0 = 1350 + i * 115, y0 = 1250 + (i % 2) * 50, x = x0 + 14 * Math.sin(GT * 0.3 + i * 2.1);
       if (on(x0, y0)) actor(x, y0, () => survivor(SVR(q.role), sx(x), sy(y0), Math.cos(GT * 0.3 + i * 2.1) >= 0 ? 1 : -1, x * 3, 0.25, false, 100 + i)); });
-    // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
-    { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
-      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3, turnSq(D, D.face, GT), GT);
-      if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }, D.lift || 0, 0, D.fl); }
+    // Companion rendering only. Movement, interactions and saved state remain in the simulation.
+    { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y);
+      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55);
+      const carryAt = drawDog(D,x,y,GT);
+      if (D.m === 'carry') L.sprite('coin',carryAt[0]-12,carryAt[1]-12,{w:24,h:24}); }, D.lift || 0, 0, D.fl); }
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
     actor(ST.x, ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
