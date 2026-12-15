@@ -53,7 +53,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
   const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
-  S.programs = () => { L.init(W, H, { paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  S.programs = () => { L.init(W, H, { docFace: DOC_FACE, docDesk: DOC_DESK, dogSkin: DOG_SKIN, willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -154,44 +154,378 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
      layers (cap, head, pack, torso, arm, hand, leg, foot) from live/rig8.js, so the gear can swap a layer later.
      o.hd = the heading on screen [dx, dy] (the move, or the aim while shooting); the rest of o is the same as rig(). */
   const V8 = ['e', 'se', 's', 'se', 'e', 'ne', 'n', 'ne'], M8 = [1, 1, 1, -1, -1, -1, 1, 1];   // sector (0 = east, 45° steps clockwise on screen) → view, mirror
-  const GUN8 = { s: 'L', se: 'L', e: 'L', ne: 'L', n: 'R' }, SW8 = { s: 0, se: 0.75, e: 1, ne: 0.75, n: 0 }, DP8 = { s: 1, se: 0.55, e: 0, ne: -0.55, n: -1 };
+  const GUN8 = { s: 'L', se: 'L', e: 'L', ne: 'R', n: 'R' }, SW8 = { s: 0, se: 0.75, e: 1, ne: 0.75, n: 0 }, DP8 = { s: 1, se: 0.55, e: 0, ne: -0.55, n: -1 };
   const OLDRIG = typeof location !== 'undefined' && /[?&]rig=old/.test(location.search);
   /* the view: from the heading hd (aim / swing target) if given, else the sector the sim keeps (ST.look8); no render-time memory, so any
      state draws the same, in any order */
   const sector8 = (hd, keep) => Math.hypot(hd[0], hd[1]) < 1e-3 ? (keep ?? 2) : ((Math.round(Math.atan2(hd[1], hd[0]) / (Math.PI / 4)) % 8) + 8) % 8;
+  // Willy only. Shape light and soft contact shade in the original layer UVs.
+  const WILLYFS = `
+uniform sampler2D u_tex;
+uniform vec4 u_src, u_tint;
+uniform vec4 u_ink;
+uniform vec3 u_faceFoot; // blink, face view, rear shoe view
+// Rear views show the rubber heel and collar. The diagonal toe recedes up-screen.
+float sole(vec2 p, vec2 endPt) {
+  float t = clamp(dot(p,endPt) / dot(endPt,endPt),0.,1.);
+  return length(p - endPt*t) + .042*t;
+}
+vec4 rearShoe(vec2 uv, float diagonal) {
+  vec2 p = vec2((uv.x-.5)*mix(.81,1.24,diagonal),uv.y);
+  vec2 toe = mix(vec2(.001,-.065),vec2(.43,-.135),diagonal);
+  vec2 heel = vec2(-.22*diagonal,.71);
+  float base = sole((p-heel)*vec2(1.,1.55),toe*vec2(1.,1.55));
+  float upper = sole((p-heel+vec2(0,.145))*vec2(1.,1.21),toe*vec2(1.,1.21));
+  vec2 q = p - heel + vec2(0,.37);
+  float collar = length(vec2(q.x,max(0.,abs(q.y)-.075)*1.9));
+  float d = min(base-.36,min(upper-.338,collar-.282));
+  float a = 1.-smoothstep(-.044,.044,d);
+  vec3 ink = vec3(.245,.135,.105);
+  vec3 col = mix(ink,vec3(.92,.83,.68),1.-smoothstep(.248,.329,base));
+  col = mix(col,ink,1.-smoothstep(.285,.36,upper));
+  col = mix(col,vec3(.64,.215,.174),1.-smoothstep(.225,.303,upper));
+  col = mix(col,ink,1.-smoothstep(.22,.31,collar));
+  col = mix(col,vec3(.56,.195,.15),1.-smoothstep(.16,.25,collar));
+  float tab = max(abs(q.x)-.046,abs(q.y-.14)-.108);
+  col = mix(col,vec3(.76,.58,.42),1.-smoothstep(-.035,.035,tab));
+  col *= .91 + .14 * smoothstep(-.28,.12,q.x);
+  return vec4(col*a,a);
+}
+uniform vec4 u_light; // horizontal light direction, top occlusion, occlusion reach
+void main(){
+  vec2 uv = mix(u_src.xy, u_src.zw, v_uv);
+  vec4 c = texture(u_tex, uv);
+  if (u_faceFoot.z > .0) c = rearShoe(uv, u_faceFoot.z - 1.);
+  // Round both overlapping ends of the trouser leg, including the outline.
+  if (u_src.y > .0 || u_src.w < 1.) {
+    float tip = u_src.y > .0 ? v_uv.y : 1. - v_uv.y;
+    vec2 d = vec2((uv.x - .5)*2., max(0.,1. - tip*4.5));
+    c *= 1. - smoothstep(.94,1.04,dot(d,d));
+  }
+  if (u_ink.a > .0) { o = u_ink*c.a; return; }
+  if (u_faceFoot.x > .0) {
+    vec4 eye = u_faceFoot.y < .5 ? (uv.x < .61 ? vec4(.433,.537,.10,.088) : vec4(.77,.52,.086,.087))
+      : u_faceFoot.y < 1.5 ? (uv.x < .66 ? vec4(.503,.499,.101,.082) : vec4(.798,.493,.064,.079))
+      : vec4(.781,.515,.073,.087);
+    vec2 q = (uv-eye.xy)/eye.zw;
+    float lid = .31 - .22*q.x*q.x;
+    float cover = (1. - smoothstep(.80,1.09,dot(q,q))) * u_faceFoot.x;
+    vec3 skin = textureLod(u_tex,vec2(uv.x,eye.y+eye.w*1.11),0.).rgb;
+    float line = 1. - smoothstep(.055,.18,abs(q.y-lid));
+    c.rgb = mix(c.rgb,mix(skin,vec3(.22,.10,.065),line)*c.a,cover);
+  }
+  float x = (uv.x - .5) * 2., y = uv.y;
+  float wrap = .125 + min(.065,u_light.w * .22) - .245*x*x - .115*x*u_light.x - .155*y*y;
+  float shade = u_light.y * (1. - smoothstep(.0,u_light.z,y));
+  vec3 rgb = c.rgb * (1. + vec3(1.,.96,.85)*wrap - vec3(.94,1.,.79)*shade);
+  o = vec4(mix(rgb,rgb*u_tint.rgb,u_tint.a),c.a);
+}`;
+  // Follow a sector change with a short shoulder turn. Never delay the facing used by gameplay.
+  const willyTurns = new WeakMap();
+  function willyTurn(actor, sec, t) {
+    let prev = willyTurns.get(actor);
+    if (!prev || t < prev.time || prev.sec !== sec) {
+      const arc = prev && t >= prev.time ? (sec - prev.sec + 12) % 8 - 4 : 0;
+      prev = { sec, time: t, direction: Math.sign(arc) };
+      willyTurns.set(actor, prev);
+    }
+    return prev.direction * (1 - sstep((t - prev.time) / .135));
+  }
+  // Willy v2. Atlas rectangles are in source pixels. Skeletal coordinates use an 820-unit figure.
+  // One sample per part. Round the overlapping seams at elbows and knees.
+  const WILLY_SKIN = `
+uniform sampler2D u_tex;
+uniform vec4 u_src, u_tint;
+uniform vec3 u_dye;
+uniform vec2 u_seam;
+uniform float u_blink;
+uniform float u_shade;
+void main() {
+  vec4 c = texture(u_tex, mix(u_src.xy,u_src.zw,v_uv));
+  if (u_blink > 0.) {
+    vec2 p = mix(u_src.xy,u_src.zw,v_uv)*vec2(1536.,1024.);
+    vec3 eye = p.x < 310. ? (p.x < 176. ? vec3(141,148,22) : vec3(212,148,21))
+      : p.x < 615. ? (p.x < 516. ? vec3(478,147,22) : vec3(539,146,14)) : vec3(830,147,16);
+    vec2 q = (p-eye.xy)/vec2(eye.z,24.);
+    float lid = 1.-smoothstep(.055,.16,abs(q.y-.24+.22*q.x*q.x));
+    float cover = u_blink*(1.-smoothstep(.9,1.18,dot(q,q)));
+    vec3 skin = textureLod(u_tex,vec2(p.x,eye.y+26.)/vec2(1536.,1024.),0.).rgb;
+    c.rgb = mix(c.rgb,mix(skin,vec3(.21,.085,.06),lid)*c.a,cover);
+  }
+  if (u_seam.x != 0.) {
+    float along = u_seam.x < 0. ? v_uv.y : 1.-v_uv.y;
+    vec2 q = vec2((v_uv.x-.5)*2.35, max(0.,1.-along*u_seam.y));
+    c *= 1.-smoothstep(.89,1.05,dot(q,q));
+  }
+  if (u_dye.r >= 0.) {
+    float value = max(c.r,max(c.g,c.b));
+    float chroma = value-min(c.r,min(c.g,c.b));
+    c.rgb = mix(c.rgb,value*u_dye,smoothstep(.025,.16,chroma));
+  }
+  c.rgb *= u_shade*mix(vec3(1.),u_tint.rgb,u_tint.a);
+  o = c;
+}`;
+  const classicWilly = typeof location !== 'undefined' && /[?&]willy=classic/.test(location.search);
+  const willyViews = [
+    // head centre, cap centre, torso centre, shoulder X, hip X, shoulder height, shoe pivot
+    [170,172,172,76,40,321,199],
+    [470,457,478,66,36,323,460],
+    [765,753,764,10,11,322,728],
+    [1073,1064,1071,66,36,320,1027],
+    [1375,1375,1375,76,40,321,1340]
+  ];
+  const willyShoes = [[143,256],[405,560],[678,861],[971,1139],[1277,1402]];
+  const willyBase = { head:'cap', body:'hoodie', pants:'jeans', shoes:'sneakers' };
+  // Replacement skins use the same attachment coordinates as the base atlas.
+  // A slot may replace its sheet independently, without duplicating the skeleton.
+  const willyWardrobe = Object.create(null);
+  S.willyWardrobe = willyWardrobe;
+  const willySkins = {
+    leather:[.36,.29,.28], leatherpants:[.32,.32,.38], bikergloves:[.26,.23,.25], hikers:[.59,.38,.27],
+    workvest:[1.15,.94,.33], workgloves:[.94,.62,.24], overalls:[.45,.66,.9], workboots:[.56,.37,.21],
+    kevlar:[.42,.48,.32], tactical:[.3,.36,.26], armypants:[.53,.6,.34], combat:[.24,.23,.22],
+    denimjacket:[.35,.57,.83], latex:[.75,.93,1], raincoat:[1.3,1.03,.28], khakis:[.97,.8,.51]
+  };
+  function drawWilly(key, gx, gy, Hpx, o) {
+    if (classicWilly) return L.inked(() => rig8(key,gx,gy,Hpx,o), { r:1.8, col:INK });
+    const sec = sector8(o.hd || [0,0],o.sec), view = V8[sec], i = ['s','se','e','ne','n'].indexOf(view);
+    const [hx,cx,tx,shoulder,hip,shY,shoeX] = willyViews[i], f = M8[sec], k = Hpx/820;
+    const world = M.of(M.t(gx,gy), M.r(o.fall || 0), M.s(f*k,k), M.t(0,-820));
+    const gear = o.gear || {}, t = o.t ?? RT, run = Math.min(1,(o.run || 0)*1.22), ph = o.p || 0;
+    const cycle = ph*2*Math.PI, breath = Math.sin(t*2.6 + seedOf(key))*(1-run)*(o.idle ?? 1);
+    const front = i === 0 || i === 4, near = i < 3 ? -1 : 1;
+    const sway = Math.sin(cycle)*run, turn = (o.turn || 0)*f, lean = o.lean || 0;
+    const root = [(-8*sway + 3*breath)*Math.abs(DP8[view]),491+run*(18+8*Math.cos(cycle*2-.65)) + 92*(o.crouch || 0)];
+    const spine = M.of(M.t(...root),M.r(.59*lean+.023*sway*DP8[view]+.022*turn),M.s(1,1+.012*breath),M.t(0,-491));
+    const neck = M.ap(spine,[turn*8,279+2*run*Math.sin(cycle*2-.9)]);
+    const skull = M.of(M.t(...neck),M.r(.44*lean+.019*breath+.014*sway),M.t(0,-279));
+    const pins = o.bones ? {} : null;
+    const trace = (name,p) => {
+      if (pins) pins[name]=M.ap(world,p);
+      if (L.TRACE) L.joint(o.id,name,M.ap(world,p));
+    };
+    trace('hip',root); trace('ground',[0,820]); trace('head',neck); trace('top',M.ap(skull,[0,5]));
+    const paint = (atlas,slot,x,y,w,h,m,far=false,seam=0) => {
+      const kind = gear[slot]?.kind, custom = kind && kind !== willyBase[slot];
+      const sheet = willyWardrobe[kind]?.[atlas];
+      const col = !sheet && custom && (willySkins[kind] || SIM.GEAR?.setOf?.(kind)?.col || [.57,.67,.78]);
+      const shade = far ? .79 : 1;
+      const F = M.of(world,m,M.s(w,h));
+      G.draw(L.P.willySkin, { u_tex:G.tex(sheet || atlas), u_src:[x/1536,y/1024,(x+w)/1536,(y+h)/1024],
+        u_blink:slot===null && i<3 && o.idle!==0 ? 1-sstep((Math.abs((t+1)%4.37-3)-.023)/.057) : 0,
+        u_tint:o.u.tint, u_dye:col || [-1,0,0], u_shade:shade, u_seam:[seam,slot==='pants'?3.65:3.25] },
+        [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
+    };
+    const body = () => {
+      const layer = (slot,x,y,w,h,dx,dy,sx=1,sy=sx,parent=spine) =>
+        paint('willy_upper',slot,x,y,w,h,M.of(parent,M.t(dx,dy),M.s(sx,sy)));
+      const pack = () => {
+        const [x,w,dx,scale] = [[65,212,-74,.70],[355,244,-126,.94],[671,198,-160,1],[943,239,-134,.99],[1278,197,-99,1]][i];
+        layer('pack',x,777,w,225,dx,292+3*run*Math.sin(cycle*2-1),scale,.92);
+      };
+      if (i===1 || i===2) pack();
+      layer('body',tx-105,484,210,266,-105,239);
+      if(i===1) layer('pack',66,780,72,186,-77,292,.78,.88);
+      if(i===2) layer('pack',66,780,72,186,-42,292,.82,.88);
+      if (i!==1 && i!==2) pack();
+      layer(null,hx-120,5,240,254,-120,32,1,1,skull);
+      if (o.cap !== false) layer('head',cx-137,276,274,202,[-147,-166,-171,-158,-147][i],-5,1.07,1.03,skull);
+    };
+    // Map both authoring pins exactly to the two endpoints of each bone.
+    const bind = (a,b,x,y,X,Y,width=1) => {
+      const dx=b[0]-a[0], dy=b[1]-a[1], angle=Math.atan2(-dx,dy);
+      return M.of(M.t(...a),M.r(angle),M.s(width,Math.hypot(dx,dy)/Math.hypot(X-x,Y-y)),M.r(Math.atan2(X-x,Y-y)),M.t(-x,-y));
+    };
+    const mv=o.mv || [0,0], speed=Math.hypot(...mv) || 1, stride=(o.cyc || 62)*.5/k*sstep(run*2.6);
+    const gait = side => {
+      const u=(ph+(side>0?.5:0))%1, v=Math.max(0,2*u-1);
+      return [u<.5 ? .5-2*u : sstep(v)-.5, Math.sin(Math.PI*v)*run];
+    };
+    const leg = side => {
+      const [advance,lift]=gait(side), z=front?0:side*near, id=side<0?'L':'R';
+      const a=[root[0]+(hip-(front?5:0))*side,root[1]+z*4], dx=advance*stride*mv[0]*f/speed;
+      const b=[side*(hip+(i===2?14:10)*(1-run))+dx,[728,731,732,731,731][i]+z*7+advance*stride*mv[1]/speed*.82-lift*39];
+      const vx=b[0]-a[0],vy=b[1]-a[1],d=Math.hypot(vx,vy)||1;
+      const bend=Math.sqrt(Math.max(0,119*119-d*d*.25))*SW8[view]*(.55+.45*lift);
+      const knee=[a[0]+vx*.5+bend*vy/d,a[1]+vy*.5-bend*vx/d];
+      const far=z<0, [left,right]=willyShoes[i];
+      const footAngle=lift*(.12-.63*advance)*SW8[view];
+      const foot=M.of(M.t(...b),M.r(footAngle),M.s(.93,.99));
+      paint('willy_limbs','shoes',left,711,right-left,127,M.mul(foot,M.t(left-shoeX,-24)),far);
+      const x=front?199:766;
+      paint('willy_limbs','pants',x-52,561,104,147,bind(knee,b,52,34,48,125,.94),far,-1);
+      paint('willy_limbs','pants',x-52,484,104,145,bind(a,knee,52,13,52,111,.94),far,1);
+      trace('hip'+id,a); trace('knee'+id,knee); trace('ankle'+id,b); trace('toe'+id,M.ap(foot,[[0,72,104,75,0][i],i>2?40:64]));
+    };
+    const held = GUN8[view]==='L'?-1:1, aiming=o.aim!=null, weight=aiming?(o.aimW??1):0;
+    const behind=aiming && Math.sin(o.aim)*weight<-.5;
+    // The prop and both hand targets share one animated transform in rig space.
+    const paired = ASSETS[o.gun] && ['shotgun','g_rifle','g_crossbow','g_flamer'].includes(o.gun);
+    const pose = paired && (() => {
+      const w = o.gun==='g_rifle' ? 374 : o.gun==='shotgun' ? 352 : 340;
+      const h = w*ASSETS[o.gun].h/ASSETS[o.gun].w;
+      const blend = (lo,hi) => lo+(hi-lo)*weight;
+      const x = blend([-51,-28,37,105,42][i],[-36,2,50,110,62][i]);
+      const y = blend(429,347)+sway*4+breath*2;
+      const rot = blend(.24+.036*sway,aiming ? Math.atan2(Math.sin(o.aim)*.55,Math.cos(o.aim)*f) : 0);
+      const scale = blend(i===3 ? .68 : front ? .84 : .96, front ? .54 : i===3 ? .74 : .91);
+      const matrix = M.of(spine,M.t(x,y),M.r(rot-(o.kick||0)*.09),M.s(scale,1),M.t(-w*.36,-h*.62));
+      const target = side => {
+        if (i===4 && side!==held) return M.ap(spine,[-45,blend(421,340)]);
+        return M.ap(matrix,side===held ? [w*.36,h*.62] : [w*(i===3 ? .59 : .68),h*.5]);
+      };
+      const draw = () => L.sprite(o.gun,0,0,{m:M.mul(world,matrix),w,h,u:o.u});
+      return {target,draw};
+    })();
+    const arm = side => {
+      const active=side===held, far=!front && side!==near, id=side<0?'L':'R';
+      const a=M.ap(spine,[side*(shoulder+(front?10:0))+turn*9,shY+(far?-7:2)]);
+      let elbow, handAngle, wrist, palm, reach, curl;
+      if (paired) {
+        palm=pose.target(side);
+        const dx=palm[0]-a[0], dy=palm[1]-a[1], d=Math.hypot(dx,dy)||1;
+        const bend=Math.min(87,Math.sqrt(Math.max(0,107*107-d*d*.25)));
+        const outward = front ? side : i===3 && active ? 1 : -1;
+        elbow=[a[0]+dx*.44+outward*Math.abs(dy)/d*bend,a[1]+dy*.44+Math.abs(dx)/d*bend];
+        if (i===3 && active) elbow=[a[0]+22,a[1]+86];
+        if (i===4) elbow=[a[0]+side*17,a[1]+85];
+        handAngle=Math.atan2(elbow[0]-palm[0],palm[1]-elbow[1]);
+        wrist=[palm[0]+33*Math.sin(handAngle),palm[1]-33*Math.cos(handAngle)];
+      } else {
+        const [swing]=gait(-side);
+        let angle=lean-side*(front?.21:.13)-swing*.94*run*SW8[view]+breath*.022;
+        reach=1-.13*run*Math.abs(swing*DP8[view]); curl=-SW8[view]*(.18+.25*run);
+        if(active && aiming){
+          const x=Math.cos(o.aim)*f,y=Math.sin(o.aim)*(o.gun==='bat'?1:.5);
+          const da=Math.atan2(-x,y)-angle-(o.kick||0)*.25;
+          angle+=Math.atan2(Math.sin(da),Math.cos(da))*weight;
+          reach+=(Math.hypot(x,y)-reach)*weight; curl*=1-weight;
+        } else if(active) angle+=o.arm||0;
+        const along=(p,r,len)=>[p[0]-Math.sin(r)*len,p[1]+Math.cos(r)*len];
+        elbow=along(a,angle-curl*.45,88*reach); handAngle=angle+curl*.55;
+        wrist=along(elbow,handAngle,94*reach); palm=along(wrist,handAngle,33);
+      }
+      const flip=front ? -side : (far?-1:1);
+      paint('willy_limbs','body',162,263,82,100,bind(a,elbow,44,32,40,79,flip*1.06),far,1);
+      paint('willy_limbs','body',162,319,82,88,bind(elbow,wrist,40,23,39,85,flip*1.06),far,-1);
+      const handX=[201,468,769,1073,1338][i];
+      const hand=M.of(M.t(...wrist),M.r(handAngle),M.s(flip,1),M.t(-41,-6));
+      const drawHand=()=>paint('willy_limbs','gloves',handX-41,402,82,76,hand,far);
+      if (paired && !active && i<3) {
+        trace('sh'+id,a); trace('elbow'+id,elbow); trace('wrist'+id,wrist); trace('hand'+id,palm);
+        return drawHand;
+      }
+      drawHand();
+      if (paired && active) trace('grip',palm);
+      if(!paired && active && o.gun && ASSETS[o.gun]){
+        const asset=ASSETS[o.gun], bat=o.gun==='bat';
+        const w=820*(bat ? .42 : .2);
+        const h=w*asset.h/asset.w;
+        L.sprite(o.gun,0,0,{m:M.of(world,M.t(...palm),M.r(Math.PI/2+handAngle),M.s(reach,1)),w,h,
+          pivot:bat?[w*.1,h*.5]:[w*.28,h*.62],u:o.u});
+        trace('grip',palm);
+      }
+      trace('sh'+id,a); trace('elbow'+id,elbow); trace('wrist'+id,wrist); trace('hand'+id,palm);
+    };
+    const last=front?(mv[1]*gait(-1)[0]>0?-1:1):near;
+    // In profile and three-quarter views the far hand passes behind both thighs.
+    const behindBody = side => (side===held && aiming && weight>.5) ? behind : (!front && side!==near);
+    const leftBehind=behindBody(-1), rightBehind=behindBody(1);
+    if (paired) {
+      leg(-last); leg(last);
+      if (i>=3) {
+        arm(-held); pose.draw();
+        if (front) arm(held);
+        body();
+        if (!front) arm(held);
+      } else {
+        if (front) body();
+        const drawFarHand=arm(-held);
+        if (!front) body();
+        pose.draw(); arm(held); drawFarHand();
+      }
+    } else {
+      if (leftBehind) arm(-1);
+      if (rightBehind) arm(1);
+      leg(-last); leg(last);
+      body();
+      if (!leftBehind) arm(-1);
+      if (!rightBehind) arm(1);
+    }
+    if (pins) {
+      const link = (a,b) => {
+        const [x,y]=pins[a], [u,v]=pins[b], len=Math.hypot(u-x,v-y);
+        const dx=(u-x)/len,dy=(v-y)/len;
+        G.draw(L.P.solid,{u_col:[.12,.95,1],u_a:.93},[u-x,v-y,0,-dy*3,dx*3,0,x+dy*1.5,y-dx*1.5,1]);
+      };
+      link('hip','head'); link('head','top');
+      for(const id of ['L','R']){
+        link('head','sh'+id); link('sh'+id,'elbow'+id); link('elbow'+id,'wrist'+id); link('wrist'+id,'hand'+id);
+        link('hip','hip'+id); link('hip'+id,'knee'+id); link('knee'+id,'ankle'+id); link('ankle'+id,'toe'+id);
+      }
+      for(const [name,[x,y]] of Object.entries(pins)) if(name!=='ground' && name!=='grip'){
+        L.rrect(x-5,y-5,10,10,5,[.02,.12,.18,1]); L.rrect(x-3,y-3,6,6,3,[1,.87,.28,1]);
+      }
+    }
+  }
   function rig8(key, gx, gy, Hpx, o) {
     const RG = window.RIG8, sec = sector8(o.hd || [0, 0], o.sec), vw = V8[sec], R = RG.views[vw], f = M8[sec], k = Hpx / RG.H, sq = o.sq || 1, H = RG.H;
     const Mw = M.of(M.t(gx, gy), M.r(o.fall || 0), M.s(f * k * sq, k), M.t(0, -H)), P = (q) => M.ap(Mw, q);
-    const mir = R.mir || {}, near = R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
+    const rearDiag = vw === 'ne', side = vw === 'e';
+    // The NE torso and pack were drawn facing opposite the head. L/R are screen slots.
+    const mir = R.mir || {}, near = rearDiag ? 'R' : R.near || 'both', farS = near === 'both' ? null : near === 'L' ? 'R' : 'L';
     const run = Math.min(1, (o.run || 0) * 1.2), ph = o.p || 0, tt = o.t !== undefined ? o.t : RT, sd = seedOf(key), idl = (o.idle !== undefined ? o.idle : 1) * (1 - run);
     const br = 0.6 * Math.sin(2 * Math.PI * tt / 3.3 + sd) + 0.4 * Math.sin(2 * Math.PI * tt / 2.05 + sd * 1.7);
-    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.034 * Math.min(1, run * 3) + 0.012 * run * (1 + Math.cos(4 * Math.PI * ph)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
-    const dark = (s) => farS === s ? Object.assign({}, o.u, { tint: [0.72, 0.72, 0.8, 0.32] }) : o.u;
+    const step = 2 * Math.PI * ph, sway = Math.sin(step) * run;
+    const blink = o.idle === 0 ? 0 : 1 - sstep((Math.abs((tt + sd) % 4.37 - 2) - .024) / .056);
+    const swK = SW8[vw], dpK = DP8[vw], drop = H * (0.027 * sstep(run * 2.3) + 0.011 * run * (1 + Math.cos(2 * step - .72)) + 0.004 * br * idl) + (o.crouch || 0) * 40, lean = o.lean || 0;
+    const shift = -4.5 * Math.abs(dpK) * sway + 2.9 * idl * Math.sin(tt * 1.54 + sd);
+    const roll = .036 * sway * dpK + .014 * br * idl;
+    const turn = (o.turn || 0) * f;
+    const twist = .045 * run * Math.cos(step - .32) * swK + .075 * turn;
+    // Depth from the facing and the moving foot. Keep the ankle and grip pivots fixed.
+    const light = (s, travel) => {
+      const depth = (farS ? (s === farS ? -1 : 1) : 0) * .72 + travel * .64;
+      return { tint: o.u.tint, depth };
+    };
     /* one layer: r = its rest data, at = where its pivot goes (rig units), a = its angle (0 = as at rest; + turns the tip left),
        mm = mirrored drawing, sy = vertical stretch, src = a slice of the drawing (the thigh / shin halves) */
     const lay = (r, at, a, mm, u, sy, src) => { const nm = r.img, A = ASSETS[nm]; if (!A) return; const c = A.crop, s = r.s * k, pp = P(at), m1 = mm ? -1 : 1;
-      const sv = src || [0, 0, 1, 1], w = (c[2] - c[0]) * s, h = (c[3] - c[1]) * s * (sy || 1), hh = h * (sv[3] - sv[1]);
-      L.sprite(nm, 0, 0, { m: M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq * m1, 1), M.r(a * m1)), w, h: hh, src: sv,
-        pivot: [(r.piv[0] - c[0]) * s, ((r.piv[1] - c[1]) * s * (sy || 1)) - sv[1] * h], u: u || o.u }); };
+      const depth = u?.depth || 0, end = r === R.handL || r === R.handR || r === R.footL || r === R.footR;
+      const rearFoot = (r === R.footL || r === R.footR) && dpK < 0 ? (rearDiag ? 2 : 1) : 0;
+      const sx = s * (1 + depth * (end ? .095 : .059)), syPx = s * (sy || 1) * (end ? 1 + depth * .075 : 1);
+      const sv = src || [0, 0, 1, 1], w = rearFoot ? (rearDiag ? 44 : 29) * k : (c[2] - c[0]) * sx, h = rearFoot ? 41 * k : (c[3] - c[1]) * syPx, hh = h * (sv[3] - sv[1]);
+      const m = M.of(M.t(pp[0], pp[1]), M.r(o.fall || 0), M.s(f * sq * m1, 1), M.r(a * m1));
+      const pivot = rearFoot ? [w * (rearDiag ? .32 : .5), h * .13] : [(r.piv[0] - c[0]) * sx, (r.piv[1] - c[1]) * syPx - sv[1] * h];
+      if ((L.sp && !L.sp.ink) || L.ONLY.length) return L.sprite(nm, 0, 0, { m, w, h: hh, src: sv, pivot, u: u || o.u });
+      const F = M.mul(m, [w, 0, 0, hh, -pivot[0], -pivot[1]]);
+      const contact = r === R.head ? 0.32 : r === R.torso ? 0.41 : r === R.cap ? 0 : 0.23;
+      G.draw(L.P.willy, { u_tex: G.tex(nm), u_src: sv, u_ink: L.sp ? [...L.sp.ink, 1] : [0,0,0,0],
+        u_faceFoot: [r === R.head && dpK >= 0 ? blink : 0, vw === 's' ? 0 : vw === 'se' ? 1 : 2, rearFoot], u_tint: (u || o.u).tint,
+        u_light: [f * m1 + twist * 3, contact, r === R.head ? 0.57 : 0.36, depth] },
+        [F[0], F[1], 0, F[2], F[3], 0, F[4] + (L.sp ? L.sp.dx : 0), F[5] + (L.sp ? L.sp.dy : 0), 1]); };
     /* planted feet (like rig()): in stance a foot slides back along the real move at body speed, in swing it lifts and reaches forward;
        the leg is a two-bone IK to that foot. Side-on views bend the knee; facing / back views mostly shorten the leg instead (the bend is in depth) */
     const mv = o.mv || [0, 0], mvl = Math.hypot(mv[0], mv[1]), dir = mvl > 1 ? [mv[0] * f / mvl, mv[1] / mvl] : [0, 0], STR = (o.cyc || 62) / 2 / k;   // stride: half a cycle, in rig units
-    const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = 0.25 + 0.75 * swK;
+    const fs = vw === 's' || vw === 'n' ? (dir[0] >= 0 ? 1 : -1) : 1, kw = swK;
     const legOf = (s) => { let u = (ph + (s === 'L' ? 0 : 0.5)) % 1; if (u < 0) u += 1; let st, lift = 0;
       if (u < 0.5) st = 0.5 - 2 * u; else { const v = (u - 0.5) / 0.5, e = v * v * (3 - 2 * v); st = -0.5 + e; lift = Math.sin(Math.PI * v); }
-      const rr = Math.min(1, run * 3);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
-      return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * 22, fw: st * 2, sw: lift }; };
-    const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = dark(s), A = ASSETS[r.img]; if (!A) return;
-      const at = [r.at[0], r.at[1] + drop], c = A.crop, L1 = r.len * 0.5;
-      const T = [r.at[0] + g.off[0], r.at[1] + r.len + g.off[1] - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
-      const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw, sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
+      const rr = sstep(run * 2.45);   /* the stride is the full half cycle at any speed: a planted foot keeps still on the ground */
+      return { off: [dir[0] * STR * st * rr, dir[1] * STR * st * rr], lift: lift * rr * (15 + 3 * st), fw: st * 2, sw: lift }; };
+    const leg = (s) => { const r = R['leg' + s], ft = R['foot' + s], g = legOf(s), mm = mir.foot === s, a0 = (mm ? -1 : 1) * r.a0, u = light(s, g.fw * dir[1] * run), A = ASSETS[r.img]; if (!A) return;
+      const z = farS ? (s === near ? 1 : -1) : 0;
+      const hipX = r.at[0] * (rearDiag ? .77 : 1);
+      const at = [hipX + shift, r.at[1] + drop + z * 2], c = A.crop, L1 = r.len * 0.5;
+      const stance = (s === 'L' ? -1 : 1) * (side ? 7 : 3) * (1 - run);
+      const T = [hipX + stance + g.off[0], r.at[1] + r.len + z * 4 + g.off[1] * .66 - g.lift], dv = [T[0] - at[0], T[1] - at[1]], d = Math.min(Math.hypot(dv[0], dv[1]), r.len * 1.25);
+      const aT = Math.atan2(-dv[0], dv[1]), al = Math.acos(Math.min(1, d / r.len)) * kw * (.36 + .56 * g.sw * run), sy = Math.max(0.6, d / Math.max(1e-3, r.len * Math.cos(al)));
       const th = aT - al * fs, sa = aT + al * fs;
       const kv = Math.min(0.8, Math.max(0.2, (r.piv[1] + L1 / r.s - c[1]) / (c[3] - c[1])));   // the knee as a fraction of the drawing's height
       const knee = [at[0] - Math.sin(th) * L1 * sy, at[1] + Math.cos(th) * L1 * sy], ank = [knee[0] - Math.sin(sa) * L1 * sy, knee[1] + Math.cos(sa) * L1 * sy];
       const vh = [knee[0] + Math.sin(sa) * L1 * sy, knee[1] - Math.cos(sa) * L1 * sy];   // the shin is drawn as if its hip were here, so the knee lands on the knee
-      lay(r, vh, sa - a0, mm, u, sy, [0, kv - 0.03, 1, 1]);   // the shin first (the thigh overlaps it at the knee)
-      lay(r, at, th - a0, mm, u, sy, [0, 0, 1, kv + 0.03]);
-      lay(ft, ank, -0.35 * swK * g.sw * run * fs, mm, u);
+      lay(r, vh, sa - a0, mm, u, sy, [0, kv - 0.125, 1, 1]);   // the shin first (the thigh overlaps it at the knee)
+      lay(r, at, th - a0, mm, u, sy, [0, 0, 1, kv + 0.125]);
+      lay(ft, ank, (0.10 - .41 * g.fw) * swK * g.sw * run * fs, mm, u);
       if (L.TRACE) { L.joint(o.id, 'hip' + s, P(at)); L.joint(o.id, 'knee' + s, P(knee)); L.joint(o.id, 'ankle' + s, P(ank)); } };
     const gunS = GUN8[vw], tor = R.torso;
     const armOf = (s) => { const r = R['arm' + s], mm = mir.arm === s, a0 = (mm ? -1 : 1) * r.a0, opp = legOf(s === 'L' ? 'R' : 'L');
@@ -202,30 +536,236 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         const ga = Math.atan2(-ax, ay) - (o.kick || 0) * 0.25; lf = Math.hypot(ax, ay); up = Math.max(0, -ay) * 2 * aw;
         let d = ga - g; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); g += d * aw; sy = sy * (1 - aw) + lf * aw; lf = 1 - (1 - lf) * aw; }
       else if (s === gunS) g += (o.arm || 0);
-      const at = [r.at[0] + lean * 20, r.at[1] + drop];
+      const shoulder = rearDiag ? (s === 'R' ? 28 : -33) : side && s === farS ? 13 : r.at[0];
+      const at = [shoulder + lean * 20 + shift + roll * 78 + (s === 'L' ? 1 : -1) * twist * 65, r.at[1] + drop + roll * shoulder + (farS ? (s === near ? 3 : -3) : 0)];
       return { r, mm, a0, g, at, sy, lf, up, tip: [at[0] - Math.sin(g) * r.len * sy, at[1] + Math.cos(g) * r.len * sy] }; };
-    const arm = (s) => { const A = armOf(s), u = dark(s); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, A.mm, u);
-      if (s === gunS && o.gun && ASSETS[o.gun]) { const G = ASSETS[o.gun], hp = P(A.tip), bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer';
+    const arm = (s) => { const A = armOf(s), u = light(s, (A.tip[1] - A.at[1] - A.r.len) * .005 + (s === 'L' ? -1 : 1) * Math.cos(step) * dpK * run); lay(A.r, A.at, A.g - A.a0, A.mm, u, A.sy); lay(R['hand' + s], A.tip, A.g, near === 'both' ? s === 'R' : s === farS, u);
+      if (s === gunS && o.gun && ASSETS[o.gun]) { const G = ASSETS[o.gun], hp = P([A.tip[0] - 18 * Math.sin(A.g), A.tip[1] + 18 * Math.cos(A.g)]), bat = o.gun === 'bat', sg = o.gun === 'shotgun' || o.gun === 'g_rifle' || o.gun === 'g_crossbow' || o.gun === 'g_flamer';
         const gw = H * (bat ? 0.42 : o.gun === 'g_rifle' ? 0.46 : o.gun === 'g_crossbow' ? 0.42 : o.gun === 'g_flamer' ? 0.44 : sg ? 0.4 : 0.2) * k * A.lf, gh = gw * G.h / G.w / A.lf, ga = Math.PI / 2 + A.g;
         L.sprite(o.gun, 0, 0, { m: M.of(M.t(hp[0], hp[1]), M.r(o.fall || 0), M.s(f * sq, 1), M.r(ga)), w: gw, h: gh, pivot: bat ? [gw * 0.1, gh * 0.5] : sg ? [gw * 0.36, gh * 0.62] : [gw * 0.28, gh * 0.62], u: o.u });
         if (L.TRACE) L.joint(o.id, 'grip', hp); }
       if (L.TRACE) L.joint(o.id, 'sh' + s, P(A.at)); };
-    const body = () => { lay(tor, [tor.at[0] + lean * 10, tor.at[1] + drop], lean * 0.5, false, o.u, 1 + 0.008 * br * idl);
-      const step = 2 * Math.PI * ph;
+    const body = () => { lay(tor, [tor.at[0] + lean * 10 + shift, tor.at[1] + drop], lean * 0.5 + roll, rearDiag, o.u, 1 + 0.008 * br * idl);
       const nod = run * Math.sin(2 * step - 0.7);
       const hd = R.head, ha = lean * 0.6 + idl * 0.028 * Math.sin(2 * Math.PI * tt / 4.1 + sd) + nod * 0.018;
-      const hat = [hd.at[0] + lean * 25 + run * Math.sin(step) * 1.8, hd.at[1] + drop - 1.8 * br * idl + nod * 1.3];
+      const hat = [hd.at[0] + lean * 25 + shift + roll * 68 + twist * 38, hd.at[1] + drop - 1.8 * br * idl + nod * 1.3];
       lay(hd, hat, ha, false, o.u); const cp = R.cap, rel = [cp.at[0] - hd.at[0], cp.at[1] - hd.at[1]], rc = rot2(rel, ha); lay(cp, [hat[0] + rc[0], hat[1] + rc[1]], ha, false, o.u);
       if (L.TRACE) { L.joint(o.id, 'head', P(hat)); L.joint(o.id, 'top', P([hat[0], 8 + drop])); } };   /* top: the crown of the cap (the doll's full height) */
     // Shoulder straps follow the torso, the bottom of the pack settles a little later.
     const lag = Math.sin(ph * Math.PI * 2 - 0.75) * run;
     const bounce = run * (Math.cos(ph * Math.PI * 4 - 0.95) - Math.cos(ph * Math.PI * 4)) * 4;
-    const pk = () => lay(R.pack, [R.pack.at[0] + lean * 12 + 2 * lag, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + lag * 0.04, false, o.u);
-    if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([0, tor.at[1] + drop])); }
+    const pk = () => lay(R.pack, [(rearDiag ? -15 : R.pack.at[0]) + lean * 12 + shift + 54 * roll + 2 * lag - twist * 48, R.pack.at[1] + drop + bounce - br * idl], lean * 0.5 + roll + lag * 0.04, rearDiag, o.u);
+    if (L.TRACE) { L.joint(o.id, 'ground', [gx, gy]); L.joint(o.id, 'hip', P([shift, tor.at[1] + drop])); }
     if (R.pack.z === 'back') pk();
     const back = armOf(gunS).up > 0.5;   /* aimed away from the camera: the gun arm is beyond the body, drawn behind it */
     if (farS) { leg(farS); leg(near); arm(farS); if (back && gunS === near) arm(near); body(); if (R.pack.z === 'front') pk(); if (!(back && gunS === near)) arm(near); }
-    else { leg('L'); leg('R'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
+    else { const first = dir[1] * legOf('L').fw > 0 ? 'R' : 'L'; leg(first); leg(first === 'L' ? 'R' : 'L'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
+  }
+  // Mac stays on his normal route until he reaches the workshop. No extra save state.
+  // Keep the elbow and journal stationary. Only the hand, pen and cuff follow each stroke.
+  // Eye masks stay inside the two lenses in atlas space.
+  const DOC_FACE = `
+uniform sampler2D u_tex;
+uniform float u_close;
+void main(){
+  vec2 p=vec2(960.,100.)+v_uv*vec2(576.,750.);
+  vec4 c=texture(u_tex,p/vec2(1536.,1024.));
+  if(u_close>0.){
+    bool left=p.x<1375.;
+    vec2 q=left?(p-vec2(1292.,604.))/vec2(49.,45.):(p-vec2(1432.,618.))/vec2(34.,45.);
+    q.y+=q.x*(left?.22:.39);
+    float edge=mix(-1.25,.92,u_close)+.15*(1.-q.x*q.x);
+    float lid=1.-smoothstep(edge-.08,edge+.08,q.y);
+    float line=1.-smoothstep(.055,.145,abs(q.y-min(edge,.26-.23*q.x*q.x)));
+    vec3 skin=mix(vec3(.74,.51,.37),vec3(.91,.71,.52),smoothstep(-1.,.8,q.y));
+    c.rgb=mix(c.rgb,mix(skin,vec3(.22,.125,.09),line),max(lid,line)*(1.-smoothstep(.82,1.06,dot(q,q))));
+  }
+  o=c;
+}`;
+  const DOC_DESK = `
+uniform sampler2D u_tex;
+uniform vec2 u_pen;
+uniform float u_breath;
+void main(){
+  vec2 p=v_uv*vec2(944.,1024.);
+  vec2 d=(p-vec2(463.,368.))/vec2(170.,141.);
+  float wrist=(1.-smoothstep(.41,1.,dot(d,d)))*(1.-smoothstep(430.,455.,p.y));
+  p-=u_pen*wrist;
+  p.y-=u_breath*(1.-smoothstep(95.,290.,p.y));
+  o=texture(u_tex,p/vec2(1536.,1024.));
+}`;
+  const doctorSeated=(n,st)=>n.k==='doctor' && st.built?.hospital && !n.sp &&
+    Math.hypot(n.x-n.tx,n.y-n.ty)<=4;
+  function doctorDesk(x,y,t,healing,inside,zoom=1){
+    const k=.104*zoom, flip=inside?-1:1;
+    const base=M.of(M.t(x,y),M.s(k*flip,k),M.t(inside?-182:-300,-972));
+    const phase=(t%4.8)/4.8;
+    const writing=sstep(phase/.09)*(1-sstep((phase-(healing?.29:.62))/.12));
+    const breath=4*Math.sin(2.7*t), nod=writing*(.19+.017*Math.sin(t*6))-.045;
+    const pen=[writing*(19*Math.sin(phase*10-2)+4*Math.sin(34*t)),writing*4*Math.sin(26*t)];
+    L.shadow(x+flip*25*zoom,y-2*zoom,51*zoom,13*zoom,.54);
+    const F=M.mul(base,M.s(944,1024));
+    G.draw(L.P.docDesk,{u_tex:G.tex('doctor_desk'),u_pen:pen,u_breath:breath},
+      [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
+    const H=M.of(base,M.t(410,66+breath),M.r(nod),M.s(.65,.65),M.t(-279,-633),M.s(576,750));
+    const beat=t%8.7, dt=Math.min(Math.abs(beat-1.84),Math.abs(beat-5.61));
+    const blink=1-sstep((dt-.026)/.062);
+    G.draw(L.P.docFace,{u_tex:G.tex('doctor_desk'),u_close:blink},
+      [H[0],H[1],0,H[2],H[3],0,H[4],H[5],1]);
+  }
+  const atDesk = (n,st) => n.k==='mechanic' && st.built?.workshop && !n.sp &&
+    Math.hypot(n.x-n.tx,n.y-n.ty)<=4;
+  function macDesk(x,y,t,job,bench,zoom=1) {
+    const k=.129*zoom, world=M.of(M.t(x,y),M.s(k,k),M.t(-240,-990));
+    const part=(rect,X,Y,px,py,angle=0,sx=1,sy=sx)=>{
+      const [l,u,r,b]=rect;
+      L.sprite('mac_desk',0,0,{src:[l/1536,u/1024,r/1536,b/1024],w:r-l,h:b-u,
+        m:M.of(world,M.t(X,Y),M.r(angle),M.s(sx,sy)),pivot:[px-l,py-u]});
+    };
+    // Pause to inspect the radio between turns. A real work order drives a faster cycle.
+    const elapsed=job?t-job.t0:t, period=job?1.55:4.8;
+    const phase=(elapsed/period)%1, pause=job?.16:.41;
+    const work=sstep(phase/.12)*(1-sstep((phase-1+pause+.12)/.12));
+    const twist=work*Math.sin(phase*Math.PI*(job?8:12));
+    const inspect=1-work, lift=inspect*62+4*twist;
+    L.shadow(x,y,54*zoom,15*zoom,.55);
+    if (!bench) L.shadow(x+54*zoom,y,48*zoom,15*zoom,.48);
+    part([1028,707,1528,984],349,bench?351:392,1100,785,.155+.022*twist,.64);
+    part([5,173,584,1014],0,0,0,0);
+    part([597,7,1001,510],265,214,767,340,.14*work+.019*twist+.018*Math.sin(t*2.4),.79);
+    if (!bench) part([585,550,1033,970],380,558,585,558,0,1.09);
+    const radioX=bench?513:494, radioY=bench?556:596;
+    part([1088,459,1528,698],radioX,radioY,1226,683,.012*twist,.63);
+    const toolX=radioX-(bench?57:42)-inspect*6, toolY=radioY-123-lift*.42;
+    // The wrist turns around the tip, which stays on the radio while working.
+    const angle=(bench?-.49:-.34)+.058*twist-.07*inspect;
+    const hand=M.of(M.t(toolX,toolY),M.r(angle),M.s(.32,.32),M.t(-1597,-638));
+    const [wx,wy]=M.ap(hand,[1350,286]);
+    // Solve the downward elbow from two constant lengths in the seated drawing.
+    const upperLen=148, foreLen=212, dx=wx-141, dy=wy-310;
+    const d=Math.hypot(dx,dy), along=(upperLen**2-foreLen**2+d*d)/(2*d);
+    const bend=Math.sqrt(Math.max(0,upperLen**2-along**2));
+    const ex=141+(dx*along-dy*bend)/d, ey=310+(dy*along+dx*bend)/d;
+    // Close the cuff opening with a short skin overlap, anchored inside the rolled sleeve.
+    const cuffAngle=Math.atan2(ey-438,ex-103);
+    L.sprite('mac_hand',0,0,{src:[190/1983,190/793,780/1983,550/793],w:590,h:360,
+      m:M.of(world,M.t(103,438),M.r(cuffAngle),M.s((Math.hypot(ex-103,ey-438)+30)/408,.295)),
+      pivot:[182,182],u:{grade:[1,.91,0,1]}});
+    const arm=M.of(M.t(ex,ey),M.r(Math.atan2(wy-ey,wx-ex)),M.s(foreLen/567,.318));
+    L.sprite('mac_hand',0,0,{src:[190/1983,190/793,985/1983,550/793],w:795,h:360,
+      m:M.mul(world,arm),pivot:[182,182],u:{fade:[0,.11]}});
+    L.sprite('mac_hand',0,0,{src:[1250/1983,0,1760/1983,526/793],w:510,h:526,
+      m:M.of(world,hand,M.t(1250,0)),u:{fade:[.19,0]}});
+    L.sprite('mac_hand',0,0,{src:[1548/1983,522/793,1648/1983,775/793],w:100,h:129,
+      m:M.of(world,hand,M.t(1548,522))});
+  }
+  // Dog v2. The four chains share an atlas, but each paw has its own ground target.
+  // Inverse skinning interpolates shoulder/hip, elbow/hock and paw without cutting the fur.
+  const DOG_SKIN = `
+uniform sampler2D u_tex;
+uniform vec4 u_rect;
+uniform vec4 u_leg; // horizontal travel, joint offset, ankle height, side padding (atlas pixels)
+uniform vec3 u_style; // shade, shoulder blend, ear motion
+void main() {
+  vec2 p = v_uv*u_rect.zw;
+  if (u_leg.z > 0.) {
+    p.x += (v_uv.x*2.-1.)*u_leg.w;
+    float y = v_uv.y*(u_leg.z+60.);
+    float t = clamp((y-39.)/(u_leg.z-39.),0.,1.);
+    p.x -= u_leg.x*t + u_leg.y*4.*t*(1.-t);
+    p.y = y < 39. ? y : mix(39.,180.,t)+max(0.,y-u_leg.z);
+  }
+  if (u_style.z != 0.) {
+    float edge = smoothstep(.18,.42,abs(v_uv.x-.5));
+    p.y -= u_style.z*edge*smoothstep(.04,.37,v_uv.y)*(1.-smoothstep(.42,.71,v_uv.y));
+  }
+  if(any(lessThan(p,vec2(0.))) || any(greaterThan(p,u_rect.zw))) discard;
+  vec4 c = texture(u_tex,(u_rect.xy+p)/vec2(1536.,1024.));
+  c *= mix(1.,smoothstep(.08,.4,v_uv.y),u_style.y);
+  o = vec4(c.rgb*u_style.x,c.a);
+}`;
+  const classicDog = typeof location !== 'undefined' && /[?&]dog=classic/.test(location.search);
+  const dogFacing = new WeakMap();
+  const dogViews = [
+    // head, trunk, scarf atlas X; neck, rump, chest joint X; projected depth
+    [156,153,151,0,0,0,1], [450,440,434,63,-74,68,.71],
+    [785,769,757,92,-94,96,0], [1086,1092,1100,64,-72,70,-.71],
+    [1378,1378,1377,0,0,0,-1]
+  ];
+  function drawDog(D,x,y,t,height=82) {
+    const speed=Math.hypot(D.vx,D.vy), run=Math.min(1,speed/220);
+    if (classicDog) {
+      dog(x,y,D.face,D.dist/46*Math.PI,run,t-D.barkT<.3,turnSq(D,D.face,t),t);
+      return [x+D.face*40,y-44];
+    }
+    let face=dogFacing.get(D);
+    if(!face || t<face.t) {
+      face={sec:D.face<0?4:0,t};
+      dogFacing.set(D,face);
+    }
+    face.t=t;
+    if(speed>14 && Math.cos(Math.atan2(D.vy,D.vx)-face.sec*Math.PI/4)<.89)
+      face.sec=sector8([D.vx,D.vy],face.sec);
+    const sec=face.sec, i=Math.abs(4-((sec+2)%8)), mirror=M8[sec];
+    const [headX,bodyX,scarfX,neck,hip,chest,depth]=dogViews[i];
+    const straight=i===0 || i===4, back=i>=3, k=height/500, phase=D.dist/92;
+    const step=phase*Math.PI*2, idle=1-run, bark=t-D.barkT;
+    const voice=bark>=0 && bark<.3 ? Math.sin(Math.PI*bark/.3) : 0;
+    const sniff=idle*(1-voice)*Math.max(0,Math.sin(t*1.24-1.6))**8;
+    const breath=idle*Math.sin(t*3.8), bounce=run*(8*Math.cos(2*step-.5)-7);
+    const world=M.of(M.t(x,y),M.s(k*mirror,k),M.t(0,-500));
+    const spine=M.of(M.t(6*depth*run*Math.sin(step),270+bounce+3*breath),
+      M.r((straight?0:.036*run*Math.sin(step)+.07*sniff-.08*voice)),M.t(0,-270));
+    const part=(rect,m,shade=1,blend=0,ear=0,leg=null)=>{
+      const w=rect[2]+(leg?2*leg[3]:0), h=leg?leg[2]+60:rect[3];
+      const F=M.of(world,m,M.s(w,h));
+      G.draw(L.P.dogSkin,{u_tex:G.tex('dog_rig'),u_rect:rect,u_style:[shade,blend,ear],u_leg:leg||[0,0,0,0]},
+        [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
+    };
+    const paw=(fore,side,far)=>{
+      // Short contact phase at speed, with diagonal pairs in sync.
+      const u=(phase+((side>0)===fore?0:.5))%1, contact=.48-.13*run;
+      const v=Math.max(0,(u-contact)/(1-contact));
+      const stride=(u<contact ? contact*.5-u : (sstep(v)-.5)*contact)*92*500/82*sstep(speed/105);
+      const lift=Math.sin(Math.PI*v)*run, lateral=straight?(fore===back?66:49):i===2?8:32;
+      const px=(fore?chest:hip)+side*lateral;
+      const z=(fore?1:-1)*depth*19+(straight?0:(far?-10:10));
+      const joint=M.ap(spine,[px,305+z*.45]);
+      const goal=[px+stride*D.vx*mirror/(speed||1),485+z+stride*D.vy/(speed||1)*.64-33*lift];
+      const idx=straight ? (back?3:0) : fore?1:2;
+      const [left,w,pin,toe]=[[100,106,52,53],[358,132,53,59],[656,160,103,48],[1030,115,60,51]][idx];
+      const scale=far ? .87 : .97, dx=(goal[0]-joint[0])/scale-(toe-pin);
+      const ankle=Math.max(91,(goal[1]-joint[1])/scale-43+39);
+      const bend=(fore?-1:1)*(straight?0:1)*(6+20*lift);
+      const pad=Math.ceil(Math.abs(dx)+Math.abs(bend)+3);
+      part([left,738,w,240],M.of(M.t(...joint),M.s(scale,scale),M.t(-pin-pad,-39)),
+        far?.73:1,far?0:1,0,[dx,bend,ankle,pad]);
+      if(L.TRACE) L.joint('dog',(fore?'front':'rear')+(side<0?'L':'R'),M.ap(world,goal));
+    };
+    const tail=()=>{
+      const wag=Math.sin(t*6.6+run*Math.sin(step))*(straight?.52:.24)+.11*Math.sin(step)*run;
+      part([1282,742,177,228],M.of(spine,M.t(straight?0:hip-15,straight?304:245),
+        M.r((straight?.64:0)+wag),M.s(straight?.54:.84,straight?.59:.91),M.t(-145,-187)));
+    };
+    const head=M.of(spine,M.t(neck+voice*9,194+sniff*31-voice*18+run*5*Math.sin(2*step-.8)),
+      M.r((straight?.055*Math.sin(t*2):.19*sniff-.16*voice)+.027*Math.sin(step)*run));
+    const skull=()=>part([headX-126,12,252,232],M.of(head,M.t(i===2?-103:-126,-199)),1,0,run*9*Math.sin(2*step-1.1)+breath*2);
+    const scarf=()=>part([scarfX-128,526,256,206],M.of(spine,M.t(neck,192+sniff*10-voice*7),
+      M.r(.033*run*Math.sin(step-.8)),M.s(.88,.84),M.t([-128,-151,-159,-152,-128][i],-62)));
+    const pair=far=>{
+      if(straight){paw(far===back,-1,far);paw(far===back,1,far);}
+      else {const side=(back?1:-1)*(far?-1:1);paw(false,side,far);paw(true,side,far);}
+    };
+    if(!back) tail();
+    pair(true);
+    if(back) skull();
+    const width=[218,284,320,276,223][i];
+    part([bodyX-width/2,272,width,230],M.of(spine,M.t(-width/2,153)));
+    pair(false);
+    scarf();
+    if(!back) skull();
+    if(back) tail();
+    return M.ap(world,M.ap(head,[straight?0:83,-12]));
   }
   // the dog: hind and fore leg strips swing about their hip/shoulder line in alternation, body rides the stride
   function dog(x, y, face, ph, run, bark, sq, t) {
@@ -341,8 +881,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     rows.forEach((row, j) => DIRS.forEach(([dx, dy], i) => { const x = cw * (i + 0.7), y = rh * (j + 1) + 10, wk = row.startsWith('walk');
       const ph = (o.ph !== undefined ? o.ph : t * 200 / 62) + (row === 'walk2' ? 0.25 : 0), ra = row === 'aim' ? Math.atan2(dy, dx) : null;
       L.shadow(x + 5, y + 1, 44, 14, 0.6);
-      L.inked(() => rig8('lab' + i + row, x, y, hp, { p: wk ? ph : 0, run: wk ? 0.77 : 0, cyc: 62, mv: wk ? [dx * 200, dy * 200] : [0, 0], hd: [dx, dy], aim: ra, aimW: 1,
-        idle: 1, gun: o.gun || 'pistol', u: { tint: [1, 1, 1, 0] }, id: 'lab' }), { r: 1.8, col: INK }); }));
+      drawWilly('lab' + i + row, x, y, hp, { p: wk ? ph : 0, run: wk ? 0.77 : 0, cyc: 62, mv: wk ? [dx * 200, dy * 200] : [0, 0], hd: [dx, dy], aim: ra, aimW: 1,
+        idle: 1, gear:o.gear, bones:o.bones, cap:o.cap, gun: o.gun ?? 'pistol', u: { tint: [1, 1, 1, 0] }, id: 'lab' }); }));
     L.finish(t, { bloom: [0.16, 0.14], vignette: 0.5 }); };
   /* the farm's map picture (willy.md §13ad): the farm changes (buildings, levels, the editor, the home's turn), so the game renders it itself,
      like tools/minimap_bake.mjs does for the raids — the world only, by day, no actors, one screen tile a frame into bg_mm_farm (1/4 scale);
@@ -808,7 +1348,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
       if (st.r > 0.01) { const fv = g.home && inside ? HFL : 1, lf = g.LF ? g.LF[fv] : 0;   /* Willy's home: the storey the hero is on (willy.md §13q) */
         if (fv > 1) Y.push([g.yB, () => art('bld_' + g.id + '_f' + fv, st.r)]);
         else { Y.push([g.yB, () => art('bld_' + g.id + '_in', st.r)]); Y.push([g.yF + 1, () => art('bld_' + g.id + '_rim', st.r)]); }
-        for (const f of (fv > 1 ? g.furnF[fv] : g.furn) || []) { const fs = furnSprite(f, g.rot || 0), A = ASSETS[fs.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
+        for (const f of (fv > 1 ? g.furnF[fv] : g.furn) || []) {
+          if (g.plot==='hospital' && f===g.furn[3] && ST.npc.some(n=>n.at && doctorSeated(n,ST))) continue;
+          const fs = furnSprite(f, g.rot || 0), A = ASSETS[fs.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
           Y.push([f.r ? f.y : g.yB + 1, () => { if (f.r) L.shadow(sx(f.x) + 6, sy(f.y) - 4 - lf, f.w * 0.42, f.w * 0.16, 0.35 * st.r);
             L.sprite(fs.n, sx(f.x) - f.w / 2, sy(f.y) - h - lf, { w: f.w, h, flip: fs.flip, u: { alpha: st.r } }); }]); }
         for (const sc of g.stairs || []) { if (sc.from === fv) Y.push([Math.min(sc.foot[1], sc.top[1]) - 4, () => stairsAt(sc, lf, g.LF[sc.from + 1] - g.LF[sc.from], st.r)]);
@@ -836,6 +1378,8 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (FARM && SIM.WATER_TOWER) for (const b of [].concat(ST.buildT || [])) if (b.id === 'ladder' || b.id === 'pump') { const F = SIM.TOWER_FOOT(), q = Math.max(0, Math.min(1, (GT - b.t0) / (b.dur || 3)));   /* ladder / pump at work */
       Y.push([F[1] + 60, () => { L.rrect(sx(F[0]) - 80, sy(F[1]) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(sx(F[0]) - 77, sy(F[1]) + 45, 154 * q, 12, 6, b.id === 'pump' ? [0.55, 0.8, 1] : [1, 0.85, 0.4], b.id === 'pump' ? [0.35, 0.6, 0.9] : [0.9, 0.6, 0.2], 1); }]); }
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y) - (n.up || 0), run = Math.min(1, n.sp / 200);
+      if (doctorSeated(n,ST)) return doctorDesk(sx(n.tx),sy(n.ty),GT,ST.healJob,!!n.at);
+      if (atDesk(n,ST)) return macDesk(sx(n.tx),sy(n.ty),GT,ST.fixJob,n.at);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
         arm: 0.08 * Math.sin(GT * 1.6 + n.i * 2) + (1 - run) * (n.k === 'doctor' ? -0.38 : 0.27) * Math.max(0, Math.sin(GT * 0.91 + n.i * 2)) ** 6,
@@ -849,10 +1393,11 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
     if (FARM) (ST.rescued || []).forEach((q, i) => { if (q.out) return; if (q.x != null) { const up = q.at === 'post' ? 205 : 0; if (on(q.x, q.y)) actor(q.x, q.y, () => survivor(SVR(q.role), sx(q.x), sy(q.y) - up, q.face || 1, q.dist || 0, q.sp > 1 ? 0.3 : 0, false, 100 + i, !!q.at && q.at !== 'post')); return; }   /* the defender stands up on the platform */   /* at work or home (willy.md §14.3а) */
       const x0 = 1350 + i * 115, y0 = 1250 + (i % 2) * 50, x = x0 + 14 * Math.sin(GT * 0.3 + i * 2.1);
       if (on(x0, y0)) actor(x, y0, () => survivor(SVR(q.role), sx(x), sy(y0), Math.cos(GT * 0.3 + i * 2.1) >= 0 ? 1 : -1, x * 3, 0.25, false, 100 + i)); });
-    // dog: body + two leg strips (hind, fore) cut from the one drawing, trotting in alternation; head and tail react
-    { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y), sp = Math.hypot(D.vx, D.vy), run = Math.min(1, sp / 220), ph = D.dist / 46 * Math.PI;
-      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55); dog(x, y, D.face, ph, run, GT - D.barkT < 0.3, turnSq(D, D.face, GT), GT);
-      if (D.m === 'carry') L.sprite('coin', x + D.face * 40 - 12, y - 56, { w: 24, h: 24 }); }, D.lift || 0, 0, D.fl); }
+    // Companion rendering only. Movement, interactions and saved state remain in the simulation.
+    { const D = ST.dog; actor(D.x, D.y, () => { const x = sx(D.x), y = sy(D.y);
+      L.shadow(x + 4, y + 1, 42, 12, 0.6); L.shadow(x + 2, y + 1, 26, 7, 0.55);
+      const carryAt = drawDog(D,x,y,GT);
+      if (D.m === 'carry') L.sprite('coin',carryAt[0]-12,carryAt[1]-12,{w:24,h:24}); }, D.lift || 0, 0, D.fl); }
     // hero: rig with planted feet; the gun arm aims at the target while FIRE is held, swings when it is not
     actor(ST.x, ST.y, () => {
       const sp = Math.hypot(ST.vx, ST.vy), run = Math.min(1, sp / 260), hx = sx(ST.x), hy = sy(ST.y);
@@ -894,7 +1439,9 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
         u: { tint: hurt ? [1, 0.3, 0.3, 0.6 * (1 - (GT - ST.hurtT) / 0.35)] : [1, 1, 1, 0] }, id: 'hero' };
       if (window.RIG8 && !OLDRIG) { ho.sq = 1; ho.mv = [ST.vx, ST.vy]; const hA = down ? null : sw ? ST.swAim : ST.wpn !== 'bat' && ra !== null ? ST.aim : rdy > 0.3 ? batA(rBase, 0) : null;   /* with the bat: turn to the nearest zombie before the swing */   /* the target's direction, not the swing's arc */
         ho.hd = hA !== null && hA !== undefined ? [Math.cos(hA), Math.sin(hA)] : [0, 0]; ho.sec = ST.look8;
-        L.inked(() => rig8('hero', hx, hy, 150, ho), { r: 1.8, col: INK }); S.heroAt = [hx, hy]; }
+        ho.turn = willyTurn(ST, sector8(ho.hd, ho.sec), GT);
+        ho.sq = 1 - .055 * Math.abs(ho.turn);
+        ho.gear = ST.gear; drawWilly('hero', hx, hy, 150, ho); S.heroAt = [hx, hy]; }
       else L.inked(() => rig('willy_anchor', hx, hy, 142, fx, ho), { r: 1.8, col: INK });
     }, ST.lift || 0, 1);
     if (V.HOUSES && window.HOUSE) HOUSE.band(V, ST, { L, G, sx, sy, cx, cy, W, H, Y, GT });   // house walls, doors, furniture, roofs (willy.md §13ya)

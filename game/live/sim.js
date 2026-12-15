@@ -1434,7 +1434,7 @@
     const ws = S.built.workshop ? LV.PLOTS.find((p) => p.id === 'workshop') : null;
     const in2 = (id) => BGEO.find((g) => g.plot === id);   // a level-2 building: the NPC works inside it (willy.md §13p)
     if (S.loc === 'farm') for (const n of S.npc) { n.at = null;
-      if (n.k === 'mechanic' && ws) { const g = in2('workshop'); if (g) { const f = g.furn[0]; n.tx = f.x - 20; n.ty = f.y + 42; n.at = f; } else { n.tx = ws.x + 190; n.ty = ws.y - 10; } }   // beside the workshop, clear of the doghouse plot
+      if (n.k === 'mechanic' && ws) { const g = in2('workshop'); if (g) { const f = g.furn[0]; n.tx = f.x - 74; n.ty = f.y + 4; n.at = f;   /* seated at the left end of the bench */ } else { n.tx = ws.x + 190; n.ty = ws.y - 10; } }   // beside the workshop, clear of the doghouse plot
       if (n.k === 'mitch') { const sp = radioSpot(S); n.tx = sp[0]; n.ty = sp[1]; if (n.up > 0) { n.x = n.tx; n.y = n.ty; } }
       if (n.k === 'doctor' && S.built.hospital) { const g = in2('hospital'); if (g) { const f = g.furn[3]; n.tx = f.x + 60; n.ty = f.y + 30; n.at = g.furn[0]; } else { const hp = LV.PLOTS.find((p) => p.id === 'hospital'); n.tx = hp.x - 150; n.ty = hp.y + 50; } }
       const d = Math.hypot(n.tx - n.x, n.ty - n.y), [wx, wy] = d > 4 ? via(S, n.x, n.y, n.tx, n.ty) : [n.tx, n.ty], dx = wx - n.x, dy = wy - n.y, dw = Math.hypot(dx, dy) || 1;   // round the walls, in by the door
