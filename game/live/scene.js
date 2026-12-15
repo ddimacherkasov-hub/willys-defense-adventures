@@ -53,7 +53,7 @@ void main(){ vec2 d = v_px - u_hero; float along = dot(d, u_dir), perp = abs(d.x
   room *= u_room; float light = clamp(max(max(beam, pool), room * 0.6), 0.0, 1.0), a = u_dark * (1.0 - 0.93 * light);
   o = vec4(u_col * a + u_warm * (beam * 0.10 + room * 0.12) * u_dark, a); }`;
   const FOGC = {}, ZVIS = new WeakMap(), BEAM = { len: 1050, tan: 0.93, w0: 60, pool: 0.62 };   // the flashlight: ~1.7× wider than before (willy.md §13z)   // the fog-of-war textures per location; how visible each zombie is at night (willy.md §13z)
-  S.programs = () => { L.init(W, H, { dogSkin: DOG_SKIN, willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
+  S.programs = () => { L.init(W, H, { docDesk: DOC_DESK, dogSkin: DOG_SKIN, willySkin: WILLY_SKIN, willy: WILLYFS, paths: PATHFS, ground: GROUNDFS, night: NIGHTFS }); L.glyphs('0123456789×+/:'); L.SUN = [W * 0.15, -400]; };
   const INK = [0.12, 0.08, 0.03], DUST = [0.80, 0.70, 0.52], SHADOW_DIR = [26, 14];
   // zombie placeholder looks per kind (farmer, tourist, cook, cap guy, granny): tint over the hero placeholder
   const ZT = [[0.55, 0.75, 0.45, 0.75], [0.65, 0.80, 0.55, 0.7], [0.70, 0.78, 0.62, 0.7], [0.50, 0.68, 0.50, 0.8], [0.68, 0.64, 0.78, 0.7]];
@@ -562,6 +562,35 @@ void main() {
     else { const first = dir[1] * legOf('L').fw > 0 ? 'R' : 'L'; leg(first); leg(first === 'L' ? 'R' : 'L'); if (back) arm(gunS); body(); if (R.pack.z === 'front') pk(); for (const sd2 of ['L', 'R']) if (!(back && sd2 === gunS)) arm(sd2); }
   }
   // Mac stays on his normal route until he reaches the workshop. No extra save state.
+  // Keep the elbow and journal stationary. Only the hand, pen and cuff follow each stroke.
+  const DOC_DESK = `
+uniform sampler2D u_tex;
+uniform vec2 u_pen;
+uniform float u_breath;
+void main(){
+  vec2 p=v_uv*vec2(944.,1024.);
+  vec2 d=(p-vec2(463.,368.))/vec2(170.,141.);
+  float wrist=(1.-smoothstep(.41,1.,dot(d,d)))*(1.-smoothstep(430.,455.,p.y));
+  p-=u_pen*wrist;
+  p.y-=u_breath*(1.-smoothstep(95.,290.,p.y));
+  o=texture(u_tex,p/vec2(1536.,1024.));
+}`;
+  const doctorSeated=(n,st)=>n.k==='doctor' && st.built?.hospital && !n.sp &&
+    Math.hypot(n.x-n.tx,n.y-n.ty)<=4;
+  function doctorDesk(x,y,t,healing,inside,zoom=1){
+    const k=.104*zoom, flip=inside?-1:1;
+    const base=M.of(M.t(x,y),M.s(k*flip,k),M.t(inside?-182:-300,-972));
+    const phase=(t%4.8)/4.8;
+    const writing=sstep(phase/.09)*(1-sstep((phase-(healing?.29:.62))/.12));
+    const breath=4*Math.sin(2.7*t), nod=writing*(.19+.017*Math.sin(t*6))-.045;
+    const pen=[writing*(19*Math.sin(phase*10-2)+4*Math.sin(34*t)),writing*4*Math.sin(26*t)];
+    L.shadow(x+flip*25*zoom,y-2*zoom,51*zoom,13*zoom,.54);
+    const F=M.mul(base,M.s(944,1024));
+    G.draw(L.P.docDesk,{u_tex:G.tex('doctor_desk'),u_pen:pen,u_breath:breath},
+      [F[0],F[1],0,F[2],F[3],0,F[4],F[5],1]);
+    L.sprite('doctor_desk',0,0,{src:[960/1536,100/1024,1,850/1024],w:576,h:750,
+      m:M.of(base,M.t(410,66+breath),M.r(nod),M.s(.65,.65)),pivot:[279,633]});
+  }
   const atDesk = (n,st) => n.k==='mechanic' && st.built?.workshop && !n.sp &&
     Math.hypot(n.x-n.tx,n.y-n.ty)<=4;
   function macDesk(x,y,t,job,bench,zoom=1) {
@@ -1297,7 +1326,9 @@ void main() {
       if (st.r > 0.01) { const fv = g.home && inside ? HFL : 1, lf = g.LF ? g.LF[fv] : 0;   /* Willy's home: the storey the hero is on (willy.md §13q) */
         if (fv > 1) Y.push([g.yB, () => art('bld_' + g.id + '_f' + fv, st.r)]);
         else { Y.push([g.yB, () => art('bld_' + g.id + '_in', st.r)]); Y.push([g.yF + 1, () => art('bld_' + g.id + '_rim', st.r)]); }
-        for (const f of (fv > 1 ? g.furnF[fv] : g.furn) || []) { const fs = furnSprite(f, g.rot || 0), A = ASSETS[fs.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
+        for (const f of (fv > 1 ? g.furnF[fv] : g.furn) || []) {
+          if (g.plot==='hospital' && f===g.furn[3] && ST.npc.some(n=>n.at && doctorSeated(n,ST))) continue;
+          const fs = furnSprite(f, g.rot || 0), A = ASSETS[fs.n]; if (!A) continue; const h = f.w * A.h / A.w;   /* every piece of furniture is its own y-sorted object */
           Y.push([f.r ? f.y : g.yB + 1, () => { if (f.r) L.shadow(sx(f.x) + 6, sy(f.y) - 4 - lf, f.w * 0.42, f.w * 0.16, 0.35 * st.r);
             L.sprite(fs.n, sx(f.x) - f.w / 2, sy(f.y) - h - lf, { w: f.w, h, flip: fs.flip, u: { alpha: st.r } }); }]); }
         for (const sc of g.stairs || []) { if (sc.from === fv) Y.push([Math.min(sc.foot[1], sc.top[1]) - 4, () => stairsAt(sc, lf, g.LF[sc.from + 1] - g.LF[sc.from], st.r)]);
@@ -1325,6 +1356,7 @@ void main() {
     if (FARM && SIM.WATER_TOWER) for (const b of [].concat(ST.buildT || [])) if (b.id === 'ladder' || b.id === 'pump') { const F = SIM.TOWER_FOOT(), q = Math.max(0, Math.min(1, (GT - b.t0) / (b.dur || 3)));   /* ladder / pump at work */
       Y.push([F[1] + 60, () => { L.rrect(sx(F[0]) - 80, sy(F[1]) + 42, 160, 18, 9, [0.1, 0.06, 0.05], [0.1, 0.06, 0.05], 0.8); L.rrect(sx(F[0]) - 77, sy(F[1]) + 45, 154 * q, 12, 6, b.id === 'pump' ? [0.55, 0.8, 1] : [1, 0.85, 0.4], b.id === 'pump' ? [0.35, 0.6, 0.9] : [0.9, 0.6, 0.2], 1); }]); }
     if (FARM) for (const n of ST.npc) actor(n.x, n.y, () => { const x = sx(n.x), y = sy(n.y) - (n.up || 0), run = Math.min(1, n.sp / 200);
+      if (doctorSeated(n,ST)) return doctorDesk(sx(n.tx),sy(n.ty),GT,ST.healJob,!!n.at);
       if (atDesk(n,ST)) return macDesk(sx(n.tx),sy(n.ty),GT,ST.fixJob,n.at);
       L.shadow(x + 5, y + 1, 46, 14, 0.6); L.shadow(x + 2, y + 1, 28, 8, 0.6);
       L.inked(() => rig(n.rig, x, y, 162, n.face, { p: n.dist / cycOf(n.rig, HCYC), run, cyc: cycOf(n.rig, HCYC), lift: 0.04, lean: 0, aim: null, sq: turnSq(n, n.face, GT),
